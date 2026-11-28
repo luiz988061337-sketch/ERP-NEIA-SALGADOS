@@ -1,7 +1,7 @@
+import { ConsultaVisualV01, PrevisoesVisualV01, titulosNeiaV01 } from "./neia-inteligencia-visual-v01";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  BrainCircuit,
   CalendarClock,
   ChevronDown,
   CircleAlert,
@@ -553,10 +553,12 @@ export function NeiaInteligencia({ usuarioId }: { usuarioId: string }) {
     <div className="neia-a01 neia-a02">
       <header className="neia-a01-cabecalho">
         <div>
-          <h1>A02.1 — Néia Inteligência</h1>
-          <p>Monitoramento preventivo de estoque, produção, entregas, financeiro e comercial.</p>
+          <h1>{secao === "monitoramento" ? "A02.1 — Néia Inteligência" : titulosNeiaV01[secao].titulo}</h1>
+          <p>{secao === "monitoramento"
+            ? "Monitoramento preventivo de estoque, produção, entregas, financeiro e comercial."
+            : titulosNeiaV01[secao].descricao}</p>
         </div>
-        <div className="neia-a01-periodo">
+        {secao === "monitoramento" && <div className="neia-a01-periodo">
           <span>
             <CalendarClock size={18} />
             Últimos {dias} {dias === 1 ? "dia" : "dias"}
@@ -574,7 +576,7 @@ export function NeiaInteligencia({ usuarioId }: { usuarioId: string }) {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </header>
 
       <nav className="neia-a02-secoes" aria-label="Seções da Néia Inteligência">
@@ -916,26 +918,7 @@ export function NeiaInteligencia({ usuarioId }: { usuarioId: string }) {
           </section>
         </>
       ) : (
-        <section className="neia-a01-cartao neia-a02-pendente">
-          <h2>
-            <BrainCircuit size={18} />
-            {secao === "previsoes"
-              ? "Previsões e cenários (A02.2)"
-              : "Consulta inteligente (A02.3)"}
-          </h2>
-          <p className="neia-a01-estado">
-            {secao === "previsoes"
-              ? "Esta etapa entrega somente o monitoramento preventivo. Cenários, projeções e simulações dependem da autorização da A02.2 e não são calculados aqui."
-              : "A consulta em linguagem natural depende da A02.3 e não está ativa nesta etapa. Nenhuma resposta é simulada com dados fictícios."}
-          </p>
-          <p className="neia-a01-nota">
-            Enquanto a etapa seguinte não for autorizada, use as recomendações do monitoramento com
-            os links para Estoque, Produção, Entregas, Financeiro e Comercial.
-          </p>
-          <Button variant="outline" onClick={() => setSecao("monitoramento")}>
-            Voltar ao monitoramento
-          </Button>
-        </section>
+        secao === "previsoes" ? <PrevisoesVisualV01 mostrarCabecalho={false} /> : <ConsultaVisualV01 mostrarCabecalho={false} />
       )}
 
       <Dialog
