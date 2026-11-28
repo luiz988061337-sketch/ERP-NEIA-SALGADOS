@@ -1,0 +1,75 @@
+.visual-v01 {
+  --visual-fundo: #0a1015;
+  --visual-painel: #10171d;
+  --visual-linha: #4e5861;
+  --visual-divisoria: #34404a;
+  --visual-texto: #f5f7fa;
+  --visual-suave: #bac5cc;
+  --visual-ouro: #ffd252;
+  --visual-sucesso: #63eb9e;
+  --visual-erro: #ff8790;
+  --background: var(--visual-fundo);
+  --card: var(--visual-painel);
+  --popover: var(--visual-painel);
+  --foreground: var(--visual-texto);
+  --card-foreground: var(--visual-texto);
+  --popover-foreground: var(--visual-texto);
+  --muted-foreground: var(--visual-suave);
+  --border: var(--visual-linha);
+  --input: var(--visual-linha);
+  --primary: var(--visual-ouro);
+  --primary-foreground: #17110a;
+  --secondary: #131b22;
+  --secondary-foreground: var(--visual-texto);
+  --muted: #131b22;
+  --accent: #26313a;
+  --accent-foreground: var(--visual-texto);
+  --ring: var(--visual-ouro);
+  background: var(--visual-fundo);
+  color: var(--visual-texto);
+  min-width: 0;
+  min-height: calc(100vh - 65px);
+  padding: clamp(14px, 1.3vw, 22px);
+  font-size: 15px;
+}
+.visual-v01 h1 { font-size: clamp(26px, 2.1vw, 35px); font-weight: 800; line-height: 1.18; }
+.visual-v01 h2 { font-size: 21px; font-weight: 750; line-height: 1.25; }
+.visual-v01 header > p { color: var(--visual-suave); margin-top: 5px; }
+.visual-v01 [data-slot="input"], .visual-v01 select { min-height: 42px; font-size: 15px; }
+.visual-v01 :focus-visible { outline: 2px solid var(--visual-ouro); outline-offset: 2px; }
+.visual-v01-abas { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; width: fit-content; border: 1px solid var(--visual-linha); border-radius: 8px; padding: 4px; }
+.visual-v01-abas button { min-height: 38px; padding: 0 12px; border-radius: 6px; }
+.visual-v01-abas button[aria-current="page"] { background: var(--visual-ouro); color: #17110a; font-weight: 750; }
+.visual-v01-abas button:hover:not([aria-current]) { background: var(--accent); }
+.visual-v01-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.visual-v01-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--visual-linha); border-radius: 12px; background: linear-gradient(145deg, #182027, var(--visual-painel) 65%); }
+.visual-v01-card svg { flex: none; }
+.visual-v01-titulo { display: flex; align-items: center; gap: 8px; }
+.visual-v01-titulo > svg { color: var(--visual-ouro); }
+.visual-v01-valor { display: block; font-size: 28px; line-height: 1.3; font-weight: 800; font-variant-numeric: tabular-nums; }
+.visual-v01-grade { display: grid; gap: 12px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1200px) {
+  .visual-v01-grade { grid-template-columns: minmax(0, 2.05fr) minmax(270px, 1fr); }
+}
+.visual-v01-tabela { width: 100%; border-collapse: collapse; font-size: 15px; }
+.visual-v01-tabela :is(td,th) { padding: 9px; border-bottom: 1px solid var(--visual-divisoria); text-align: left; }
+.visual-v01-tabela th { font-size: 14px; }
+.visual-v01-tabela tr:last-child td { border-bottom: 0; }
+.visual-v01-detalhes { display: grid; }
+.visual-v01-detalhes > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--visual-divisoria); }
+.visual-v01-detalhes dt { color: var(--visual-suave); }
+.visual-v01-detalhes dd { text-align: right; font-weight: 750; }
+.visual-v01-aviso { padding: 10px 12px; border: 1px solid #8f7132; border-radius: 8px; background: #252116; color: var(--visual-ouro); }
+.visual-v01 .visual-v01-acao { min-height: 44px; background: var(--visual-ouro); color: #17110a; font-weight: 750; }
+.visual-v01 .visual-v01-acao:hover { background: #ffde77; }
+.visual-v01 [data-erp-tabela] { font-size: 15px; }
+.visual-v01 [data-erp-tabela] thead tr { background: #151c22; border-color: var(--visual-divisoria); }
+.visual-v01 [data-erp-tabela] th { font-size: 14px; text-transform: none; letter-spacing: normal; }
+.visual-v01 [data-erp-tabela] tbody > tr { border-color: var(--visual-divisoria); }
+.visual-v01 [data-erp-tabela] tbody > tr:hover { background: #26313a; }
+.visual-v01 .erp-secao-premium { background: var(--visual-painel); border-color: var(--visual-linha); box-shadow: none; }
+.visual-v01 .erp-secao-premium > header { background: #151c22; border-color: var(--visual-divisoria); }
+.visual-v01 .erp-secao-premium > header h3 { font-size: 19px; text-transform: none; letter-spacing: normal; }
+.visual-v01 .erp-secao-premium > header p { font-size: 14px; color: var(--visual-suave); }
+.visual-v01 .erp-btn-gold { background: var(--visual-ouro); color: #17110a; }
+.visual-v01.comercial-preview, .visual-v01 .com-content { background: var(--visual-fundo); color: var(--visual-texto); width: 100%; max-width: none; }
