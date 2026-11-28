@@ -50,10 +50,12 @@ instruções estão em
 
 Antes do push, o campo `commandForIgnoringBuildStep` do projeto Vercel foi
 temporariamente ajustado para `exit 0`, inibindo deploys automáticos não
-validados. O push da branch foi feito nessa janela. O campo será restaurado ao
-valor original (`null`) imediatamente após o registro final desta rodada.
-Nenhuma configuração de domínio/alias foi trocada além do direcionamento
-controlado para o deployment validado.
+validados. O push da branch foi feito nessa janela, com `8a1321f..c086572`
+(fast-forward, 5 commits, sem force), e o commit levou o marcador
+`[skip vercel]` como segunda barreira. Após o push, o campo foi lido de volta
+como `null`, seu valor original. `origin/resgate-visual-h01-h07-codex` está
+alinhado a `c086572` (0 à frente / 0 atrás). Nenhuma configuração de domínio ou
+alias foi trocada além do direcionamento controlado para o deployment validado.
 
 ## 4. Barreiras da publicação
 
@@ -141,7 +143,7 @@ considerada encerrada após a aprovação expressa do proprietário.
 
 1. UUID da conta Auth de atendente de homologação.
 2. Aprovação expressa dos testes manuais para encerrar a Fase 1.
-3. Restauração do `commandForIgnoringBuildStep` ao valor original após esta ata.
 
-Não há pendência de reconciliação de histórico, flag, build, alias, chave ou
-autenticação.
+Não há pendência de reconciliação de histórico, push, configuração de
+auto-deploy, flag, build, alias, chave ou autenticação. O checkpoint versionado
+é `checkpoint-publicacao-fase1-0144-2026-11-28`, no commit `c086572`.
