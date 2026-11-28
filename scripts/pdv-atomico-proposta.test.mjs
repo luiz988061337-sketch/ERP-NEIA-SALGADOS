@@ -122,9 +122,12 @@ test("integração do PDV está conectada, desativada por padrão e sem fallback
   assert.match(pdv, /verificarRecuperacaoPdv/);
   assert.match(pdv, /BUILD_PDV_CONTRATO_0144/);
   assert.match(pdv, /if \(!BUILD_PDV_CONTRATO_0144\)/);
-  assert.match(pdv, /BUILD_PDV_CONTRATO_0144 && p\.meio === "dinheiro"/);
-  assert.match(pdv, /\) : BUILD_PDV_CONTRATO_0144 \? \(/);
-  assert.match(pdv, /Valor entregue em dinheiro/);
+  assert.match(pdv, /if \(avaliacaoPagamento\.exigeCaixa\)/);
+  assert.match(pdv, /exigirConfirmacao: BUILD_PDV_CONTRATO_0144/);
+  assert.match(pdv, /let pagoNaHora = modoRecebimento === "agora" && !temPix;/);
+  assert.match(pdv, /pagoNaHora = modoRecebimento === "agora";/);
+  assert.match(pdv, /modoRecebimento === "retirada"/);
+  assert.match(pdv, /Valor entregue pelo cliente em reais/);
   assert.match(pdv, /Pagamento confirmado/);
   // Acesso literal: o bundler precisa eliminar o bloco legado por constant-folding.
   assert.match(corte, /import\.meta\.env\.VITE_FF_PDV_CONTRATO_0144 === "on"/);

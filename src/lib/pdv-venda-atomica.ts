@@ -14,6 +14,7 @@
  */
 
 import { BUILD_PDV_CONTRATO_0144 } from "@/lib/corte";
+import type { ModoRecebimentoPdv } from "@/lib/pdv-recebimento";
 
 export type ItemVendaPdv = {
   produtoId: string;
@@ -33,8 +34,11 @@ export type EntradaVendaPdvAtomica = {
   pedidoId: string;
   dados: Record<string, unknown>;
   itens: ItemVendaPdv[];
+  /** Somente linhas efetivamente recebidas. Pode ser vazio em `retirada`. */
   pagamentos: LinhaPagamentoPdv[];
   caixaSessaoId?: string | null;
+  /** `agora` (padrão) exige quitação; `retirada` permite saldo pendente. */
+  modoRecebimento?: ModoRecebimentoPdv;
 };
 
 export type RespostaRpc = { data: unknown; error: unknown };
@@ -137,6 +141,11 @@ function ehUuid(valor: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(valor);
 }
 
+/** Padrão `agora` preserva o contrato anterior; retirada aceita zero linhas. */
+function entradasModo(entrada: EntradaVendaPdvAtomica): ModoRecebimentoPdv {
+  return entrada.modoRecebimento === "retirada" ? "retirada" : "agora";
+}
+
 function mapearItens(itens: ItemVendaPdv[]): Array<Record<string, unknown>> {
   return itens.map((item) => {
     const linha: Record<string, unknown> = {
@@ -200,12 +209,13 @@ export async function registrarVendaPdvAtomica(
   if (!gate.ok) {
     return { ok: false, estado: gate.estado, faltando: gate.faltando };
   }
+  const modo = entradasModo(entrada);
   if (
     !ehUuid(entrada.pedidoId) ||
     !Array.isArray(entrada.itens) ||
     entrada.itens.length === 0 ||
     !Array.isArray(entrada.pagamentos) ||
-    entrada.pagamentos.length === 0
+    (modo === "agora" && entrada.pagamentos.length === 0)
   ) {
     return { ok: false, estado: "entrada_invalida" };
   }
@@ -231,7 +241,11 @@ export async function registrarVendaPdvAtomica(
   const chaves = chavesDaVenda(entrada.pedidoId, entrada.pagamentos.length);
   const { data, error } = await cliente.rpc("registrar_venda_pdv_atomica", {
     p_id: entrada.pedidoId,
-    p_dados: { ...entrada.dados, pagamento_imediato: false },
+    p_dados: {
+      ...entrada.dados,
+      pagamento_imediato: false,
+      modo_recebimento: modo,
+    },
     p_itens: mapearItens(entrada.itens),
     p_pagamentos: mapearPagamentos(entrada.pagamentos),
     p_caixa_sessao_id: entrada.caixaSessaoId ?? null,

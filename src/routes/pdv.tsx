@@ -47,6 +47,12 @@ import {
   type ClienteRpcPdv,
 } from "@/lib/pdv-venda-atomica";
 import { BUILD_DE_CORTE, BUILD_PDV_CONTRATO_0144 } from "@/lib/corte";
+import {
+  avaliarRecebimentoPdv,
+  mensagemRecebimentoPdv,
+  rotuloSituacaoPagamentoPdv,
+  type ModoRecebimentoPdv,
+} from "@/lib/pdv-recebimento";
 import { logAdmin } from "@/lib/operacao";
 
 export const Route = createFileRoute("/pdv")({
@@ -161,6 +167,8 @@ export function PDV({
   const [busca, setBusca] = useState("");
   const [itens, setItens] = useState<Item[]>([]);
   const [pagtos, setPagtos] = useState<PagamentoPdv[]>([novoPagto("pix")]);
+  const [modoRecebimento, setModoRecebimento] = useState<ModoRecebimentoPdv>("agora");
+  const [formaPrevista, setFormaPrevista] = useState("dinheiro");
   const [inconcluso, setInconcluso] = useState<InconclusoPdv | null>(null);
   const [nomeCli, setNomeCli] = useState("");
   const [telCli, setTelCli] = useState("");
@@ -304,9 +312,28 @@ export function PDV({
     navigate({ to: "/auth", replace: true });
   }
 
-  // Soma dos pagamentos lançados (tolerância de centavos).
+  // Soma dos pagamentos efetivamente informados (tolerância de centavos).
   const somaPagtos = pagtos.reduce((a, p) => a + (Number(p.valor) || 0), 0);
   const faltaPagar = Math.round((calc.total - somaPagtos) * 100) / 100;
+  const avaliacaoPagamento = avaliarRecebimentoPdv({
+    modo: modoRecebimento,
+    totalCentavos: Math.round(calc.total * 100),
+    pagamentos: pagtos.map((p) => ({
+      meio: p.meio,
+      valor: p.valor,
+      entregue: p.entregue,
+      confirmado: p.confirmado,
+    })),
+    formaPrevista,
+    caixaAberta: preview || !!sessaoCaixaPdv,
+    exigirConfirmacao: BUILD_PDV_CONTRATO_0144,
+  });
+  const rotuloPagamento = rotuloSituacaoPagamentoPdv({
+    temItens: itens.length > 0,
+    modo: modoRecebimento,
+    valorRecebidoCentavos: avaliacaoPagamento.valorRecebidoCentavos,
+    totalCentavos: Math.round(calc.total * 100),
+  });
   // Troco é calculado antes da finalização e nunca entra no valor do pedido.
   const trocoLinha = (p: PagamentoPdv) =>
     p.meio === "dinheiro"
@@ -344,42 +371,8 @@ export function PDV({
       }
     }
     const validos = pagtos.filter((p) => (Number(p.valor) || 0) > 0 && p.meio);
-    if (validos.length === 0) {
-      toast.error("Informe ao menos um pagamento com valor.");
-      return;
-    }
-    if (BUILD_PDV_CONTRATO_0144) {
-      if (
-        validos.some(
-          (p) => p.meio !== "dinheiro" && !p.confirmado,
-        )
-      ) {
-        toast.error("Confirme efetivamente cada pagamento em Pix, crédito ou débito.");
-        return;
-      }
-      // Selecionar dinheiro não é recebimento. Só registra no ledger quem
-      // confirmou o recebimento efetivo no balcão com o valor entregue.
-      if (validos.some((p) => p.meio === "dinheiro" && !p.confirmado)) {
-        toast.error("Confirme o recebimento em dinheiro (Recebi agora) antes de finalizar.");
-        return;
-      }
-      if (
-        validos.some(
-          (p) =>
-            p.meio === "dinheiro" &&
-            (Number(p.entregue) || 0) < (Number(p.valor) || 0),
-        )
-      ) {
-        toast.error("Informe o valor entregue em dinheiro sem valor menor que o devido.");
-        return;
-      }
-    }
-    if (Math.abs(faltaPagar) >= 0.005) {
-      toast.error(
-        faltaPagar > 0
-          ? `Faltam ${brl(faltaPagar)} nos pagamentos.`
-          : `Passou ${brl(-faltaPagar)} nos pagamentos.`,
-      );
+    if (!avaliacaoPagamento.ok) {
+      toast.error(mensagemRecebimentoPdv(avaliacaoPagamento.motivo));
       return;
     }
     let agendadoISO: string | null = null;
@@ -393,12 +386,19 @@ export function PDV({
     }
     setEnviando(true);
     try {
-      const principal = validos.reduce((a, b) =>
-        (Number(b.valor) || 0) > (Number(a.valor) || 0) ? b : a,
-      );
-      const forma = principal.meio;
+      const principal = validos.length
+        ? validos.reduce((a, b) =>
+            (Number(b.valor) || 0) > (Number(a.valor) || 0) ? b : a,
+          )
+        : null;
+      const forma =
+        modoRecebimento === "retirada"
+          ? formaPrevista
+          : (principal?.meio ?? formaPrevista);
       const temPix = validos.some((p) => p.meio === "pix");
-      let pagoNaHora = !temPix;
+      // Na retirada o pedido nasce pendente mesmo com pagamento antecipado
+      // parcial; a quitação só ocorre com a última linha efetiva.
+      let pagoNaHora = modoRecebimento === "agora" && !temPix;
       const partes = [...validos]
         .sort((a, b) => Number(b.valor) - Number(a.valor))
         .map((p) => `${brl(Number(p.valor))} ${p.meio}`)
@@ -409,6 +409,9 @@ export function PDV({
         tel2Cli.trim() ? `Contato 2: ${tel2Cli.trim()}` : "",
         agendadoISO ? `agendado ${new Date(agendadoISO).toLocaleString("pt-BR")}` : "",
         validos.length > 1 ? `Pagtos: ${partes}` : "",
+        modoRecebimento === "retirada"
+          ? `pagar na retirada: ${formaPrevista}; saldo ${brl(avaliacaoPagamento.saldoRestanteCentavos / 100)}`
+          : "",
       ].filter(Boolean);
       if (!chaveRef.current) chaveRef.current = crypto.randomUUID();
 
@@ -421,7 +424,7 @@ export function PDV({
       // quando esta flag está ligada.
       if (BUILD_PDV_CONTRATO_0144) {
         let caixaSessaoId: string | null = null;
-        if (validos.some((p) => p.meio === "dinheiro")) {
+        if (avaliacaoPagamento.exigeCaixa) {
           const { data: sessao, error: erroSessao } = await supabase
             .from("caixa_sessoes")
             .select("id")
@@ -437,17 +440,14 @@ export function PDV({
           caixaSessaoId = (sessao as any).id as string;
         }
 
-        const pagamentos = validos.map((p) => {
-          const valorCentavos = Math.round((Number(p.valor) || 0) * 100);
-          if (p.meio === "dinheiro") {
-            return {
-              meio: p.meio,
-              valorCentavos,
-              valorEntregueCentavos: Math.round((Number(p.entregue) || 0) * 100),
-            };
-          }
-          return { meio: p.meio, valorCentavos, confirmado: p.confirmado };
-        });
+        // Apenas linhas efetivamente recebidas viram evento financeiro.
+        const pagamentos = avaliacaoPagamento.pagamentosEfetivos.map((p) => ({
+          meio: p.meio,
+          valorCentavos: p.valorCentavos,
+          ...(p.meio === "dinheiro"
+            ? { valorEntregueCentavos: p.valorEntregueCentavos ?? p.valorCentavos }
+            : { confirmado: true }),
+        }));
 
         const resultado = await registrarVendaPdvAtomica(
           supabase as unknown as ClienteRpcPdv,
@@ -475,6 +475,7 @@ export function PDV({
             })),
             pagamentos,
             caixaSessaoId,
+            modoRecebimento,
           },
           // Attestation explícita do bundle de corte: a flag sozinha nunca
           // habilita a RPC. Com a flag OFF esta attestation é toda `false` e
@@ -496,7 +497,7 @@ export function PDV({
 
         pedidoId = resultado.pedidoId;
         numero = Number(String(resultado.numero).replace(/\D/g, "")) || 0;
-        pagoNaHora = true;
+        pagoNaHora = modoRecebimento === "agora";
         setInconcluso(null);
       }
 
@@ -617,7 +618,9 @@ export function PDV({
         `#${numero} ${nomeCli.trim() || "Balcão"} ${brl(calc.total)} (${partes}${pagoNaHora ? ", pago" : ""})`,
       );
       toast.success(
-        pagoNaHora ? `Venda #${numero} finalizada!` : `Venda #${numero} no aguardo do Pix.`,
+        pagoNaHora
+          ? `Venda #${numero} finalizada!`
+          : `Pedido #${numero} registrado. Aguardando pagamento na retirada.`,
       );
       setUltimos(itens);
       setItens([]);
@@ -1072,10 +1075,68 @@ export function PDV({
               </strong>
             </p>
             <p className="mt-1">
-              Aqui o recebimento é <strong>agora, no balcão</strong>. Pagamento na retirada
-              fica pendente e é registrado na Central da Atendente no momento do recebimento.
+              Receber agora grava somente pagamentos confirmados. Pagar na retirada cria o
+              pedido pendente, sem evento financeiro e sem movimentar o caixa; a Central da
+              Atendente registra o recebimento depois.
             </p>
           </div>
+          <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Momento do pagamento">
+            {(
+              [
+                {
+                  id: "agora" as const,
+                  label: "Receber agora",
+                  nota: "Pagamento confirmado no balcão",
+                },
+                {
+                  id: "retirada" as const,
+                  label: "Pagar na retirada",
+                  nota: "Pedido pendente, sem evento",
+                },
+              ]
+            ).map((opcao) => {
+              const ativo = modoRecebimento === opcao.id;
+              return (
+                <button
+                  key={opcao.id}
+                  type="button"
+                  aria-pressed={ativo}
+                  onClick={() => {
+                    setModoRecebimento(opcao.id);
+                    if (opcao.id === "agora" && pagtos.length === 0) {
+                      setPagtos([novoPagto("pix")]);
+                    }
+                  }}
+                  className={`min-h-[58px] rounded-xl border px-2 py-2 text-left transition-colors ${
+                    ativo
+                      ? "border-[#D4A94A] bg-[#F2CE6B] text-[#14120C]"
+                      : "border-[#2A2721] bg-[#17150F] text-[#C9C2B8] hover:border-[#D4A94A]/60"
+                  }`}
+                >
+                  <b className="block text-xs">{opcao.label}</b>
+                  <small className={`block text-[10px] ${ativo ? "text-[#3B3218]" : "text-[#A09A8E]"}`}>
+                    {opcao.nota}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+          {modoRecebimento === "retirada" ? (
+            <label className="mt-2 block rounded-lg border border-[#D4A94A]/40 bg-[#17150F] px-2 py-2 text-xs text-[#C9C2B8]">
+              Forma prevista de pagamento na retirada
+              <select
+                value={formaPrevista}
+                onChange={(e) => setFormaPrevista(e.target.value)}
+                className="ml-2 rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+                aria-label="Forma prevista de pagamento na retirada"
+              >
+                <option value="dinheiro">Dinheiro</option>
+                <option value="pix">Pix</option>
+                <option value="credito">Crédito</option>
+                <option value="debito">Débito</option>
+              </select>
+            </label>
+          ) : null}
           <div className="mt-2 grid grid-cols-3 gap-2">
             {(
               [
@@ -1105,6 +1166,11 @@ export function PDV({
             })}
           </div>
           <div className="mt-2 space-y-1.5 text-sm">
+            <p className="text-[11px] font-semibold text-[#C9C2B8]">
+              {modoRecebimento === "retirada"
+                ? "Pagamentos já recebidos (opcional) — valores em reais"
+                : "Pagamentos recebidos agora — valores em reais"}
+            </p>
             {pagtos.map((p) => (
               <div key={p.id} className="flex flex-wrap items-center gap-1.5">
                 <select
@@ -1156,9 +1222,15 @@ export function PDV({
                           ),
                         )
                       }
-                      aria-label={p.meio === "dinheiro" ? "Recebi agora em dinheiro" : "Pagamento confirmado"}
+                      aria-label={
+                        p.meio === "dinheiro" || modoRecebimento === "retirada"
+                          ? "Recebi agora"
+                          : "Pagamento confirmado"
+                      }
                     />
-                    {p.meio === "dinheiro" ? "Recebi agora" : "Confirmado"}
+                    {p.meio === "dinheiro" || modoRecebimento === "retirada"
+                      ? "Recebi agora"
+                      : "Confirmado"}
                   </label>
                 ) : null}
                 {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
@@ -1202,8 +1274,13 @@ export function PDV({
               </div>
             ))}
             <p className="text-[11px] text-[#A09A8E]">
-              Total {brl(calc.total)} · Pagamentos {brl(somaPagtos)} · Troco {brl(trocoTotal)}
+              Total {brl(calc.total)} · Já recebido {brl(avaliacaoPagamento.valorRecebidoCentavos / 100)} · Troco {brl(trocoTotal)}
             </p>
+            {modoRecebimento === "retirada" ? (
+              <p className="text-[11px] text-[#A09A8E]">
+                Saldo restante {brl(avaliacaoPagamento.saldoRestanteCentavos / 100)} · Previsto: {formaPrevista}
+              </p>
+            ) : null}
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -1213,15 +1290,17 @@ export function PDV({
                 + Dividir pagamento
               </button>
               <span
-                className={`text-xs font-bold ${itens.length > 0 && Math.abs(faltaPagar) < 0.005 ? "text-[#21835D]" : "text-[#DC2626]"}`}
+                className={`text-xs font-bold ${
+                  rotuloPagamento === "Pagamento confirmado"
+                    ? "text-[#21835D]"
+                    : rotuloPagamento === "Comanda vazia"
+                      ? "text-[#A09A8E]"
+                      : "text-[#D4A94A]"
+                }`}
               >
-                {itens.length === 0
-                  ? "Comanda vazia"
-                  : Math.abs(faltaPagar) < 0.005
-                    ? "Pagamento fechado"
-                    : faltaPagar > 0
-                      ? `Faltam ${brl(faltaPagar)}`
-                      : `Passou ${brl(-faltaPagar)}`}
+                {rotuloPagamento === "Aguardando pagamento" && faltaPagar < -0.005
+                  ? `Passou ${brl(-faltaPagar)}`
+                  : rotuloPagamento}
               </span>
             </div>
           </div>
@@ -1230,7 +1309,7 @@ export function PDV({
             disabled={enviando || itens.length === 0}
             className="erp-btn-gold mt-3 w-full min-h-[56px] rounded-xl border border-[#D4A94A] bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] text-base font-bold uppercase tracking-wide text-[#14120C] hover:brightness-105"
           >
-            ✓ Finalizar Pedido
+            {modoRecebimento === "retirada" ? "Registrar pedido" : "✓ Finalizar Pedido"}
           </Button>
           {inconcluso ? (
             <Button

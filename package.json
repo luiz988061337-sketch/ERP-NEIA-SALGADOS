@@ -35,6 +35,7 @@
     "teste:pdv-atomico-proposta": "node --test scripts/pdv-atomico-proposta.test.mjs",
     "teste:pdv-atomico-adaptador": "node scripts/pdv-venda-atomica.test.mjs",
     "teste:pdv-0144-integracao": "node scripts/pdv-0144-integracao.test.mjs",
+    "teste:pdv-pagamento-posterior": "node --experimental-transform-types scripts/pdv-pagamento-posterior.test.mjs",
     "teste:pdv-0144-bundle": "node scripts/verificar-bundle-pdv-0144.mjs",
     "teste:neia": "node --test scripts/neia-inteligencia.test.mjs scripts/neia-recomendacoes-estado.test.mjs",
     "teste:fases": "node scripts/fases.test.mjs",

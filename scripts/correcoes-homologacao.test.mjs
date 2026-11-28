@@ -200,14 +200,25 @@ test("P0.06 — pendente não entra, parcial conta só o recebido e troco não �
   assert.equal(outraSessao.entradasCentavos, 23980);
 });
 
-test("P0.07 — PDV exige recebimento efetivo; Central mostra a fonte canônica", () => {
+test("P0.07 — PDV separa recebimento imediato de pagamento posterior; Central mostra a fonte canônica", () => {
+  assert.match(pdv, /Receber agora/);
+  assert.match(pdv, /Pagar na retirada/);
+  assert.match(pdv, /Registrar pedido/);
   assert.match(pdv, /Recebi agora/);
   assert.match(pdv, /Valor entregue pelo cliente em reais/);
   assert.match(pdv, /Troco \$\{brl\(trocoLinha\(p\)\)\}/);
   assert.match(pdv, /step="0\.01"/);
   assert.match(pdv, /Caixa:/);
   assert.match(pdv, /Comanda vazia/);
-  assert.match(pdv, /Pagamento na retirada/);
+  assert.match(pdv, /Já recebido/);
+  assert.match(pdv, /Saldo restante/);
+  assert.match(pdv, /Aguardando pagamento/);
+  assert.match(pdv, /Pagamento confirmado/);
+  assert.doesNotMatch(pdv, /Pagamento fechado/);
+  assert.doesNotMatch(
+    pdv,
+    /Confirme o recebimento em dinheiro \(Recebi agora\) antes de finalizar\./,
+  );
   assert.match(central, /ResumoPagamentoCanonico/);
   assert.match(central, /Troco previsto/);
   assert.match(central, /Saldo pendente/);
