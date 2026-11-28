@@ -39,8 +39,8 @@ import {
   montarFluxoCaixaMensal,
   montarDRE,
   pontoEquilibrio,
+  resumoCaixaSessao,
   resumoConciliacao,
-  saldoCaixaEsperado,
   splitProdutosEntrega,
   statusConta,
   totalContas,
@@ -219,7 +219,7 @@ function Financeiro() {
       const resultado = await lerPaginado<any>((inicio, fim) => supabase
         .from("pedido_pagamento_eventos")
         .select(
-          "pedido_id, tipo, valor_centavos, forma_pagamento, forma_pagamento_efetiva, valor_entregue_centavos, troco_centavos, created_at",
+          "pedido_id, tipo, valor_centavos, forma_pagamento, forma_pagamento_efetiva, valor_entregue_centavos, troco_centavos, caixa_sessao_id, created_at",
         )
         .gte("created_at", faixaFluxo.ini)
         .lt("created_at", faixaFluxo.fim)
@@ -621,11 +621,15 @@ function Financeiro() {
   const vencidasSaldo = totalContas(vencidas.filter((c: any) => c.tipo === "pagar"), "pagar")
     + totalContas(vencidas.filter((c: any) => c.tipo === "receber"), "receber");
 
-  // Caixa da sessão: usa pagamento_em e eventos do ledger após o instante de abertura.
+  // Caixa da sessão: mesma apuração canônica do Dashboard e do fechamento.
+  // O ledger de pedidos (0142/0144) é a fonte dos recebimentos efetivos em
+  // dinheiro; somas parciais de `entradasPedidosCentavos` o omitiam.
   const fluxoSessao = montarFluxoCaixaMensal({
     ...argumentosFluxo,
     aPartirDe: caixaAberto?.aberta_em ?? null,
+    antesDe: new Date().toISOString(),
     meiosIncluidos: ["dinheiro"],
+    caixaSessaoId: caixaAberto?.id ?? null,
   });
   const sessaoDentroDaJanela = !caixaAberto ||
     (Date.parse(String(caixaAberto.aberta_em ?? "")) >= Date.parse(faixaFluxo.ini));
@@ -633,14 +637,21 @@ function Financeiro() {
   const eventosContaSemMeioCaixa = fluxoSessao.reduce((soma, item) => soma + item.eventosContaMeioDesconhecido, 0);
   const fechamentoDisponivel = fluxoDisponivel && sessaoDentroDaJanela &&
     pagamentosSemDataConfiavel === 0 && eventosContaSemMeioCaixa === 0;
-  const entPedidos = fluxoSessao.reduce((soma, item) => soma + item.entradasPedidosCentavos, 0) / 100;
-  const entContas = fluxoSessao.reduce((soma, item) => soma + item.entradasContasCentavos, 0) / 100;
-  const saiContas = fluxoSessao.reduce((soma, item) => soma + item.saidasContasCentavos, 0) / 100;
-  const esperado = caixaAberto
-    ? fechamentoDisponivel
-      ? saldoCaixaEsperado(Number(caixaAberto.saldo_inicial ?? 0), entPedidos + entContas, saiContas)
-      : 0
-    : 0;
+  const resumoSessao = resumoCaixaSessao(fluxoSessao, Number(caixaAberto?.saldo_inicial ?? 0));
+  const entradasCaixa = resumoSessao.entradasCentavos / 100;
+  const saidasCaixa = resumoSessao.saidasCentavos / 100;
+  const esperado = caixaAberto && fechamentoDisponivel ? resumoSessao.saldoCentavos / 100 : 0;
+  // `profiles` é protegido por RLS: quando o nome do responsável não é visível
+  // para este perfil, exibimos o identificador curto. Nunca burlar a permissão.
+  const responsavelCaixaRotulo = !caixaAberto?.responsavel
+    ? "não registrado"
+    : responsavelCaixaNome
+      ? responsavelCaixaNome
+      : caixaAberto.responsavel === user?.id
+        ? (String((user?.user_metadata as Record<string, unknown> | undefined)?.["nome"] ?? "") ||
+           String((user?.user_metadata as Record<string, unknown> | undefined)?.["name"] ?? "") ||
+           user?.email || String(caixaAberto.responsavel).slice(0, 8))
+        : `identificador ${String(caixaAberto.responsavel).slice(0, 8)} (nome não visível para este perfil)`;
 
   // DRE do mês centralizada (montarDRE: bruta recomposta, sem dedução dupla).
   const dre = useMemo(() => {
@@ -1516,15 +1527,15 @@ function Financeiro() {
           <MetricCard
             icone={ArrowUpCircle}
             label="Entradas"
-            valor={caixaAberto && fechamentoDisponivel ? brl(entPedidos + entContas) : "—"}
-            detalhe="dinheiro recebido no período"
+            valor={caixaAberto && fechamentoDisponivel ? brl(entradasCaixa) : "—"}
+            detalhe="recebimentos e suprimentos em dinheiro"
             cor={ERP_COLORS.green}
           />
           <MetricCard
             icone={ArrowDownCircle}
             label="Saídas"
-            valor={caixaAberto && fechamentoDisponivel ? brl(saiContas) : "—"}
-            detalhe="dinheiro pago no período"
+            valor={caixaAberto && fechamentoDisponivel ? brl(saidasCaixa) : "—"}
+            detalhe="dinheiro retirado no período"
             cor={ERP_COLORS.red}
           />
           <MetricCard
@@ -1547,12 +1558,12 @@ function Financeiro() {
               <p>
                 Aberto em {dataHora(caixaAberto.aberta_em)} • Inicial{" "}
                 <strong>{brl(caixaAberto.saldo_inicial)}</strong> • Responsável:{" "}
-                {responsavelCaixaNome || "Nome não disponível para este perfil"}
+                {responsavelCaixaRotulo}
               </p>
               <p>
                 {fechamentoDisponivel ? <>
-                  Entradas (dinheiro) <strong>{brl(entPedidos + entContas)}</strong> • Saídas
-                  (dinheiro) <strong>{brl(saiContas)}</strong> • Esperado <strong>{brl(esperado)}</strong>
+                  Entradas (dinheiro) <strong>{brl(entradasCaixa)}</strong> • Saídas
+                  (dinheiro) <strong>{brl(saidasCaixa)}</strong> • Esperado <strong>{brl(esperado)}</strong>
                 </> : pagamentosSemDataConfiavel > 0
                   ? "Fechamento indisponível: existem pagamentos sem data confiável; revise o histórico antes de fechar."
                   : eventosContaSemMeioCaixa > 0

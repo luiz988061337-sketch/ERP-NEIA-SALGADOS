@@ -7,6 +7,7 @@ import { test } from "node:test";
 register("./alias-loader.mjs", import.meta.url);
 
 const { composicaoOperacionalPendenteH02 } = await import("@/lib/pedidos-h02");
+const { montarFluxoCaixaMensal, resumoCaixaSessao } = await import("@/lib/financeiro.ts");
 const ler = (caminho) => readFileSync(new URL(caminho, import.meta.url), "utf8");
 const detalhes = ler("../src/components/admin/pedidos-h02-detalhes.tsx");
 const central = ler("../src/components/central-pedidos.tsx");
@@ -108,6 +109,107 @@ test("P1.04 — conceitos distintos, eixo legível e responsável da abertura", 
   assert.match(financeiro, /Math\.abs\(reais\) >= 1000/);
   assert.match(financeiro, /fin-caixa-responsavel/);
   assert.match(financeiro, /Aberto em \{dataHora\(caixaAberto\.aberta_em\)\}/);
+});
+
+const dashboardDados = ler("../src/lib/dashboard-a01-dados.ts");
+const bibliotecaFinanceira = ler("../src/lib/financeiro.ts");
+
+function sessaoHomologada(extras = {}) {
+  const abertura = "2026-11-28T12:00:00-03:00";
+  const instante = "2026-11-28T12:10:00-03:00";
+  const contas = [
+    { id: "sup", tipo: "receber", categoria: "suprimento", meio: "dinheiro", status: "paga" },
+    { id: "san", tipo: "pagar", categoria: "sangria", meio: "dinheiro", status: "paga" },
+  ];
+  const eventos = [
+    { conta_id: "sup", tipo: "pagamento", valor_centavos: 5000, created_at: instante },
+    { conta_id: "san", tipo: "pagamento", valor_centavos: 2000, created_at: instante },
+  ];
+  const pedidos = [
+    {
+      pedido_id: "1014", tipo: "pagamento", valor_centavos: 9490,
+      forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 9490,
+      troco_centavos: 0, caixa_sessao_id: "sessao-0144", created_at: instante,
+    },
+    {
+      pedido_id: "1015", tipo: "pagamento", valor_centavos: 9490,
+      forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 10000,
+      troco_centavos: 510, caixa_sessao_id: "sessao-0144", created_at: instante,
+    },
+  ];
+  const fluxo = montarFluxoCaixaMensal({
+    competencias: ["2026-11"],
+    eventos,
+    eventosPedidos: [...pedidos, ...(extras.eventosPedidos ?? [])],
+    contas,
+    pedidosPagos: extras.pedidosPagos ?? [],
+    aPartirDe: abertura,
+    antesDe: "2026-11-28T23:59:59-03:00",
+    meiosIncluidos: ["dinheiro"],
+    caixaSessaoId: "sessao-0144",
+  });
+  return resumoCaixaSessao(fluxo, 100);
+}
+
+test("P0.05 — Dashboard, Financeiro e fechamento usam a mesma fonte canônica da sessão", () => {
+  assert.deepEqual(sessaoHomologada(), {
+    entradasCentavos: 23980,
+    saidasCentavos: 2000,
+    saldoCentavos: 31980,
+  });
+  for (const codigo of [bibliotecaFinanceira, dashboardDados, financeiro]) {
+    assert.match(codigo, /resumoCaixaSessao/);
+  }
+  assert.doesNotMatch(financeiro, /entPedidos \+ entContas/);
+  assert.match(financeiro, /caixaSessaoId: caixaAberto\?\.id/);
+  assert.match(dashboardDados, /caixaSessaoId: sessao\.id/);
+});
+
+test("P0.06 — pendente não entra, parcial conta só o recebido e troco não é receita", () => {
+  const instante = "2026-11-28T12:11:00-03:00";
+  const pendente = sessaoHomologada({
+    pedidosPagos: [
+      { id: "pendente", total: 94.9, pagamento_status: "pendente", status: "confirmado", pagamento_em: instante },
+    ],
+  });
+  assert.equal(pendente.saldoCentavos, 31980);
+  const parcial = sessaoHomologada({
+    eventosPedidos: [{
+      pedido_id: "parcial", tipo: "pagamento", valor_centavos: 5000,
+      forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 5000,
+      caixa_sessao_id: "sessao-0144", created_at: instante,
+    }],
+    pedidosPagos: [{ id: "parcial", total: 94.9, pagamento_status: "pago", status: "confirmado", pagamento_em: instante }],
+  });
+  assert.equal(parcial.entradasCentavos, 28980);
+  const pix = sessaoHomologada({
+    eventosPedidos: [{
+      pedido_id: "pix", tipo: "pagamento", valor_centavos: 9490,
+      forma_pagamento_efetiva: "pix", caixa_sessao_id: "sessao-0144", created_at: instante,
+    }],
+  });
+  assert.equal(pix.entradasCentavos, 23980);
+  const outraSessao = sessaoHomologada({
+    eventosPedidos: [{
+      pedido_id: "outra", tipo: "pagamento", valor_centavos: 9490,
+      forma_pagamento_efetiva: "dinheiro", caixa_sessao_id: "outra-sessao", created_at: instante,
+    }],
+  });
+  assert.equal(outraSessao.entradasCentavos, 23980);
+});
+
+test("P0.07 — PDV exige recebimento efetivo; Central mostra a fonte canônica", () => {
+  assert.match(pdv, /Recebi agora/);
+  assert.match(pdv, /Valor entregue pelo cliente em reais/);
+  assert.match(pdv, /Troco \$\{brl\(trocoLinha\(p\)\)\}/);
+  assert.match(pdv, /step="0\.01"/);
+  assert.match(pdv, /Caixa:/);
+  assert.match(pdv, /Comanda vazia/);
+  assert.match(pdv, /Pagamento na retirada/);
+  assert.match(central, /ResumoPagamentoCanonico/);
+  assert.match(central, /Troco previsto/);
+  assert.match(central, /Saldo pendente/);
+  assert.match(central, /Aceitar ou encaminhar à produção não registra pagamento/);
 });
 
 test("Nenhuma correção reescreve ledger nem inventa valores ausentes", () => {

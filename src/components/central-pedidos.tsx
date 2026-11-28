@@ -21,6 +21,7 @@ import {
 
 import { AtalhosEntrega } from "@/components/entregas/atalhos-entrega";
 import { EditarObservacoesPedido } from "@/components/editar-observacoes-pedido";
+import { useRecebimentosPedido } from "@/components/recebimentos-pedido";
 import { podeOperarEntregas } from "@/lib/central-atribuicao";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,6 +75,10 @@ import { entradaJanelaProducao } from "@/lib/motor-producao";
 import { composicaoOperacionalPendenteH02, rotuloQuantidadePedido, unidadesSalgadosH02 } from "@/lib/pedidos-h02";
 import { MINIMO_COMBO } from "@/lib/totals";
 import { lerDashboard } from "@/lib/dashboard-a01-dados";
+import {
+  rotuloFormaEfetiva,
+  rotuloFormaOriginal,
+} from "@/lib/pedido-pagamento-ledger";
 import "./central-pedidos.css";
 
 /**
@@ -383,7 +388,12 @@ export function CentralPedidos({
                 onChange={(e) => setValorEntregue(e.target.value)}
               />
             </label>
-            {valoresRecebidos && <p>Troco: <strong>{brl(valoresRecebidos.troco / 100)}</strong></p>}
+            {valoresRecebidos && (
+              <p>
+                Troco previsto: <strong>{brl(valoresRecebidos.troco / 100)}</strong> — registrado
+                somente após a confirmação do recebimento.
+              </p>
+            )}
           </>
         ) : (
           formaEfetiva && (
@@ -850,6 +860,7 @@ export function CentralPedidos({
               />
               <LinhaDetalhe rotulo="Valor" valor={valorPedido(detalhe)} />
               <LinhaDetalhe rotulo="Pagamento" valor={pagamento(detalhe)} />
+              <ResumoPagamentoCanonico pedido={detalhe} preview={preview} />
               <LinhaDetalhe
                 rotulo="Aceite registrado em"
                 valor={dataCentral(detalhe.aceito_em_atendente ?? detalhe.aceito_em)}
@@ -1116,6 +1127,56 @@ function valorPedido(p: PedidoCentral) {
   return typeof p.total === "number" && Number.isFinite(p.total)
     ? brl(p.total)
     : "Valor não informado";
+}
+
+/**
+ * Apresentação canônica do pagamento: preferência original (pedido) x forma
+ * efetiva, recebido, troco previsto/registrado e pendente, todos pelo ledger.
+ * Nenhuma ação de aceite/encaminhamento grava pagamento — apenas exibe.
+ */
+function ResumoPagamentoCanonico({ pedido, preview }: { pedido: PedidoCentral; preview: boolean }) {
+  const totalCentavos = Math.max(0, Math.round(Number(pedido.total ?? 0) * 100));
+  const consulta = useRecebimentosPedido(preview ? "" : pedido.id, totalCentavos);
+  if (preview) {
+    return <p className="ca-nota">Prévia visual: recebimentos efetivos não consultados.</p>;
+  }
+  const resumo = consulta.data;
+  if (!resumo) return <p className="ca-nota">Consultando recebimentos efetivos…</p>;
+  if (!resumo.disponivel) {
+    return (
+      <p className="ca-nota" role="alert">
+        Ledger de pagamentos indisponível para este perfil. Nenhum valor foi presumido.
+      </p>
+    );
+  }
+  const recebimentos = resumo.eventos.filter((evento) => evento.tipo === "pagamento");
+  const ultimo = recebimentos[recebimentos.length - 1];
+  const trocoPrevistoCentavos = recebimentos.reduce(
+    (soma, evento) =>
+      soma + Math.max(0, Number(evento.valor_entregue_centavos ?? 0) - Number(evento.valor_centavos ?? 0)),
+    0,
+  );
+  return (
+    <div className="ca-nota">
+      <p>
+        Preferência: {rotuloFormaOriginal(pedido.forma_pagamento ?? null)} · Forma efetiva:{" "}
+        {ultimo ? rotuloFormaEfetiva(ultimo) : "sem recebimento registrado"}
+      </p>
+      <p>
+        Recebido líquido: <strong>{brl(resumo.pagoCentavos / 100)}</strong> · Estornos:{" "}
+        {brl(resumo.estornadoCentavos / 100)}
+      </p>
+      <p>
+        Troco previsto: {brl(trocoPrevistoCentavos / 100)} · Troco registrado:{" "}
+        {brl(resumo.trocoRegistradoCentavos / 100)}
+      </p>
+      <p>
+        Saldo pendente: <strong>{brl(resumo.saldoCentavos / 100)}</strong> · Situação:{" "}
+        {resumo.quitado ? "quitado" : (PAGAMENTO_STATUS_LABEL[pedido.pagamento_status ?? ""] ?? "pendente")}
+      </p>
+      <p>Aceitar ou encaminhar à produção não registra pagamento.</p>
+    </div>
+  );
 }
 
 function CardPedido({

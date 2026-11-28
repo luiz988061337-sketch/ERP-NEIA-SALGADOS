@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { brl } from "@/lib/format";
+import { brl, dataHora } from "@/lib/format";
 import { useRoles, useSession } from "@/lib/session";
 import {
   precoFinal,
@@ -81,7 +81,8 @@ function novoPagto(meio: string, valor = ""): PagamentoPdv {
     id: Date.now() + Math.random(),
     meio,
     valor,
-    entregue: meio === "dinheiro" ? valor : "",
+    // Valor entregue nunca é presumido: o operador informa o que recebeu.
+    entregue: "",
     confirmado: false,
   };
 }
@@ -231,6 +232,22 @@ export function PDV({
     },
   });
 
+  const { data: sessaoCaixaPdv } = useQuery({
+    queryKey: ["pdv-caixa-aberta"],
+    enabled: !preview && !!permitido,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("caixa_sessoes")
+        .select("id, aberta_em, saldo_inicial")
+        .eq("status", "aberta")
+        .order("aberta_em", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data ?? null) as { id: string; aberta_em: string; saldo_inicial: number } | null;
+    },
+  });
+
   const comandaN = String((vendasHoje?.length ?? 0) + 1).padStart(4, "0");
 
   // Regra dos Hooks: TODO hook fica ANTES de qualquer early-return de permissão
@@ -290,6 +307,12 @@ export function PDV({
   // Soma dos pagamentos lançados (tolerância de centavos).
   const somaPagtos = pagtos.reduce((a, p) => a + (Number(p.valor) || 0), 0);
   const faltaPagar = Math.round((calc.total - somaPagtos) * 100) / 100;
+  // Troco é calculado antes da finalização e nunca entra no valor do pedido.
+  const trocoLinha = (p: PagamentoPdv) =>
+    p.meio === "dinheiro"
+      ? Math.max(0, Math.round(((Number(p.entregue) || 0) - (Number(p.valor) || 0)) * 100) / 100)
+      : 0;
+  const trocoTotal = pagtos.reduce((soma, p) => soma + trocoLinha(p), 0);
 
   function presetPagamento(meio: string) {
     const valor = calc.total > 0 ? String(Math.round(calc.total * 100) / 100) : "";
@@ -326,8 +349,18 @@ export function PDV({
       return;
     }
     if (BUILD_PDV_CONTRATO_0144) {
-      if (validos.some((p) => p.meio !== "dinheiro" && !p.confirmado)) {
+      if (
+        validos.some(
+          (p) => p.meio !== "dinheiro" && !p.confirmado,
+        )
+      ) {
         toast.error("Confirme efetivamente cada pagamento em Pix, crédito ou débito.");
+        return;
+      }
+      // Selecionar dinheiro não é recebimento. Só registra no ledger quem
+      // confirmou o recebimento efetivo no balcão com o valor entregue.
+      if (validos.some((p) => p.meio === "dinheiro" && !p.confirmado)) {
+        toast.error("Confirme o recebimento em dinheiro (Recebi agora) antes de finalizar.");
         return;
       }
       if (
@@ -1027,6 +1060,22 @@ export function PDV({
               ) : null}
             </div>
           </details>
+          <div className="mt-2 rounded-lg border border-[#2A2721] bg-[#121110] p-2 text-[11px] leading-relaxed text-[#C9C2B8]">
+            <p>
+              Caixa:{" "}
+              <strong className={sessaoCaixaPdv ? "text-[#21835D]" : "text-[#DC2626]"}>
+                {preview
+                  ? "prévia visual"
+                  : sessaoCaixaPdv
+                    ? `aberto desde ${dataHora(sessaoCaixaPdv.aberta_em)}`
+                    : "fechado"}
+              </strong>
+            </p>
+            <p className="mt-1">
+              Aqui o recebimento é <strong>agora, no balcão</strong>. Pagamento na retirada
+              fica pendente e é registrado na Central da Atendente no momento do recebimento.
+            </p>
+          </div>
           <div className="mt-2 grid grid-cols-3 gap-2">
             {(
               [
@@ -1057,7 +1106,7 @@ export function PDV({
           </div>
           <div className="mt-2 space-y-1.5 text-sm">
             {pagtos.map((p) => (
-              <div key={p.id} className="flex items-center gap-1.5">
+              <div key={p.id} className="flex flex-wrap items-center gap-1.5">
                 <select
                   value={p.meio}
                   onChange={(e) => {
@@ -1065,12 +1114,7 @@ export function PDV({
                     setPagtos((prev) =>
                       prev.map((x) =>
                         x.id === p.id
-                          ? {
-                              ...x,
-                              meio,
-                              entregue: meio === "dinheiro" ? x.valor : "",
-                              confirmado: false,
-                            }
+                          ? { ...x, meio, entregue: "", confirmado: false }
                           : x,
                       ),
                     );
@@ -1086,43 +1130,21 @@ export function PDV({
                 <input
                   type="number"
                   min="0"
-                  step="any"
+                  step="0.01"
                   value={p.valor}
                   onChange={(e) =>
                     setPagtos((prev) =>
                       prev.map((x) =>
-                        x.id === p.id
-                          ? {
-                              ...x,
-                              valor: e.target.value,
-                              entregue: x.meio === "dinheiro" ? e.target.value : x.entregue,
-                            }
-                          : x,
+                        x.id === p.id ? { ...x, valor: e.target.value } : x,
                       ),
                     )
                   }
                   placeholder="0,00"
                   className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                  aria-label="Valor"
+                  aria-label="Valor do pagamento em reais"
+                  title="Valor do pagamento (R$)"
                 />
-                {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={p.entregue}
-                    onChange={(e) =>
-                      setPagtos((prev) =>
-                        prev.map((x) =>
-                          x.id === p.id ? { ...x, entregue: e.target.value } : x,
-                        ),
-                      )
-                    }
-                    placeholder="Entregue"
-                    className="w-20 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                    aria-label="Valor entregue em dinheiro"
-                  />
-                ) : BUILD_PDV_CONTRATO_0144 ? (
+                {BUILD_PDV_CONTRATO_0144 ? (
                   <label className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
                     <input
                       type="checkbox"
@@ -1134,11 +1156,35 @@ export function PDV({
                           ),
                         )
                       }
-                      aria-label="Pagamento confirmado"
+                      aria-label={p.meio === "dinheiro" ? "Recebi agora em dinheiro" : "Pagamento confirmado"}
                     />
-                    Confirmado
+                    {p.meio === "dinheiro" ? "Recebi agora" : "Confirmado"}
                   </label>
                 ) : null}
+                {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={p.entregue}
+                    onChange={(e) =>
+                      setPagtos((prev) =>
+                        prev.map((x) =>
+                          x.id === p.id ? { ...x, entregue: e.target.value } : x,
+                        ),
+                      )
+                    }
+                    placeholder="Entregue R$"
+                    className="w-24 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+                    aria-label="Valor entregue pelo cliente em reais"
+                  />
+                ) : null}
+                <p className="w-full pl-1 text-[11px] text-[#A09A8E]">
+                  Pagamento {brl(Number(p.valor) || 0)}
+                  {p.meio === "dinheiro"
+                    ? ` · Entregue ${brl(Number(p.entregue) || 0)} · Troco ${brl(trocoLinha(p))}`
+                    : ""}
+                </p>
                 {pagtos.length > 1 ? (
                   <button
                     type="button"
@@ -1155,6 +1201,9 @@ export function PDV({
                 ) : null}
               </div>
             ))}
+            <p className="text-[11px] text-[#A09A8E]">
+              Total {brl(calc.total)} · Pagamentos {brl(somaPagtos)} · Troco {brl(trocoTotal)}
+            </p>
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -1164,13 +1213,15 @@ export function PDV({
                 + Dividir pagamento
               </button>
               <span
-                className={`text-xs font-bold ${Math.abs(faltaPagar) < 0.005 ? "text-[#21835D]" : "text-[#DC2626]"}`}
+                className={`text-xs font-bold ${itens.length > 0 && Math.abs(faltaPagar) < 0.005 ? "text-[#21835D]" : "text-[#DC2626]"}`}
               >
-                {Math.abs(faltaPagar) < 0.005
-                  ? "Pagamento fechado"
-                  : faltaPagar > 0
-                    ? `Faltam ${brl(faltaPagar)}`
-                    : `Passou ${brl(-faltaPagar)}`}
+                {itens.length === 0
+                  ? "Comanda vazia"
+                  : Math.abs(faltaPagar) < 0.005
+                    ? "Pagamento fechado"
+                    : faltaPagar > 0
+                      ? `Faltam ${brl(faltaPagar)}`
+                      : `Passou ${brl(-faltaPagar)}`}
               </span>
             </div>
           </div>

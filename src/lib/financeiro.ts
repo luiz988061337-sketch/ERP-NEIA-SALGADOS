@@ -13,6 +13,36 @@ export function saldoCaixaEsperado(inicial: number, entradas: number, saidas: nu
   return Number(inicial || 0) + Number(entradas || 0) - Number(saidas || 0);
 }
 
+export type ResumoCaixaSessao = {
+  /** Recebimentos efetivos + suprimentos, em centavos. */
+  entradasCentavos: number;
+  /** Sangrias e pagamentos em dinheiro, em centavos. */
+  saidasCentavos: number;
+  /** Saldo esperado da sessão, em centavos. */
+  saldoCentavos: number;
+};
+
+/**
+ * Fonte financeira única da sessão: usa o fluxo completo já conciliado, que
+ * inclui o ledger de pedidos (0142/0144), as movimentações de contas e as
+ * baixas legadas sem duplicidade. Dashboard, Financeiro e fechamento devem
+ * chamar esta função — nunca somas parciais de `entradasPedidosCentavos` ou
+ * `entradasContasCentavos`, que omitem recebimentos de pedidos.
+ */
+export function resumoCaixaSessao(
+  fluxo: ReadonlyArray<FluxoCaixaMensal>,
+  saldoInicialReais: number,
+): ResumoCaixaSessao {
+  const entradasCentavos = fluxo.reduce((soma, item) => soma + item.entradasCentavos, 0);
+  const saidasCentavos = fluxo.reduce((soma, item) => soma + item.saidasCentavos, 0);
+  const inicialCentavos = Math.round(Number(saldoInicialReais || 0) * 100);
+  return {
+    entradasCentavos,
+    saidasCentavos,
+    saldoCentavos: inicialCentavos + entradasCentavos - saidasCentavos,
+  };
+}
+
 /** Diferença da conferência: informado − esperado (0 = exato). */
 export function diferencaCaixa(informado: number, esperado: number): number {
   return Number(informado || 0) - Number(esperado || 0);
@@ -135,6 +165,8 @@ export type EventoPagamentoPedidoCaixa = {
   forma_pagamento_efetiva?: string | null;
   valor_entregue_centavos?: number | null;
   troco_centavos?: number | null;
+  /** Sessão que recebeu o dinheiro (0144). Nulo em eventos legados. */
+  caixa_sessao_id?: string | null;
   created_at: string;
 };
 
@@ -184,6 +216,8 @@ export function montarFluxoCaixaMensal(args: {
   aPartirDe?: string | null;
   antesDe?: string | null;
   meiosIncluidos?: string[];
+  /** Quando informado, restringe eventos com sessão conhecida a esta sessão. */
+  caixaSessaoId?: string | null;
 }): FluxoCaixaMensal[] {
   const fluxo = new Map<string, FluxoCaixaMensal>(args.competencias.map((competencia) => [competencia, {
     competencia, entradasCentavos: 0, saidasCentavos: 0,
@@ -277,6 +311,10 @@ export function montarFluxoCaixaMensal(args: {
     // Conta a receber vinculada é a fonte financeira dessa venda. Se ambos
     // os caminhos existem, contar o ledger da conta evita duplicidade.
     if (pedidosComContaLedger.has(evento.pedido_id)) continue;
+    // Eventos da 0144 carregam a sessão. Eventos legados, sem sessão, continuam
+    // sendo admitidos apenas pela janela temporal da sessão em aberto.
+    if (args.caixaSessaoId && evento.caixa_sessao_id &&
+        evento.caixa_sessao_id !== args.caixaSessaoId) continue;
     const valor = evento.valor_centavos;
     const competencia = competenciaSaoPaulo(evento.created_at);
     if (!Number.isSafeInteger(valor) || valor <= 0) continue;

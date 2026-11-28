@@ -13,6 +13,7 @@ import {
 } from "@/lib/dashboard-a01";
 import {
   montarFluxoCaixaMensal,
+  resumoCaixaSessao,
   type ContaCaixaLegada,
   type EventoPagamentoCaixa,
   type EventoPagamentoPedidoCaixa,
@@ -200,7 +201,7 @@ async function consultarFinanceiro(signal: AbortSignal) {
     lerDashboard<EventoPagamentoPedidoCaixa>((i, f) =>
       supabase
         .from("pedido_pagamento_eventos")
-        .select("pedido_id,tipo,valor_centavos,forma_pagamento,created_at")
+        .select("pedido_id,tipo,valor_centavos,forma_pagamento,forma_pagamento_efetiva,valor_entregue_centavos,troco_centavos,caixa_sessao_id,created_at")
         .order("id")
         .range(i, f)
         .abortSignal(signal),
@@ -217,7 +218,7 @@ async function consultarFinanceiro(signal: AbortSignal) {
     ),
     supabase
       .from("caixa_sessoes")
-      .select("aberta_em,saldo_inicial")
+      .select("id,aberta_em,saldo_inicial")
       .eq("status", "aberta")
       .order("aberta_em", { ascending: false })
       .limit(1)
@@ -230,7 +231,7 @@ async function consultarFinanceiro(signal: AbortSignal) {
     eventos,
     eventosPedidos,
     pedidosPagos,
-    sessao: sessao.data as { aberta_em: string; saldo_inicial: number } | null,
+    sessao: sessao.data as { id: string; aberta_em: string; saldo_inicial: number } | null,
   };
 }
 
@@ -289,14 +290,17 @@ export function financeiroDashboard(
         aPartirDe: sessao.aberta_em,
         antesDe: new Date().toISOString(),
         meiosIncluidos: ["dinheiro"],
+        caixaSessaoId: sessao.id,
       })
     : [];
+  // Fonte canônica única: a mesma usada pelo Financeiro e pelo fechamento.
+  const resumoSessao = resumoCaixaSessao(movimento, Number(sessao?.saldo_inicial ?? 0));
   const incompleto = periodo.some((item) => item.eventosSemData > 0);
   const caixaIncompleto = movimento.some(
     (item) => item.eventosSemData > 0 || item.eventosContaMeioDesconhecido > 0,
   );
-  const entradasCaixa = movimento.reduce((soma, item) => soma + item.entradasCentavos, 0) / 100;
-  const saidasCaixa = movimento.reduce((soma, item) => soma + item.saidasCentavos, 0) / 100;
+  const entradasCaixa = resumoSessao.entradasCentavos / 100;
+  const saidasCaixa = resumoSessao.saidasCentavos / 100;
   const hoje = hojeSP();
   const limiteProximo = deslocarDia(hoje, 7);
   const vencimentoProximo = (conta: Conta) =>
@@ -337,10 +341,7 @@ export function financeiroDashboard(
     caixaIncompleto,
     entradasCaixa,
     saidasCaixa,
-    saldoCaixa:
-      sessao && !caixaIncompleto
-        ? Number(sessao.saldo_inicial) + entradasCaixa - saidasCaixa
-        : null,
+    saldoCaixa: sessao && !caixaIncompleto ? resumoSessao.saldoCentavos / 100 : null,
   };
 }
 
