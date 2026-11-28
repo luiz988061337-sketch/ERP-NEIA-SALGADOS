@@ -23,6 +23,8 @@ const PADROES_CHAVE = [
   /VITE_SUPABASE_PUBLISHABLE_KEY\s*:\s*[`"']([^`"']+)[`"']/g,
   /["']VITE_SUPABASE_PUBLISHABLE_KEY["']\s*:\s*[`"']([^`"']+)[`"']/g,
 ];
+/** Hash curto da chave publishable oficial de homologação (não é segredo). */
+export const HASH_CHAVE_OFICIAL = "1f2315807669";
 
 function listar(dir) {
   const saida = [];

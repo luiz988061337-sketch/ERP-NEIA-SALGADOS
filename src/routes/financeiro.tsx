@@ -36,6 +36,7 @@ import {
   competenciaSaoPaulo,
   diferencaCaixa,
   dreMensal,
+  extratoCaixaSessao,
   montarFluxoCaixaMensal,
   montarDRE,
   pontoEquilibrio,
@@ -202,7 +203,7 @@ function Financeiro() {
     queryFn: async () => {
       const resultado = await lerPaginado<any>((inicio, fim) => supabase
         .from("conta_pagamento_eventos")
-        .select("conta_id, tipo, valor_centavos, created_at")
+        .select("id, conta_id, tipo, valor_centavos, created_at, actor")
         .gte("created_at", faixaFluxo.ini)
         .lt("created_at", faixaFluxo.fim)
         .order("created_at", { ascending: true })
@@ -219,7 +220,7 @@ function Financeiro() {
       const resultado = await lerPaginado<any>((inicio, fim) => supabase
         .from("pedido_pagamento_eventos")
         .select(
-          "pedido_id, tipo, valor_centavos, forma_pagamento, forma_pagamento_efetiva, valor_entregue_centavos, troco_centavos, caixa_sessao_id, created_at",
+          "id, actor, pedido_id, tipo, valor_centavos, forma_pagamento, forma_pagamento_efetiva, valor_entregue_centavos, troco_centavos, caixa_sessao_id, created_at",
         )
         .gte("created_at", faixaFluxo.ini)
         .lt("created_at", faixaFluxo.fim)
@@ -296,6 +297,31 @@ function Financeiro() {
         return data?.nome ?? null;
       } catch {
         return null;
+      }
+    },
+  });
+
+  const idsResponsaveisExtrato = useMemo(() => {
+    const eventos = [
+      ...(eventosPagamentoCaixa?.rows ?? []),
+      ...(eventosPedidoCaixa?.rows ?? []),
+    ];
+    return [...new Set(eventos.map((evento: any) => String(evento.actor ?? "")).filter(Boolean))].sort();
+  }, [eventosPagamentoCaixa?.rows, eventosPedidoCaixa?.rows]);
+
+  const { data: nomesResponsaveisExtrato } = useQuery({
+    queryKey: ["fin-nomes-responsaveis-extrato", idsResponsaveisExtrato.join(",")],
+    enabled: !!autorizado && idsResponsaveisExtrato.length > 0,
+    queryFn: async ({ signal }) => {
+      try {
+        const { data } = await supabase
+          .from("profiles")
+          .select("id, nome")
+          .in("id", idsResponsaveisExtrato)
+          .abortSignal(signal);
+        return new Map((data ?? []).map((p: any) => [String(p.id), String(p.nome ?? "")]));
+      } catch {
+        return new Map<string, string>();
       }
     },
   });
@@ -596,9 +622,9 @@ function Financeiro() {
   const fluxoCaixaCalculado = montarFluxoCaixaMensal(argumentosFluxo);
   const fluxoMes = fluxoCaixaCalculado.find((item) => item.competencia === mes);
   const ledgerDisponivel = eventosPagamentoCaixa?.available === true && eventosPedidoCaixa?.available === true;
-  const fallbackLegadoDisponivel = eventosPagamentoCaixa?.errorCode === "PGRST205" &&
-    eventosPedidoCaixa?.errorCode === "PGRST205";
-  const fluxoDisponivel = (ledgerDisponivel || fallbackLegadoDisponivel) &&
+  // Sem fallback legado: se o ledger não pôde ser lido, o caixa fica
+  // indisponível em vez de apurar um saldo parcial ou duplicado.
+  const fluxoDisponivel = ledgerDisponivel &&
     pedidosRecebidosCaixa?.available === true && pedidosSemDataCaixa?.available === true &&
     !erroContas && contas !== undefined;
   const concBase = resumoConciliacao(pedidos ?? []);
@@ -640,7 +666,19 @@ function Financeiro() {
   const resumoSessao = resumoCaixaSessao(fluxoSessao, Number(caixaAberto?.saldo_inicial ?? 0));
   const entradasCaixa = resumoSessao.entradasCentavos / 100;
   const saidasCaixa = resumoSessao.saidasCentavos / 100;
+  const entradasBrutasCaixa = resumoSessao.entradasBrutasCentavos / 100;
+  const saidasBrutasCaixa = resumoSessao.saidasBrutasCentavos / 100;
+  const trocoCaixa = resumoSessao.trocoCentavos / 100;
   const esperado = caixaAberto && fechamentoDisponivel ? resumoSessao.saldoCentavos / 100 : 0;
+  const linhasExtratoSessao = extratoCaixaSessao({
+    eventosPedidos: eventosPedidoCaixa?.rows ?? [],
+    eventosConta: eventosPagamentoCaixa?.rows ?? [],
+    contas: contas ?? [],
+    pedidos: pedidos ?? [],
+    aPartirDe: caixaAberto?.aberta_em ?? null,
+    antesDe: new Date().toISOString(),
+    caixaSessaoId: caixaAberto?.id ?? null,
+  });
   // `profiles` é protegido por RLS: quando o nome do responsável não é visível
   // para este perfil, exibimos o identificador curto. Nunca burlar a permissão.
   const responsavelCaixaRotulo = !caixaAberto?.responsavel
@@ -651,7 +689,19 @@ function Financeiro() {
         ? (String((user?.user_metadata as Record<string, unknown> | undefined)?.["nome"] ?? "") ||
            String((user?.user_metadata as Record<string, unknown> | undefined)?.["name"] ?? "") ||
            user?.email || String(caixaAberto.responsavel).slice(0, 8))
-        : `identificador ${String(caixaAberto.responsavel).slice(0, 8)} (nome não visível para este perfil)`;
+        : `identificador ${String(caixaAberto.responsavel).slice(0, 8)} (Nome não disponível para este perfil)`;
+
+  const rotuloResponsavelLinha = (id: string | null) => {
+    if (!id) return "não registrado";
+    const nome = nomesResponsaveisExtrato?.get(id);
+    if (nome) return nome;
+    if (id === caixaAberto?.responsavel) return responsavelCaixaRotulo;
+    if (id === user?.id) {
+      return String((user?.user_metadata as Record<string, unknown> | undefined)?.["nome"] ?? "") ||
+        user?.email || `identificador ${id.slice(0, 8)}`;
+    }
+    return `identificador ${id.slice(0, 8)} (Nome não disponível para este perfil)`;
+  };
 
   // DRE do mês centralizada (montarDRE: bruta recomposta, sem dedução dupla).
   const dre = useMemo(() => {
@@ -1528,21 +1578,29 @@ function Financeiro() {
             icone={ArrowUpCircle}
             label="Entradas"
             valor={caixaAberto && fechamentoDisponivel ? brl(entradasCaixa) : "—"}
-            detalhe="recebimentos e suprimentos em dinheiro"
+            detalhe={caixaAberto && fechamentoDisponivel
+              ? `brutas ${brl(entradasBrutasCaixa)} · líquidas ${brl(entradasCaixa)}`
+              : "recebimentos e suprimentos em dinheiro"}
             cor={ERP_COLORS.green}
           />
           <MetricCard
             icone={ArrowDownCircle}
             label="Saídas"
             valor={caixaAberto && fechamentoDisponivel ? brl(saidasCaixa) : "—"}
-            detalhe="dinheiro retirado no período"
+            detalhe={caixaAberto && fechamentoDisponivel
+              ? `brutas ${brl(saidasBrutasCaixa)} · líquidas ${brl(saidasCaixa)}`
+              : "dinheiro retirado no período"}
             cor={ERP_COLORS.red}
           />
           <MetricCard
             icone={Wallet}
             label="Saldo"
             valor={caixaAberto && fechamentoDisponivel ? brl(esperado) : "—"}
-            detalhe={erroCaixaAberto ? "estado do caixa indisponível" : caixaAberto ? "caixa aberto (esperado)" : "caixa fechado"}
+            detalhe={erroCaixaAberto
+              ? "estado do caixa indisponível"
+              : caixaAberto && fechamentoDisponivel
+                ? `caixa aberto · troco ${brl(trocoCaixa)} não descontado duas vezes`
+                : caixaAberto ? "caixa aberto (esperado)" : "caixa fechado"}
             cor={ERP_COLORS.gold}
           />
         </div>
@@ -1609,6 +1667,63 @@ function Financeiro() {
               </Button>
             </form>
           )}
+          {caixaAberto && fechamentoDisponivel ? (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Apuração bruta: entradas <strong>{brl(entradasBrutasCaixa)}</strong> • saídas{" "}
+                <strong>{brl(saidasBrutasCaixa)}</strong> • troco <strong>{brl(trocoCaixa)}</strong>. O
+                troco entra do cliente e volta ao cliente; por isso não reduz o saldo duas vezes.
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full min-w-[720px] text-left text-xs">
+                  <thead className="bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2">Horário</th>
+                      <th className="px-3 py-2">Origem / pedido</th>
+                      <th className="px-3 py-2">Movimento</th>
+                      <th className="px-3 py-2 text-right">Entregue</th>
+                      <th className="px-3 py-2 text-right">Troco</th>
+                      <th className="px-3 py-2 text-right">Líquido</th>
+                      <th className="px-3 py-2">Responsável</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {linhasExtratoSessao.map((linha) => (
+                      <tr key={linha.id} className="border-t border-border/60">
+                        <td className="px-3 py-2">{dataHora(linha.horario)}</td>
+                        <td className="px-3 py-2">
+                          {linha.origem === "pedido"
+                            ? linha.pedidoNumero ? `Pedido #${linha.pedidoNumero}` : "Pedido"
+                            : "Movimentação de caixa"}
+                        </td>
+                        <td className="px-3 py-2 capitalize">
+                          {linha.tipo === "recebimento" ? "Recebimento em dinheiro" : linha.tipo}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {linha.valorEntregueCentavos == null
+                            ? "—" : brl(linha.valorEntregueCentavos / 100)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {linha.trocoCentavos == null ? "—" : brl(linha.trocoCentavos / 100)}
+                        </td>
+                        <td className={`px-3 py-2 text-right ${linha.sinal > 0 ? "text-emerald-600" : "text-red-600"}`}>
+                          {linha.sinal > 0 ? "+" : "−"}{brl(linha.valorCentavos / 100)}
+                        </td>
+                        <td className="px-3 py-2">{rotuloResponsavelLinha(linha.responsavelId)}</td>
+                      </tr>
+                    ))}
+                    {linhasExtratoSessao.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-3 text-muted-foreground">
+                          Nenhum movimento em dinheiro registrado nesta sessão.
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
           {caixaAberto ? (
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               <form

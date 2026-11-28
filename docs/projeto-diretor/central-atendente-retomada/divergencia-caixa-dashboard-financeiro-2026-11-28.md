@@ -60,7 +60,7 @@ Diferença observada no Financeiro: R$ 189,80 = R$ 319,80 − R$ 130,00 (valor q
 | Comando | Resultado |
 | --- | --- |
 | `npm run typecheck` | OK |
-| `npm run teste:correcoes-homologacao` | 13/13 (inclui P0.05–P0.07) |
+| `npm run teste:correcoes-homologacao` | 18/18 (inclui P0.05–P0.12) |
 | `npm run teste:recebimento-balcao` | 14/14 |
 | `npm run teste:central` | todos OK |
 | `node --test scripts/dashboard-a01.test.mjs scripts/financeiro-parciais-modelo.test.mjs` | 35/35 |
@@ -68,19 +68,52 @@ Diferença observada no Financeiro: R$ 189,80 = R$ 319,80 − R$ 130,00 (valor q
 | `npm run teste:seguranca` | 32/32 |
 | `npm run verificar:flags` | 6/6 |
 | `npm run teste:verificar-bundle` | 4/4 |
-| `npm run build` | OK (artefato local, não publicado) |
+| `npm run build:homolog` (ambiente oficial do Preview) | OK, bundle limpo, sem deploy |
+| `npm run verificar:publicacao` | todas as barreiras locais OK, inclui HTTP 200 |
 
 Casos cobertos pelo novo teste P0.05/P0.06: sessão exata do homologado (entradas R$ 239,80, saídas R$ 20,00, saldo R$ 319,80); pedido pendente não entra; parcial conta somente o recebido; Pix fora do caixa físico; evento de outra sessão não contabilizado; troco de R$ 5,10 não vira receita.
 
 ### Build de homologação
 
-`npm run build:homolog` foi **bloqueado corretamente** nesta worktree: o terminal herdava `VITE_SUPABASE_URL` e uma chave publishable legada (36 caracteres), e não há aqui a chave oficial `sb_publishable_...` do Preview. Nenhuma credencial foi inventada, impressa ou versionada. A barreira foi avaliada separadamente com URL/projeto/ambiente/demo lidos de `.env.homolog.local`, flag 0144 ligada com a exceção autorizada e chave sintática apenas para validar formato: **`build de homologação autorizado`**. O build real de publicação deve rodar no ambiente oficial com a chave íntegra e conferir `0` referências de produção no bundle.
+Na primeira rodada o `npm run build:homolog` foi bloqueado corretamente porque o terminal herdava configuração de produção e uma chave publishable legada de 36 caracteres; nenhuma credencial foi inventada ou impressa. Na complementação final, o build foi executado com o **ambiente oficial do Preview** (`.vercel/.env.preview.local`), a flag 0144 ligada e a exceção autorizada, após remoção do artefato anterior. Resultado:
 
-Leitura HTTP anônima ao alias fixo retornou a tela de acesso do Vercel, não o bundle do ERP; não houve tentativa de autenticação nem alteração de deployment. A conferência final da versão publicada depende do proprietário.
+- `arquivos verificados: 398`;
+- homologação: 12 arquivos; produção: **0**;
+- chaves publishable no bundle: **1**, hash curto `1f2315807669`, igual à oficial;
+- header JWT truncado: **0**;
+- `✔ bundle limpo`.
+
+A barreira completa (`npm run verificar:publicacao -- --env=.vercel/.env.preview.local --dir=.vercel/output`) confirmou destino/ambiente, flags, `/auth/v1/settings` com **HTTP 200** e bundle limpo: **`publicação de homologação autorizada pelas barreiras locais`**. A leitura HTTP do alias fixo também respondeu **200**. Nenhum deploy, push ou alteração remota foi executado.
+
+## Complementação final (checkpoint 67b1a83)
+
+### Extrato detalhado e visão bruta
+
+- `extratoCaixaSessao()` em `src/lib/financeiro.ts` deriva do mesmo ledger do fluxo: horário, pedido, tipo de movimento, valor entregue, troco, valor líquido, sinal e responsável. Suprimento e sangria vêm dos eventos de contas em dinheiro; eventos de outras sessões e meios não dinheiro são excluídos; pedido com conta ledger não é duplicado.
+- O Financeiro Premium passou a exibir esse extrato na aba Caixa, com responsável resolvido por `profiles` sob RLS e rótulo comum `Nome não disponível para este perfil` quando o nome não é visível.
+- `resumoCaixaSessao()` agora informa também entradas/saídas brutas e troco. Para a sessão de referência: **entradas brutas R$ 244,90**, **saídas brutas R$ 25,10**, troco R$ 5,10, saldo inalterado **R$ 319,80**. O troco entra do cliente e volta ao cliente: aparece nas duas visões brutas e **não é descontado duas vezes** no líquido.
+
+### Janela Confirmar retirada e Central
+
+- Já estavam implementados e foram apenas comprovados: as quatro formas efetivas (`dinheiro`, `pix`, `credito`, `debito`), múltiplos recebimentos com complementação de saldo, preservação de pedidos já quitados, verificação por chave idempotente e aceite/encaminhamento sem registro financeiro (`FORMAS_EFETIVAS`, `validarRecebimentoBalcao`, `registrarRecebimento`, `verificarTentativa`).
+- A preferência original pode ser ajustada no próprio seletor antes do recebimento; o texto da janela deixa isso explícito. O campo gravado continua sendo a **forma efetiva**, sem alterar o pedido já criado nem burlar a guarda 0141.
+- O cartão principal da Central agora mostra **troco previsto e troco registrado** pela fonte canônica, sem consultas na prévia visual.
+
+### Modalidade e responsáveis
+
+- Confirmada a semântica: `online` é **modalidade de confirmação do pagamento** (derivada no servidor para toda retirada), não canal de origem nem meio de pagamento. A aba Pagamento da H02 deixou de rotular o valor como “Online”/“Na entrega ou retirada” e passou a usar **“Modalidade de pagamento — Pagamento online (confirmação)”**. Nenhuma regra, migration, impressão ou liberação foi alterada.
+- A origem comum dos nomes indisponíveis é a leitura de `profiles` sob RLS. Financeiro, ledger/H02 e Néia Inteligência já usam rótulos honestos; o Financeiro foi alinhado ao vocabulário comum. Nenhuma permissão ou consulta foi alterada.
+
+### Segurança financeira
+
+- `resumoCaixaSessao` permanece a fonte única em Dashboard, Financeiro e fechamento.
+- Fallback legado de leitura de ledger no Financeiro foi removido: sem ledger, o caixa fica indisponível em vez de apurar saldo parcial.
+- A barreira de build agora exige o hash curto oficial `1f2315807669`; os testes usam apenas o hash de uma chave fictícia, sem expor a oficial.
+- Cobertos por testes: vínculo à sessão, ausência de duplicidade, parciais/múltiplos, dinheiro antecipado imediato, pedido pendente sem entrada fictícia, retirada quitada sem novo recebimento e fechamento com R$ 319,80.
 
 ## Pendências reais
 
-1. Autorização expressa para publicar a correção no alias fixo de homologação, com a chave publishable oficial no ambiente de build.
-2. Conferência manual pelo proprietário: Financeiro Premium e Dashboard com R$ 239,80 / R$ 20,00 / R$ 319,80; fechamento com o mesmo esperado; sessão atual permanece aberta até decisão dele.
+1. Autorização expressa do proprietário para publicar no alias fixo de homologação. As barreiras locais já estão aprovadas; **nenhum push ou deploy foi executado nesta rodada**.
+2. Conferência manual: Financeiro e Dashboard com R$ 239,80 / R$ 20,00 / R$ 319,80; extrato bruto R$ 244,90 / R$ 25,10; fechamento com o mesmo esperado. A sessão atual permanece aberta até decisão do proprietário.
 3. UUID da conta Auth com perfil `atendente` continua pendente; testes com administrador não substituem a validação pelo perfil real.
 4. Capacidade `executar_financeiro`, composição canônica do Kit Reunião e ativo aprovado da Coca-Cola 2L seguem como pendências já registradas, sem alteração nesta rodada.

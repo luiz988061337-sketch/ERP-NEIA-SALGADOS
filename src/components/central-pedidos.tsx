@@ -356,7 +356,8 @@ export function CentralPedidos({
       <div className="space-y-2">
         <p className="ca-nota">
           Preferência original: {PAGAMENTO_LABEL[pendente?.forma ?? ""] ?? pendente?.forma ?? "não informada"}.
-          Escolha a forma efetivamente usada neste recebimento.
+          A forma prevista pode ser ajustada neste campo antes do recebimento; o registro usa a
+          forma efetiva escolhida e não altera o pedido já criado.
         </p>
         <label className="block">
           Forma efetiva do recebimento
@@ -798,6 +799,7 @@ export function CentralPedidos({
                           key={p.id}
                           pedido={p}
                           coluna={col.key}
+                          preview={preview}
                           agora={agora}
                           aviso={aviso}
                           avisoReconhecido={
@@ -1182,6 +1184,7 @@ function ResumoPagamentoCanonico({ pedido, preview }: { pedido: PedidoCentral; p
 function CardPedido({
   pedido,
   coluna,
+  preview,
   agora,
   aviso,
   avisoReconhecido,
@@ -1198,6 +1201,7 @@ function CardPedido({
 }: {
   pedido: PedidoCentral;
   coluna: keyof ColunasCentral;
+  preview: boolean;
   agora: number;
   aviso: AvisoCozinha | null;
   avisoReconhecido: boolean;
@@ -1212,6 +1216,10 @@ function CardPedido({
   onRetirada: (() => void) | undefined;
   onRecebimento?: (() => void) | undefined;
 }) {
+  const resumoPagamentoCartao = useRecebimentosPedido(
+    preview ? "" : pedido.id,
+    Math.max(0, Math.round(Number(pedido.total ?? 0) * 100)),
+  );
   const retirada = pedido.tipo_entrega === "retirada";
   const entrega = pedido.tipo_entrega === "entrega";
   const ModalidadeIcone = retirada ? Store : Truck;
@@ -1281,6 +1289,17 @@ function CardPedido({
           <strong>{valorPedido(pedido)}</strong> · {pagamento(pedido)}
         </span>
       </div>
+      {!preview && resumoPagamentoCartao.data?.disponivel && (
+        <p className="ca-nota">
+          Troco previsto: {brl(resumoPagamentoCartao.data.eventos
+            .filter((evento) => evento.tipo === "pagamento")
+            .reduce((soma, evento) => soma + Math.max(
+              0,
+              Number(evento.valor_entregue_centavos ?? 0) - Number(evento.valor_centavos ?? 0),
+            ), 0) / 100)} · Troco registrado:{" "}
+          {brl(resumoPagamentoCartao.data.trocoRegistradoCentavos / 100)}
+        </p>
+      )}
       <p className="ca-meta">
         <Package size={16} aria-hidden />
         {rotuloQuantidadePedido(pedido.pedido_itens ?? [], unidades)}

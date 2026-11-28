@@ -11,6 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,6 +34,9 @@ const EXECUTOR = fileURLToPath(new URL("./executar-sql-homolog.mjs", import.meta
 const SQL_EXISTENTE = "drizzle/migrations/0127_a01_tarefas_gestao.sql";
 
 const CHAVE_HOMOLOG_FICTICIA = "sb_publishable_ficticia_para_testes";
+// A barreira compara apenas o hash curto; nos testes usamos o hash da chave
+// fictícia para não expor nem depender da chave oficial de homologação.
+const HASH_CHAVE_FICTICIA = createHash("sha256").update(CHAVE_HOMOLOG_FICTICIA).digest("hex").slice(0, 12);
 const ENV_HOMOLOG = {
   VITE_SUPABASE_URL: `https://${PROJETO_HOMOLOGACAO}.supabase.co`,
   VITE_SUPABASE_PROJECT_ID: PROJETO_HOMOLOGACAO,
@@ -349,7 +353,7 @@ test("executor SQL: homologação sem --confirmar apenas simula", () => {
 
 test("build de homologação exige URL/projeto, ambiente e demo desligado", () => {
   const base = { ...ENV_BUILD_HOMOLOG };
-  assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base }).ok, true);
+  assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base, hashChaveOficial: HASH_CHAVE_FICTICIA }).ok, true);
 
   const comProducao = avaliarBuild({
     exigir: "homologacao",
@@ -375,7 +379,7 @@ test("build de homologação exige URL/projeto, ambiente e demo desligado", () =
 
 test("build de homologação rejeita chave truncada, JWT legado ou chaves divergentes", () => {
   const base = { ...ENV_BUILD_HOMOLOG };
-  assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base }).ok, true);
+  assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base, hashChaveOficial: HASH_CHAVE_FICTICIA }).ok, true);
 
   // Cabeçalho de JWT encontrado no bundle quebrado do alias oficial.
   const jwtTruncado = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";

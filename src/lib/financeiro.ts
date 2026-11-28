@@ -14,10 +14,16 @@ export function saldoCaixaEsperado(inicial: number, entradas: number, saidas: nu
 }
 
 export type ResumoCaixaSessao = {
-  /** Recebimentos efetivos + suprimentos, em centavos. */
+  /** Entradas líquidas: recebimentos efetivos + suprimentos, sem o troco. */
   entradasCentavos: number;
-  /** Sangrias e pagamentos em dinheiro, em centavos. */
+  /** Saídas sem o troco: sangrias e pagamentos em dinheiro. */
   saidasCentavos: number;
+  /** Troco efetivamente entregue, já incluído nas entradas brutas. */
+  trocoCentavos: number;
+  /** Dinheiro que entrou no caixa, incluindo o troco recebido do cliente. */
+  entradasBrutasCentavos: number;
+  /** Dinheiro que saiu do caixa, incluindo o troco devolvido. */
+  saidasBrutasCentavos: number;
   /** Saldo esperado da sessão, em centavos. */
   saldoCentavos: number;
 };
@@ -35,12 +41,114 @@ export function resumoCaixaSessao(
 ): ResumoCaixaSessao {
   const entradasCentavos = fluxo.reduce((soma, item) => soma + item.entradasCentavos, 0);
   const saidasCentavos = fluxo.reduce((soma, item) => soma + item.saidasCentavos, 0);
+  const trocoCentavos = fluxo.reduce((soma, item) => soma + item.trocoCentavos, 0);
   const inicialCentavos = Math.round(Number(saldoInicialReais || 0) * 100);
+  // O troco é dinheiro que entrou do cliente e saiu para o cliente: soma-se a
+  // ambas as visões brutas e cancela-se no líquido. Nunca é descontado duas vezes.
   return {
     entradasCentavos,
     saidasCentavos,
+    trocoCentavos,
+    entradasBrutasCentavos: entradasCentavos + trocoCentavos,
+    saidasBrutasCentavos: saidasCentavos + trocoCentavos,
     saldoCentavos: inicialCentavos + entradasCentavos - saidasCentavos,
   };
+}
+
+export type LinhaExtratoCaixaSessao = {
+  id: string;
+  horario: string | null;
+  origem: "pedido" | "movimentacao";
+  tipo: "recebimento" | "estorno" | "suprimento" | "sangria";
+  pedidoNumero: string | null;
+  responsavelId: string | null;
+  valorEntregueCentavos: number | null;
+  trocoCentavos: number | null;
+  valorCentavos: number;
+  sinal: 1 | -1;
+};
+
+/**
+ * Extrato detalhado da sessão, derivado das mesmas fontes canônicas do fluxo.
+ * Não inventa linha para pedido pendente e não repete recebimento que já tenha
+ * ledger de conta: a precedência é idêntica à de `montarFluxoCaixaMensal`.
+ */
+export function extratoCaixaSessao(args: {
+  eventosPedidos: ReadonlyArray<EventoPagamentoPedidoCaixa>;
+  eventosConta: ReadonlyArray<EventoPagamentoCaixa>;
+  contas: ReadonlyArray<ContaCaixaLegada & { descricao?: string | null; created_by?: string | null }>;
+  pedidos: ReadonlyArray<{ id: string; numero?: number | string | null }>;
+  aPartirDe?: string | null;
+  antesDe?: string | null;
+  caixaSessaoId?: string | null;
+}): LinhaExtratoCaixaSessao[] {
+  const dentroDaJanela = (createdAt: string | null | undefined) => {
+    if (!createdAt) return false;
+    const instante = Date.parse(createdAt);
+    if (!Number.isFinite(instante)) return false;
+    if (args.aPartirDe && instante < Date.parse(args.aPartirDe)) return false;
+    if (args.antesDe && instante >= Date.parse(args.antesDe)) return false;
+    return true;
+  };
+  const contas = new Map(args.contas.map((conta) => [conta.id, conta]));
+  const numeros = new Map(args.pedidos.map((pedido) => [pedido.id, pedido.numero]));
+  const contasComLedger = new Set(
+    args.eventosConta.filter((evento) => dentroDaJanela(evento.created_at)).map((evento) => evento.conta_id),
+  );
+  const pedidosComContaLedger = new Set(args.contas
+    .filter((conta) => conta.tipo === "receber" && conta.pedido_id && contasComLedger.has(conta.id))
+    .map((conta) => conta.pedido_id as string));
+  const linhas: LinhaExtratoCaixaSessao[] = [];
+
+  for (const evento of args.eventosConta) {
+    if (!dentroDaJanela(evento.created_at)) continue;
+    const conta = contas.get(evento.conta_id);
+    if (!conta || !["sangria", "suprimento"].includes(String(conta.categoria ?? ""))) continue;
+    if (String(conta.meio ?? "outro") !== "dinheiro") continue;
+    const valor = Number(evento.valor_centavos);
+    if (!Number.isSafeInteger(valor) || valor <= 0 || evento.tipo !== "pagamento") continue;
+    const categoria = String(conta.categoria);
+    linhas.push({
+      id: String(evento.id ?? evento.conta_id),
+      horario: evento.created_at,
+      origem: "movimentacao",
+      tipo: categoria === "sangria" ? "sangria" : "suprimento",
+      pedidoNumero: null,
+      responsavelId: evento.actor ?? conta.created_by ?? null,
+      valorEntregueCentavos: null,
+      trocoCentavos: null,
+      valorCentavos: valor,
+      sinal: categoria === "sangria" ? -1 : 1,
+    });
+  }
+
+  for (const evento of args.eventosPedidos) {
+    if (!dentroDaJanela(evento.created_at)) continue;
+    if (pedidosComContaLedger.has(evento.pedido_id)) continue;
+    if (args.caixaSessaoId && evento.caixa_sessao_id &&
+        evento.caixa_sessao_id !== args.caixaSessaoId) continue;
+    const meio = String(evento.forma_pagamento_efetiva ?? evento.forma_pagamento ?? "outro");
+    if (meio !== "dinheiro") continue;
+    const valor = Number(evento.valor_centavos);
+    if (!Number.isSafeInteger(valor) || valor <= 0) continue;
+    const sinal = evento.tipo === "pagamento" ? 1 : -1;
+    linhas.push({
+      id: String(evento.id ?? `${evento.pedido_id}:${evento.created_at}`),
+      horario: evento.created_at,
+      origem: "pedido",
+      tipo: evento.tipo === "estorno" ? "estorno" : "recebimento",
+      pedidoNumero: numeros.get(evento.pedido_id) == null ? null : String(numeros.get(evento.pedido_id)),
+      responsavelId: evento.actor ?? null,
+      valorEntregueCentavos: evento.valor_entregue_centavos == null
+        ? null : Number(evento.valor_entregue_centavos),
+      trocoCentavos: evento.troco_centavos == null ? null : Number(evento.troco_centavos),
+      valorCentavos: valor,
+      sinal,
+    });
+  }
+
+  return linhas.sort((a, b) =>
+    Date.parse(a.horario ?? "") - Date.parse(b.horario ?? "") || a.id.localeCompare(b.id));
 }
 
 /** Diferença da conferência: informado − esperado (0 = exato). */
@@ -127,6 +235,8 @@ export function totalContas(
 }
 
 export type EventoPagamentoCaixa = {
+  id?: string | null;
+  actor?: string | null;
   conta_id: string;
   tipo: "pagamento" | "estorno";
   valor_centavos: number;
@@ -156,6 +266,8 @@ export type PedidoRecebidoCaixa = {
 };
 
 export type EventoPagamentoPedidoCaixa = {
+  id?: string | null;
+  actor?: string | null;
   pedido_id: string;
   tipo: "pagamento" | "estorno";
   valor_centavos: number;
@@ -179,6 +291,8 @@ export type FluxoCaixaMensal = {
   saidasContasCentavos: number;
   /** Entradas de operação, excluindo suprimentos internos de caixa. */
   entradasOperacionaisCentavos: number;
+  /** Troco efetivamente devolvido; não é receita nem saída extra no líquido. */
+  trocoCentavos: number;
   porMeioCentavos: Record<string, number>;
   eventosSemData: number;
   eventosContaMeioDesconhecido: number;
@@ -222,7 +336,7 @@ export function montarFluxoCaixaMensal(args: {
   const fluxo = new Map<string, FluxoCaixaMensal>(args.competencias.map((competencia) => [competencia, {
     competencia, entradasCentavos: 0, saidasCentavos: 0,
     entradasPedidosCentavos: 0, entradasContasCentavos: 0, saidasContasCentavos: 0,
-    entradasOperacionaisCentavos: 0,
+    entradasOperacionaisCentavos: 0, trocoCentavos: 0,
     porMeioCentavos: {},
     eventosSemData: args.pedidosPagosSemData ?? 0, eventosContaMeioDesconhecido: 0,
     pagamentos: 0, estornos: 0,
@@ -333,6 +447,11 @@ export function montarFluxoCaixaMensal(args: {
     const sinal = evento.tipo === "pagamento" ? 1 : -1;
     periodo.entradasCentavos += sinal * valor;
     periodo.entradasOperacionaisCentavos += sinal * valor;
+    // O líquido do ledger já é o recebimento da loja. O troco é informado
+    // separadamente e não é receita: entra e sai do caixa sem virar saldo.
+    if (evento.tipo === "pagamento" && meio === "dinheiro") {
+      periodo.trocoCentavos += Math.max(0, Number(evento.troco_centavos ?? 0) || 0);
+    }
     periodo.porMeioCentavos[meio] = (periodo.porMeioCentavos[meio] ?? 0) + sinal * valor;
     if (evento.tipo === "pagamento") periodo.pagamentos += 1;
     else periodo.estornos += 1;

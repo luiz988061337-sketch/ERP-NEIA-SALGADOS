@@ -14,6 +14,7 @@
  * Exit 0 = liberado; 2 = bloqueado. Nunca imprime valores de chaves.
  */
 
+import { createHash } from "node:crypto";
 import {
   PROJETO_HOMOLOGACAO,
   PROJETO_PRODUCAO,
@@ -26,6 +27,9 @@ import {
 } from "./ambiente-seguro.mjs";
 import { avaliarFlags, EXCECAO_0144_AUTORIZADA } from "./verificar-flags-publicacao.mjs";
 
+/** Hash curto da chave publishable oficial de homologação (não é segredo). */
+const HASH_CHAVE_OFICIAL = "1f2315807669";
+
 function lerAlvo(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--exigir") return limparValor(argv[i + 1]).toLowerCase();
@@ -34,7 +38,12 @@ function lerAlvo(argv) {
   return "";
 }
 
-export function avaliarBuild({ exigir, raiz = RAIZ_PROJETO, env = process.env } = {}) {
+export function avaliarBuild({
+  exigir,
+  raiz = RAIZ_PROJETO,
+  env = process.env,
+  hashChaveOficial = HASH_CHAVE_OFICIAL,
+} = {}) {
   const { url, projeto, ambiente, chavePublicaVite, chavePublicaServidor } =
     carregarConfiguracao(raiz, env);
   const refUrl = extrairRefDaUrl(url);
@@ -75,6 +84,12 @@ export function avaliarBuild({ exigir, raiz = RAIZ_PROJETO, env = process.env } 
         ok: false,
         motivo:
           "SUPABASE_PUBLISHABLE_KEY e VITE_SUPABASE_PUBLISHABLE_KEY precisam ser iguais.",
+      };
+    }
+    if (createHash("sha256").update(chavePublicaVite).digest("hex").slice(0, 12) !== hashChaveOficial) {
+      return {
+        ok: false,
+        motivo: "a chave publishable não corresponde à chave oficial de homologação.",
       };
     }
     const flags = avaliarFlags({

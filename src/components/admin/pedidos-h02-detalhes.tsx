@@ -292,11 +292,11 @@ export function DetalhesPedidoH02({
             ["Forma", PAGAMENTO_LABEL[p.forma_pagamento] ?? p.forma_pagamento],
             ["Situação", PAGAMENTO_STATUS_LABEL[p.pagamento_status] ?? p.pagamento_status],
             [
-              "Modalidade",
+              "Modalidade de pagamento",
               p.pagamento_modalidade === "na_entrega"
-                ? "Na entrega ou retirada"
+                ? "Na entrega (dinheiro)"
                 : p.pagamento_modalidade === "online"
-                  ? "Online"
+                  ? "Pagamento online (confirmação)"
                   : p.pagamento_modalidade,
             ],
             ["Confirmação registrada no pedido", dataH02(p.pagamento_em ?? p.pago_em)],

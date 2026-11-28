@@ -7,13 +7,16 @@ import { test } from "node:test";
 register("./alias-loader.mjs", import.meta.url);
 
 const { composicaoOperacionalPendenteH02 } = await import("@/lib/pedidos-h02");
-const { montarFluxoCaixaMensal, resumoCaixaSessao } = await import("@/lib/financeiro.ts");
+const { extratoCaixaSessao, montarFluxoCaixaMensal, resumoCaixaSessao } = await import("@/lib/financeiro.ts");
 const ler = (caminho) => readFileSync(new URL(caminho, import.meta.url), "utf8");
 const detalhes = ler("../src/components/admin/pedidos-h02-detalhes.tsx");
 const central = ler("../src/components/central-pedidos.tsx");
 const ledger = ler("../src/lib/pedido-pagamento-ledger.ts");
 const recebimentos = ler("../src/components/recebimentos-pedido.tsx");
 const financeiro = ler("../src/routes/financeiro.tsx");
+const retirada = ler("../src/lib/recebimento-retirada.ts");
+const guardBuild = ler("../scripts/proteger-build.mjs");
+const verificadorBundle = ler("../scripts/verificar-bundle-homolog.mjs");
 const alertas = ler("../src/components/alertas-operacionais.tsx");
 const css = ler("../src/components/admin/pedidos-h02.css");
 const pdv = ler("../src/routes/pdv.tsx");
@@ -152,11 +155,10 @@ function sessaoHomologada(extras = {}) {
 }
 
 test("P0.05 — Dashboard, Financeiro e fechamento usam a mesma fonte canônica da sessão", () => {
-  assert.deepEqual(sessaoHomologada(), {
-    entradasCentavos: 23980,
-    saidasCentavos: 2000,
-    saldoCentavos: 31980,
-  });
+  const resumo = sessaoHomologada();
+  assert.equal(resumo.entradasCentavos, 23980);
+  assert.equal(resumo.saidasCentavos, 2000);
+  assert.equal(resumo.saldoCentavos, 31980);
   for (const codigo of [bibliotecaFinanceira, dashboardDados, financeiro]) {
     assert.match(codigo, /resumoCaixaSessao/);
   }
@@ -210,6 +212,82 @@ test("P0.07 — PDV exige recebimento efetivo; Central mostra a fonte canônica"
   assert.match(central, /Troco previsto/);
   assert.match(central, /Saldo pendente/);
   assert.match(central, /Aceitar ou encaminhar à produção não registra pagamento/);
+});
+
+test("P0.08 — entradas e saídas brutas preservam o saldo e não descontam o troco duas vezes", () => {
+  const resumo = sessaoHomologada();
+  assert.equal(resumo.trocoCentavos, 510);
+  assert.equal(resumo.entradasBrutasCentavos, 24490);
+  assert.equal(resumo.saidasBrutasCentavos, 2510);
+  assert.equal(resumo.entradasBrutasCentavos - resumo.saidasBrutasCentavos, 21980);
+  assert.equal(resumo.saldoCentavos, 31980);
+  assert.match(financeiro, /brutas \$\{brl\(entradasBrutasCaixa\)\}/);
+  assert.match(financeiro, /brutas \$\{brl\(saidasBrutasCaixa\)\}/);
+  assert.match(financeiro, /não descontado duas vezes/);
+});
+
+test("P0.09 — extrato detalhado vem do ledger, com sessão, pedido, horário e responsável", () => {
+  const instante = "2026-11-28T12:10:00-03:00";
+  const linhas = extratoCaixaSessao({
+    aPartirDe: "2026-11-28T12:00:00-03:00",
+    antesDe: "2026-11-28T23:59:59-03:00",
+    caixaSessaoId: "sessao-0144",
+    contas: [
+      { id: "conta-sup", tipo: "receber", categoria: "suprimento", meio: "dinheiro", created_by: "ator-caixa" },
+      { id: "conta-san", tipo: "pagar", categoria: "sangria", meio: "dinheiro", created_by: "ator-caixa" },
+    ],
+    eventosConta: [
+      { id: "ev-sup", conta_id: "conta-sup", tipo: "pagamento", valor_centavos: 5000, created_at: instante, actor: "ator-caixa" },
+      { id: "ev-san", conta_id: "conta-san", tipo: "pagamento", valor_centavos: 2000, created_at: instante, actor: "ator-caixa" },
+    ],
+    pedidos: [{ id: "1014", numero: 1014 }, { id: "1015", numero: 1015 }],
+    eventosPedidos: [
+      { id: "ev-1014", pedido_id: "1014", tipo: "pagamento", valor_centavos: 9490, forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 9490, troco_centavos: 0, caixa_sessao_id: "sessao-0144", created_at: instante, actor: "ator-atendente" },
+      { id: "ev-1015", pedido_id: "1015", tipo: "pagamento", valor_centavos: 9490, forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 10000, troco_centavos: 510, caixa_sessao_id: "sessao-0144", created_at: instante, actor: "ator-atendente" },
+      { id: "ev-fora", pedido_id: "9999", tipo: "pagamento", valor_centavos: 9990, forma_pagamento_efetiva: "dinheiro", caixa_sessao_id: "outra-sessao", created_at: instante },
+      { id: "ev-pix", pedido_id: "8888", tipo: "pagamento", valor_centavos: 9490, forma_pagamento_efetiva: "pix", caixa_sessao_id: "sessao-0144", created_at: instante },
+    ],
+  });
+  assert.equal(linhas.length, 4);
+  const porId = new Map(linhas.map((linha) => [linha.id, linha]));
+  assert.equal(porId.get("ev-1015").valorEntregueCentavos, 10000);
+  assert.equal(porId.get("ev-1015").trocoCentavos, 510);
+  assert.equal(porId.get("ev-1015").valorCentavos, 9490);
+  assert.equal(porId.get("ev-1015").pedidoNumero, "1015");
+  assert.equal(porId.get("ev-1015").responsavelId, "ator-atendente");
+  assert.equal(porId.get("ev-sup").tipo, "suprimento");
+  assert.equal(porId.get("ev-sup").sinal, 1);
+  assert.equal(porId.get("ev-san").tipo, "sangria");
+  assert.equal(porId.get("ev-san").sinal, -1);
+  assert.equal(linhas.filter((linha) => linha.origem === "pedido").length, 2);
+  assert.ok(linhas.every((linha) => linha.horario === instante));
+});
+
+test("P0.10 — retirada mostra as quatro formas efetivas, aceita múltiplos recebimentos e preserva antecipados", () => {
+  assert.match(retirada, /\["dinheiro", "pix", "credito", "debito"\]/);
+  assert.match(central, /FORMAS_EFETIVAS\.map/);
+  assert.match(central, /Ainda há saldo a receber/);
+  assert.match(central, /registrar_pagamento_pedido_efetivo/);
+  assert.match(central, /status !== "quitado"/);
+  assert.match(central, /verificarTentativa/);
+  assert.match(central, /A forma prevista pode ser ajustada neste campo antes do recebimento/);
+});
+
+test("P0.11 — modalidade Online é identificada como pagamento, não como canal da venda", () => {
+  assert.match(detalhes, /Modalidade de pagamento/);
+  assert.match(detalhes, /Pagamento online \(confirmação\)/);
+  assert.doesNotMatch(detalhes, /"Online"/);
+  assert.match(central, /Troco previsto: \{brl\(resumoPagamentoCartao\.data\.eventos/);
+  assert.match(central, /preview=\{preview\}/);
+});
+
+test("P0.12 — nomes indisponíveis têm origem comum e o build não usa fallback legado", () => {
+  assert.match(financeiro, /Nome não disponível para este perfil/);
+  assert.match(ledger, /Nome não disponível para este perfil/);
+  assert.doesNotMatch(financeiro, /fallbackLegadoDisponivel/);
+  assert.match(guardBuild, /HASH_CHAVE_OFICIAL/);
+  assert.match(verificadorBundle, /1f2315807669/);
+  assert.doesNotMatch(guardBuild, /sb_publishable_[A-Za-z0-9_-]{20,}/);
 });
 
 test("Nenhuma correção reescreve ledger nem inventa valores ausentes", () => {
