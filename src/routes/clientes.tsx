@@ -160,9 +160,10 @@ function Clientes() {
 
   return (
     <>
-      <div className="comercial-preview">
+      <div className="comercial-preview min-w-0 visual-v01">
       <div className="com-content">
         <CrmResumo
+          titulo="Clientes e Comercial"
           descricao="Acompanhe o histórico de compras e organize a reativação."
           total={clientes?.length ?? "—"}
           inativos={clientes ? inativos30 : "—"}
