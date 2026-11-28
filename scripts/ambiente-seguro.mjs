@@ -104,7 +104,11 @@ export function carregarConfiguracao(raiz = RAIZ_PROJETO, env = process.env) {
   const projeto =
     limparValor(efetivo.VITE_SUPABASE_PROJECT_ID) || limparValor(efetivo.SUPABASE_PROJECT_ID) || "";
   const ambiente = limparValor(efetivo.NEIA_AMBIENTE).toLowerCase();
-  return { url, projeto, ambiente };
+  // Chaves são valores públicos, mas nunca devem ser impressos. Exponas apenas
+  // para que a barreira de build possa recusar uma chave truncada/JWT legado.
+  const chavePublicaVite = limparValor(efetivo.VITE_SUPABASE_PUBLISHABLE_KEY);
+  const chavePublicaServidor = limparValor(efetivo.SUPABASE_PUBLISHABLE_KEY);
+  return { url, projeto, ambiente, chavePublicaVite, chavePublicaServidor };
 }
 
 /** Lê o destino declarado nos argumentos (nunca de `.env`/`--linked`). */

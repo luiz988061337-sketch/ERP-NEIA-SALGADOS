@@ -13,6 +13,7 @@
     "smoke": "node scripts/proteger-dev.mjs && node scripts/smoke.mjs",
     "teste:guard": "node scripts/proteger-dev.test.mjs",
     "teste:seguranca": "node --test scripts/ambiente-seguro.test.mjs",
+    "teste:verificar-bundle": "node --test scripts/verificar-bundle-homolog.test.mjs",
     "seguranca:destino": "node scripts/validar-destino.mjs",
     "sql:homolog": "node scripts/executar-sql-homolog.mjs",
     "build:homolog": "node scripts/proteger-build.mjs --exigir homologacao && vite build && node scripts/verificar-bundle-homolog.mjs",

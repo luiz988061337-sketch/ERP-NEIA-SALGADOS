@@ -34,7 +34,8 @@ function lerAlvo(argv) {
 }
 
 export function avaliarBuild({ exigir, raiz = RAIZ_PROJETO, env = process.env } = {}) {
-  const { url, projeto, ambiente } = carregarConfiguracao(raiz, env);
+  const { url, projeto, ambiente, chavePublicaVite, chavePublicaServidor } =
+    carregarConfiguracao(raiz, env);
   const refUrl = extrairRefDaUrl(url);
   const refs = [projeto, refUrl].filter(Boolean);
   const producao = refs.some((r) => PROJETOS_PRODUCAO.includes(r.toLowerCase()));
@@ -56,6 +57,24 @@ export function avaliarBuild({ exigir, raiz = RAIZ_PROJETO, env = process.env } 
     }
     if (demo !== "0") {
       return { ok: false, motivo: "VITE_DEMO_PREVIEW precisa ser 0 na homologação." };
+    }
+    // Barreira P0 após o incidente de autenticação do alias oficial: um build
+    // com chave truncada/JWT legado passava pela verificação de URL/projeto e
+    // quebrava o login com 401. Nunca imprimir o valor da chave.
+    if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(chavePublicaVite)) {
+      return {
+        ok: false,
+        motivo:
+          "VITE_SUPABASE_PUBLISHABLE_KEY precisa ser uma chave publishable válida " +
+          "(formato sb_publishable_...).",
+      };
+    }
+    if (chavePublicaServidor !== chavePublicaVite) {
+      return {
+        ok: false,
+        motivo:
+          "SUPABASE_PUBLISHABLE_KEY e VITE_SUPABASE_PUBLISHABLE_KEY precisam ser iguais.",
+      };
     }
     return { ok: true, motivo: "build de homologação autorizado." };
   }

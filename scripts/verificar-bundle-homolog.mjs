@@ -14,6 +14,14 @@ import { join, resolve } from "node:path";
 import { PROJETO_HOMOLOGACAO, PROJETOS_PRODUCAO, RAIZ_PROJETO } from "./ambiente-seguro.mjs";
 
 const EXTENSOES = new Set([".js", ".mjs", ".cjs", ".html", ".json", ".css", ".map"]);
+const CHAVE_PUBLISHABLE = /^sb_publishable_[A-Za-z0-9_-]+$/;
+// Valor encontrado no bundle com login quebrado: apenas o header de um JWT,
+// sem a chave publishable esperada pelo projeto de homologação.
+const CABECALHO_JWT_INVALIDO = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+const PADROES_CHAVE = [
+  /["']VITE_SUPABASE_PUBLISHABLE_KEY["']\s*:\s*["']([^"']+)["']/g,
+  /\bVITE_SUPABASE_PUBLISHABLE_KEY\s*:\s*["']([^"']+)["']/g,
+];
 
 function listar(dir) {
   const saida = [];
@@ -45,6 +53,8 @@ try {
 
 let homolog = 0;
 const producao = [];
+const chavesPublicas = new Set();
+const arquivosComJwtInvalido = new Set();
 for (const arquivo of arquivos) {
   let texto = "";
   try {
@@ -53,6 +63,12 @@ for (const arquivo of arquivos) {
     continue;
   }
   if (texto.includes(PROJETO_HOMOLOGACAO)) homolog += 1;
+  if (texto.includes(CABECALHO_JWT_INVALIDO)) arquivosComJwtInvalido.add(arquivo);
+  for (const padrao of PADROES_CHAVE) {
+    padrao.lastIndex = 0;
+    let encontrado;
+    while ((encontrado = padrao.exec(texto)) !== null) chavesPublicas.add(encontrado[1]);
+  }
   for (const ref of PROJETOS_PRODUCAO) {
     if (texto.includes(ref)) producao.push(arquivo);
   }
@@ -61,6 +77,8 @@ for (const arquivo of arquivos) {
 console.log(`arquivos verificados: ${arquivos.length}`);
 console.log(`arquivos com referência de homologação: ${homolog}`);
 console.log(`arquivos com referência de produção: ${new Set(producao).size}`);
+console.log(`chaves publishable encontradas no bundle: ${chavesPublicas.size}`);
+console.log(`arquivos com header JWT truncado: ${arquivosComJwtInvalido.size}`);
 
 if (producao.length > 0) {
   console.error("✖ bundle contém referência de PRODUÇÃO. Publicação bloqueada.");
@@ -70,4 +88,19 @@ if (homolog === 0) {
   console.error("✖ nenhuma referência ao projeto de homologação foi encontrada.");
   process.exit(1);
 }
-console.log("✔ bundle limpo: somente homologação.");
+if (arquivosComJwtInvalido.size > 0) {
+  console.error(
+    "✖ bundle contém header JWT truncado no lugar da chave publishable. Publicação bloqueada.",
+  );
+  process.exit(1);
+}
+for (const chave of chavesPublicas) {
+  if (!CHAVE_PUBLISHABLE.test(chave)) {
+    console.error(
+      "✖ bundle contém VITE_SUPABASE_PUBLISHABLE_KEY inválida (esperado sb_publishable_...). " +
+        "Publicação bloqueada.",
+    );
+    process.exit(1);
+  }
+}
+console.log("✔ bundle limpo: somente homologação e chave publishable íntegra.");

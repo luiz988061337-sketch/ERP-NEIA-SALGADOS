@@ -32,9 +32,14 @@ const CLI = fileURLToPath(new URL("./validar-destino.mjs", import.meta.url));
 const EXECUTOR = fileURLToPath(new URL("./executar-sql-homolog.mjs", import.meta.url));
 const SQL_EXISTENTE = "drizzle/migrations/0127_a01_tarefas_gestao.sql";
 
+const CHAVE_HOMOLOG_FICTICIA = "sb_publishable_ficticia_para_testes";
 const ENV_HOMOLOG = {
   VITE_SUPABASE_URL: `https://${PROJETO_HOMOLOGACAO}.supabase.co`,
   VITE_SUPABASE_PROJECT_ID: PROJETO_HOMOLOGACAO,
+  SUPABASE_PROJECT_ID: PROJETO_HOMOLOGACAO,
+  SUPABASE_URL: `https://${PROJETO_HOMOLOGACAO}.supabase.co`,
+  VITE_SUPABASE_PUBLISHABLE_KEY: CHAVE_HOMOLOG_FICTICIA,
+  SUPABASE_PUBLISHABLE_KEY: CHAVE_HOMOLOG_FICTICIA,
   NEIA_AMBIENTE: "homologacao",
 };
 const ENV_PRODUCAO = {
@@ -354,6 +359,40 @@ test("build de homologação exige URL/projeto, ambiente e demo desligado", () =
     env: { ...base, NEIA_AMBIENTE: "" },
   });
   assert.equal(semAmbiente.ok, false);
+});
+
+test("build de homologação rejeita chave truncada, JWT legado ou chaves divergentes", () => {
+  const base = { ...ENV_HOMOLOG, VITE_DEMO_PREVIEW: "0" };
+  assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base }).ok, true);
+
+  // Cabeçalho de JWT encontrado no bundle quebrado do alias oficial.
+  const jwtTruncado = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+  assert.equal(
+    avaliarBuild({
+      exigir: "homologacao",
+      raiz: RAIZ,
+      env: { ...base, VITE_SUPABASE_PUBLISHABLE_KEY: jwtTruncado, SUPABASE_PUBLISHABLE_KEY: jwtTruncado },
+    }).ok,
+    false,
+  );
+
+  assert.equal(
+    avaliarBuild({
+      exigir: "homologacao",
+      raiz: RAIZ,
+      env: { ...base, VITE_SUPABASE_PUBLISHABLE_KEY: "" },
+    }).ok,
+    false,
+  );
+
+  assert.equal(
+    avaliarBuild({
+      exigir: "homologacao",
+      raiz: RAIZ,
+      env: { ...base, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_outra" },
+    }).ok,
+    false,
+  );
 });
 
 test("build de produção só é liberado dentro da Vercel de produção", () => {
