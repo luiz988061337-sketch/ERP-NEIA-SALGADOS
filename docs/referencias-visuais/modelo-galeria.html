@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galeria de referências visuais — ERP Néia Salgados</title>
 <style>
@@ -25,12 +26,12 @@
 </style>
 </head>
 <body>
-<header><div><strong>NÉIA SALGADOS</strong><h1>Galeria de referências visuais</h1><p>28/11/2026 · v01 · Aguardando aprovação individual</p></div></header>
+<header><div><strong>NÉIA SALGADOS</strong><h1>Galeria de referências visuais</h1><p>28/11/2026 · v01 · 28 de 28 propostas aprovadas visualmente</p></div></header>
 <main class="layout">
   <nav aria-label="Seleção das propostas" id="menu"></nav>
   <article>
     <div class="toolbar">
-      <div><h2 id="title"></h2><p id="counter"></p></div>
+      <div><h2 id="title"></h2><p id="counter"></p><p id="approval" aria-live="polite"></p><p id="approval-note" hidden></p></div>
       <div class="controls"><button id="prev" type="button">Anterior</button><button id="next" type="button">Próxima</button><a id="download" download>Baixar PNG</a></div>
     </div>
     <figure><img id="preview" width="1920" height="1080" alt=""><figcaption>Proposta visual com dados ilustrativos. Abra ou baixe o PNG para ver os detalhes em tamanho original.</figcaption></figure>
@@ -49,7 +50,7 @@
   let active = 0;
   let previousGroup;
   function groupName(item) {
-    if (item.code === 'Fase 1') return item.code;
+    if (item.priority) return 'Fase 1 · ' + item.module;
     if (item.code === 'A06') return 'A06 · Estoque de Salgados';
     if (item.code.startsWith('A02') || item.code === 'A05') return 'Inteligência e catálogo';
     return 'Operação e gestão';
@@ -65,7 +66,7 @@
     }
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = item.code === 'Fase 1' || item.code === 'A06' ? item.title.split(' — ').at(-1) : item.code + ' · ' + item.title;
+    button.textContent = item.id + ' · ' + (item.priority ? item.title.split(' — ').at(-1) : item.title);
     button.addEventListener('click', () => select(index));
     buttons.push(button);
     menu.append(button);
@@ -74,7 +75,11 @@
     active = index;
     const item = screens[index];
     document.querySelector('#title').textContent = item.title;
-    document.querySelector('#counter').textContent = item.code + ' · ' + (index + 1) + ' de ' + screens.length;
+    document.querySelector('#counter').textContent = item.id + ' · ' + item.version + ' · ' + item.module + ' · ' + (index + 1) + ' de ' + screens.length;
+    document.querySelector('#approval').textContent = item.approval + ' · ' + item.approvedOn;
+    const note = document.querySelector('#approval-note');
+    note.textContent = item.approvalNote ?? '';
+    note.hidden = !item.approvalNote;
     preview.src = item.image;
     preview.alt = item.title + ' · Proposta visual v01';
     download.href = item.image;
@@ -85,12 +90,17 @@
       if (index === position) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
     });
-    if (location.hash !== '#' + (index + 1)) history.replaceState(null, '', '#' + (index + 1));
+    if (location.hash !== '#' + item.id) history.replaceState(null, '', '#' + item.id);
   }
   prev.addEventListener('click', () => select(active - 1));
   next.addEventListener('click', () => select(active + 1));
-  const initial = Number(location.hash.slice(1)) - 1;
-  select(screens[initial] ? initial : 0);
+  function selectFromHash() {
+    const identifier = location.hash.slice(1);
+    const initial = screens.findIndex(item => item.id === identifier || String(item.index) === identifier);
+    select(initial >= 0 ? initial : 0);
+  }
+  window.addEventListener('hashchange', selectFromHash);
+  selectFromHash();
 </script>
 </body>
 </html>

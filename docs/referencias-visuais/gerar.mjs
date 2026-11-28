@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { modules } from "./modulos.mjs";
@@ -8,6 +8,10 @@ import { phaseOne } from "./fase-1.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../..");
+const catalogPath = join(here, "catalogo.json");
+if (existsSync(catalogPath) && JSON.parse(readFileSync(catalogPath, "utf8")).some(item => item.approvedOn)) {
+  throw new Error("Os PNGs v01 já foram aprovados. Use gerar-galeria.mjs para atualizar a galeria e o índice a partir dos originais.");
+}
 const [browserPath, utilityCss, packageRoot = repo] = process.argv.slice(2);
 if (!browserPath || !utilityCss) {
   throw new Error("Informe o executável do Chromium e o CSS styles-*.css compilado pelo ERP.");
@@ -243,7 +247,7 @@ if (failures.length) throw new Error(failures.join("\n"));
 const links = screens.map((spec, index) => ({
   code: spec.code, title: spec.title, path: "./v01/" + folderName(spec) + "/" + spec.slug + ".png", index: index + 1,
 }));
-writeFileSync(join(here, "catalogo.json"), JSON.stringify(links, null, 2) + "\n");
+writeFileSync(catalogPath, JSON.stringify(links, null, 2) + "\n");
 const gallery = links.map((link) => ({ ...link, image: imgData(join(here, link.path), "image/png") }));
 writeFileSync(join(here, "galeria.html"), read(join(here, "modelo-galeria.html"))
   .replace("__CATALOGO__", () => JSON.stringify(gallery).replace(/</g, "\\u003c")));

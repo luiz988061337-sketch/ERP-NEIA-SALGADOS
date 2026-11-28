@@ -1,10 +1,10 @@
 # Galeria visual do ERP Néia Salgados
 
-28/11/2026 · **v01 · Aguardando aprovação individual**
+28/11/2026 · **v01 · 28 propostas aprovadas visualmente pelo proprietário**
 
 A captura do Dashboard A01 — Relatório do Dono confirmada pelo proprietário em 28/11 orienta a identidade visual. Os PNGs desta galeria mostram propostas estáticas em 1920 × 1080, com exemplos ilustrativos. A galeria cobre as telas novas e as melhorias visuais da Fase 1. As referências anteriores continuam disponíveis nos registros de aprovação.
 
-[Galeria de imagens](galeria.html) · [Diagnóstico, paleta e plano](diagnostico-e-plano.md) · [Checkpoint e reprodução](checkpoint.md) · [Captura oficial do Dashboard de 28/11](https://chatgpt.com/library?file_id=libfile_0eb7b7e38ee48191ae8a185703d8cbcf&account_id=personal)
+[Galeria de imagens](galeria.html) · [Índice das 28 aprovações](indice-propostas.md) · [Diagnóstico, paleta e plano](diagnostico-e-plano.md) · [Checkpoint e reprodução](checkpoint.md) · [Captura oficial do Dashboard de 28/11](https://chatgpt.com/library?file_id=libfile_0eb7b7e38ee48191ae8a185703d8cbcf&account_id=personal)
 
 ## Módulos com aprovação anterior
 
@@ -25,9 +25,11 @@ A captura do Dashboard A01 — Relatório do Dono confirmada pelo proprietário 
 
 As referências históricas de Entregas, Motoboy e Financeiro são as da etapa de resgate e do Projeto Diretor. A data de reapresentação deste documento é 28/11. A aprovação das versões atuais depende dos registros indicados na tabela.
 
-## Propostas pendentes
+## Referências v01 aprovadas
 
-Todas as telas desta tabela têm situação **Aguardando aprovação visual** e versão **v01**. A data de aprovação fica em aberto. A coluna funcional descreve a evidência disponível na base, com o checkpoint que deve ser revisto antes de qualquer edição.
+As 28 propostas da galeria **v01** receberam aprovação visual em **28/11/2026**. Os identificadores e a data de cada proposta constam no [índice](indice-propostas.md). A implementação visual aguarda a conclusão operacional da Fase 1 pelo OpenCode e autorização por módulo. As pendências funcionais constam abaixo.
+
+**F1-03 — Fechamento e conferência do caixa.** O proprietário também aprovou as sinalizações de falta e sobra, com justificativa obrigatória sempre que o dinheiro contado divergir do saldo esperado.
 
 | Código | Imagem | Situação funcional e referência | Pendência |
 | --- | --- | --- | --- |
@@ -46,4 +48,4 @@ Todas as telas desta tabela têm situação **Aguardando aprovação visual** e 
 | Fase 1 · PDV | [Recebimento](v01/Fase-1/05-recebimento-no-pdv.png), [Troco](v01/Fase-1/06-troco-destacado.png), [Pagamentos múltiplos](v01/Fase-1/07-pagamentos-multiplos.png), [Pagamento parcial](v01/Fase-1/08-pagamentos-parciais.png) | Contrato 0144 de `c086572`, correções de `67b1a83` e `79609a2` | Conferir recebimento efetivo, sessão física e preservação dos parciais |
 | Fase 1 · Atendente e Pedidos | [Confirmar retirada](v01/Fase-1/09-confirmacao-da-retirada.png), [Detalhes financeiros](v01/Fase-1/10-detalhes-financeiros-do-pedido.png) | Contratos e complementos documentados em `67b1a83` / `79609a2` | Conferir trilha e visibilidade com os papéis operacionais |
 
-**Como registrar a revisão.** Anotar o código, nome da tela, versão e imagem escolhida. Registrar “Aprovada visualmente” com data apenas quando houver decisão explícita. Registrar “Implementada” com commit e “Homologada funcionalmente” com evidência do teste manual quando essas etapas forem concluídas.
+[Ordem de implementação e registros por módulo](../projeto-diretor/aprovacao-visual-v01/README.md). Cada módulo terá seu checkpoint de implementação e validação.

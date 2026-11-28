@@ -40,7 +40,9 @@ O tema legado `src/erp-dark.css` define fundo `#0b0a08`, painel `#151412`, borda
 
 Os protótipos renderizam o `AdminShell` real e usam o CSS da A01. A barra superior tem a disposição A01 de busca, alertas, ajuda e perfil. Texto de operação entre 14 e 16 px, valores críticos entre 16 e 20 px e indicadores em 27 px ou mais. Rótulos textuais acompanham as cores dos estados.
 
-## Plano condicionado à aprovação
+## Plano técnico de referência
+
+A aprovação visual das 28 propostas foi registrada em 28/11/2026. A [ordem definitiva de implementação e validação](../projeto-diretor/aprovacao-visual-v01/README.md) prevalece. A execução aguarda a conclusão operacional da Fase 1 e autorização por módulo.
 
 | Frente | Trabalho previsto depois da aprovação visual | Conferência |
 | --- | --- | --- |
@@ -60,4 +62,4 @@ Os protótipos renderizam o `AdminShell` real e usam o CSS da A01. A barra super
 | A15 | Revisar apresentação por papel e trilha de auditoria. | PIN, operações permitidas por indivíduo e visibilidade de eventos |
 | A16 | Aplicar elementos aprovados às configurações existentes. | Horários, avisos, taxas, impressoras e configurações por papel |
 
-O Estoque do Dia, o WhatsApp Inteligente, a Néia Voice e a galeria de vozes permanecem no planejamento futuro. Home e cardápio públicos têm identidade própria. Cada implementação depende de aprovação da sua referência, validação local e autorização própria para publicação no endereço oficial.
+O Estoque do Dia, o WhatsApp Inteligente, a Néia Voice e a galeria de vozes permanecem no planejamento futuro. Home e cardápio públicos têm identidade própria. Cada implementação da v01 depende de autorização por módulo, validação local e autorização própria para publicação no endereço oficial.

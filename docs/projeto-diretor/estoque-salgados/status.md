@@ -1,5 +1,7 @@
 # Estoque de Salgados — aprovação visual
 
+> Em 28/11/2026 o proprietário aprovou as oito referências complementares da galeria v01. A [ficha de Estoque de Salgados](../aprovacao-visual-v01/estoque-salgados.md) registra o escopo futuro e preserva a visão principal aprovada abaixo.
+
 Data: 26/11/2026
 
 Status: **aprovação visual definitiva do layout no endereço oficial de homologação**. Não é aprovação operacional, funcional em banco nem autorização para publicar o cadastro de sabores.

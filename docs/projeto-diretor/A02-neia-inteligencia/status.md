@@ -1,5 +1,7 @@
 # A02.1 — Status da entrega
 
+> As referências visuais A02.2 e A02.3 da v01 foram aprovadas pelo proprietário em 28/11/2026. A implementação futura segue a [ficha de Previsões e Consulta](../aprovacao-visual-v01/neia-inteligencia.md).
+
 Data: 26/11/2026 (atualização A02.1.2)
 Branch: `resgate-visual-h01-h07-codex`
 Base integrada: A01/A01.1 (`0c11da6`) + E01 (merge `caee4a8`)

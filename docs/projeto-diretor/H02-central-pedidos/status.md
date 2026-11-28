@@ -1,5 +1,7 @@
 # H02 — Central de Pedidos administrativa
 
+> Em 28/11/2026 o proprietário aprovou visualmente a referência v01 F1-10 para os detalhes financeiros do pedido. A [ficha de Atendente e Pedidos](../aprovacao-visual-v01/atendente-pedidos.md) registra a implementação e a validação futuras.
+
 **Status em 26/11/2026 — aprovado visualmente pelo proprietário.** A conferência ocorreu no endereço oficial de homologação, com o commit [`968664d`](https://github.com/luiz988061337-sketch/ERP-NEIA-SALGADOS/commit/968664d2674dfed70efbdfbacf4fd8bdffa81a75), deployment `dpl_Bb2c6DRtASHpDqbW1vpynxG4G8ui`. O checkpoint `checkpoint-h02-central-pedidos-visual-01` identifica o commit aprovado.
 
 A aprovação cobre a apresentação das quatro colunas, os três botões superiores no amarelo oficial, o fundo grafite azulado e o menu lateral aprovado. A homologação operacional permanece pendente. A versão aprovada passou por 93 testes, typecheck, build de homologação e barreiras P0.
