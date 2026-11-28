@@ -145,3 +145,15 @@ do PDV atômico permanece separado e não publicado. A flag
 `VITE_FF_PDV_CONTRATO_0144` continua ausente/desligada. Pendências de
 reconciliação de histórico, permissões e validação funcional permanecem conforme
 os relatórios anteriores.
+
+## 9. Publicação executada
+
+A correção foi publicada em 28/11/2026 no deployment
+`dpl_9tG1oZ7SfD5MdzVm6E9a5FSv8RXv` e o alias fixo foi atualizado para esse
+deployment. O bundle servido no alias foi conferido: chave íntegra com hash
+`1f2315807669`, zero headers JWT truncados, zero referências a produção, flag
+0144 desligada e `/auth/v1/settings` com `HTTP 200`. Ver detalhes e evidências em
+[publicação da correção](publicacao-correcao-auth-alias-348fd86.md).
+
+A confirmação manual do login pelo proprietário ainda está pendente. Nenhuma
+outra etapa foi retomada.
