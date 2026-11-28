@@ -100,7 +100,9 @@ async function anexarNomes(
   );
   return eventos.map((e) => ({
     ...e,
-    autorNome: e.actor ? nomes.get(e.actor) || "Identificação indisponível" : null,
+    autorNome: e.actor
+      ? nomes.get(e.actor) || "Nome não disponível para este perfil"
+      : "Sem identificação registrada",
   }));
 }
 
@@ -194,7 +196,7 @@ export function linhasRecebimentosParaCSV(
     valor_entregue_centavos: evento.valor_entregue_centavos ?? "",
     troco_centavos: evento.troco_centavos ?? "",
     data_hora: dataHora(evento.created_at),
-    responsavel: evento.autorNome || "Identificação indisponível",
+    responsavel: evento.autorNome || "Sem identificação registrada",
     motivo: evento.motivo || "",
     chave_idempotencia: evento.chave_idempotencia || "",
   }));

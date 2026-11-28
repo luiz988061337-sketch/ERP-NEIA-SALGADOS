@@ -180,6 +180,29 @@ export function unidadesSalgadosH02(itens: ItemH02[], produtos: Map<string, Prod
   return incompleto ? null : total;
 }
 
+/**
+ * Um item com quantidade comercial registrada, mas sem composição canônica
+ * (`pedido_item_componentes`) e fora do catálogo de unidades de salgado, não
+ * pode ser convertido em unidades/combos. Nunca inferir pelo nome do produto.
+ */
+export function composicaoOperacionalPendenteH02(
+  itens: ReadonlyArray<ItemH02>,
+  produtos: ReadonlyMap<string, ProdutoH02>,
+): boolean {
+  return itens.some((item) => {
+    if (item.pedido_item_componentes?.length) return false;
+    const produto = item.produto_id ? produtos.get(item.produto_id) : undefined;
+    if (!produto) return false;
+    const slug = produto.categorias?.slug ?? "";
+    if (/^(bebidas|doces)(-|$)/.test(slug)) return false;
+    const conversaoCatalogada =
+      /^(un|unidade)$/.test(produto.unidade_medida) &&
+      (produto.tipo_venda === "combo_50" ||
+        (produto.tipo_venda === "unidade" && categoriasProdutosSalgados.includes(slug)));
+    return !conversaoCatalogada;
+  });
+}
+
 export function trocoSolicitadoH02(obs: string | null | undefined) {
   return obs?.match(/\[Troco para ([^\]]+)\]/i)?.[1] ?? null;
 }

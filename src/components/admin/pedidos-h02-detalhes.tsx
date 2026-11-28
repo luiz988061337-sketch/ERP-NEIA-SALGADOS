@@ -65,6 +65,8 @@ type Evento = {
   data: string;
   actor: string | null;
   motivo?: string | null;
+  anterior?: string | null;
+  posterior?: string | null;
 };
 
 export function DetalhesPedidoH02({
@@ -96,12 +98,13 @@ export function DetalhesPedidoH02({
       queryClient.invalidateQueries({ queryKey: ["h02-pedidos-recentes"] }),
       queryClient.invalidateQueries({ queryKey: ["h02-pedidos-periodo"] }),
       queryClient.invalidateQueries({ queryKey: ["central-pedidos"] }),
+      queryClient.invalidateQueries({ queryKey: ["h02-historico", p.id] }),
     ]);
   }
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["h02-historico", p.id],
     queryFn: async ({ signal }) => {
-      const [historico, motoboy] = await Promise.all([
+      const [historico, motoboy, edicoes] = await Promise.all([
         supabase
           .from("pedido_status_historico")
           .select("id, para_status, motivo, actor, created_at")
@@ -116,6 +119,12 @@ export function DetalhesPedidoH02({
               .abortSignal(signal)
               .maybeSingle()
           : Promise.resolve(null),
+        (supabase as unknown as { from: (tabela: string) => any })
+          .from("pedido_edicoes_auditoria")
+          .select("id, campo, valor_anterior, valor_novo, motivo, actor, created_at")
+          .eq("pedido_id", p.id)
+          .order("created_at", { ascending: true })
+          .abortSignal(signal),
       ]);
       const autores = [
         ...new Set(
@@ -125,6 +134,7 @@ export function DetalhesPedidoH02({
             p.liberado_por,
             p.retirado_por,
             ...(historico.data ?? []).map((evento) => evento.actor),
+            ...(edicoes.data ?? []).map((edicao: { actor: string | null }) => edicao.actor),
           ].filter((id): id is string => Boolean(id)),
         ),
       ];
@@ -133,14 +143,17 @@ export function DetalhesPedidoH02({
         : null;
       return {
         eventos: historico.data ?? [],
-        erroHistorico: !!historico.error,
+        edicoes: edicoes.data ?? [],
+        erroHistorico: !!historico.error || !!edicoes.error,
         pessoas: new Map(perfis?.data?.map((perfil) => [perfil.id, perfil.nome]) ?? []),
         motoboy: motoboy?.data?.nome,
       };
     },
   });
-  const conhecido = (id: string | null) =>
-    id ? data?.pessoas.get(id) || "Identificação indisponível" : "—";
+  const conhecido = (id: string | null) => {
+    if (!id) return "Sem identificação registrada";
+    return data?.pessoas.get(id) || "Nome não disponível para este perfil";
+  };
   const marcos: Array<[string, string, string | null, string | null]> = [
     ["recebido", "Pedido criado", p.created_at, null],
     ["aceite", "Aceite da atendente", p.aceito_em_atendente ?? p.aceito_em, p.aceito_por],
@@ -169,6 +182,16 @@ export function DetalhesPedidoH02({
       data: e.created_at,
       actor: e.actor,
       motivo: e.motivo,
+    });
+  for (const e of data?.edicoes ?? [])
+    eventos.push({
+      chave: `edicao:${e.id}`,
+      rotulo: e.campo === "observacoes" ? "Observações alteradas" : `Edição de ${e.campo}`,
+      data: e.created_at,
+      actor: e.actor,
+      motivo: e.motivo,
+      anterior: e.valor_anterior,
+      posterior: e.valor_novo,
     });
   eventos.sort((a, b) => a.data.localeCompare(b.data));
   const prazo = limitePrometido(p);
@@ -321,7 +344,7 @@ export function DetalhesPedidoH02({
         {isPending && <p role="status">Carregando histórico…</p>}
         {(isError || data?.erroHistorico) && (
           <p role="alert">
-            Histórico de transições indisponível.{" "}
+            Histórico de transições e edições indisponível.{" "}
             <button className="h02-botao" onClick={() => void refetch()}>
               Tentar novamente
             </button>
@@ -335,7 +358,12 @@ export function DetalhesPedidoH02({
                 {dataH02(e.data)}
                 {e.actor && " · " + conhecido(e.actor)}
               </span>
-              {e.motivo && <p>{e.motivo}</p>}
+              {e.motivo && <p>Motivo: {e.motivo}</p>}
+              {(e.anterior != null || e.posterior != null) && (
+                <p>
+                  Anterior: {e.anterior ?? "—"} → Posterior: {e.posterior ?? "—"}
+                </p>
+              )}
             </li>
           ))}
         </ol>

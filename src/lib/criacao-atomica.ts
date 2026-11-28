@@ -528,7 +528,11 @@ export async function decidirCriacaoAtomica(
   if (r.ok && (r.estado === "criado" || r.estado === "ja_criado")) {
     return { modo: "atomico", pedido: { id: r.pedidoId, numero: r.numero } };
   }
-  return { modo: "erro", mensagem: mensagemCriacao(r.estado) };
+  const campo = "campo" in r && typeof r.campo === "string" ? r.campo : null;
+  return {
+    modo: "erro",
+    mensagem: campo ? `${mensagemCriacao(r.estado)}: ${campo}` : mensagemCriacao(r.estado),
+  };
 }
 
 // ---------------------------------------------------------------------------

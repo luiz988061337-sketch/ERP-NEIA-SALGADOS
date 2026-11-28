@@ -299,6 +299,14 @@ main:has(.h02-pedidos) {
   gap: 6px;
   padding: 0;
 }
+.h02-dialogo [role="tabpanel"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.h02-dialogo .h02-tabela {
+  max-width: 100%;
+  overflow-x: auto;
+}
 .h02-dialogo [role="tabpanel"] > div {
   color: inherit;
 }

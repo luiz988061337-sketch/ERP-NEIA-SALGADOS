@@ -29,7 +29,7 @@ import { SimuladorFinanceiro } from "@/components/financeiro-premium/simulador";
 import { AcertosMotoboyFinanceiro } from "@/components/admin/acertos-motoboy";
 import { PageHeader } from "@/components/admin/ui-admin";
 import { ERP_COLORS, MetricCard, ChartCard } from "@/components/admin/erp-ui";
-import { brl } from "@/lib/format";
+import { brl, dataHora } from "@/lib/format";
 import { faixaCompetencia, hojeSP } from "@/lib/competencia";
 import { downloadCSV } from "@/lib/export";
 import {
@@ -276,6 +276,24 @@ function Financeiro() {
           .maybeSingle();
         if (error) throw error;
         return (data ?? null) as any;
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  const { data: responsavelCaixaNome } = useQuery({
+    queryKey: ["fin-caixa-responsavel", caixaAberto?.responsavel],
+    enabled: !!caixaAberto?.responsavel,
+    queryFn: async ({ signal }) => {
+      try {
+        const { data } = await supabase
+          .from("profiles")
+          .select("nome")
+          .eq("id", caixaAberto!.responsavel!)
+          .maybeSingle()
+          .abortSignal(signal);
+        return data?.nome ?? null;
       } catch {
         return null;
       }
@@ -857,7 +875,15 @@ function Financeiro() {
     }
     chavesOperacao.current.delete(identidade);
     if (resultado?.status !== "registrado" && resultado?.status !== "repetido") {
-      toast.error("O movimento não foi registrado.");
+      const status = typeof resultado?.status === "string" ? resultado.status : "desconhecido";
+      const mensagens: Record<string, string> = {
+        nao_autorizado:
+          "Movimento não registrado: permissão financeira insuficiente. Verifique a capacidade executar_financeiro da conta.",
+        dados_invalidos: "Movimento não registrado: tipo, valor ou chave inválidos.",
+        chave_idempotencia_conflitante:
+          "Movimento não registrado: esta chave já foi usada com outro tipo ou valor.",
+      };
+      toast.error(mensagens[status] ?? `O movimento não foi registrado (${status}).`);
       return;
     }
     toast.success(`${kind === "sangria" ? "Sangria" : "Suprimento"} de ${brl(valor)} registrado.`);
@@ -973,7 +999,7 @@ function Financeiro() {
             indicadores={[
               { icon: ArrowUpCircle, label: "Recebimentos do mês", valor: fluxoDisponivel ? brl(conc.recebido) : "—" },
               { icon: ArrowDownCircle, label: "Contas a pagar", valor: valorContas(aPagar) },
-              { icon: Wallet, label: "Contas a receber", valor: valorContas(aReceber) },
+              { icon: Wallet, label: "Contas a receber (financeiras)", valor: valorContas(aReceber) },
               { icon: ArrowUpCircle, label: "Receita bruta", valor: valorPedidos(dre.bruta) },
               { icon: ArrowDownCircle, label: "Despesas contabilizadas", valor: pedidosDisponiveis && contasDisponiveis ? brl(dre.despesas) : "—" },
               { icon: Target, label: "Ponto de equilíbrio", valor: pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—" },
@@ -995,7 +1021,12 @@ function Financeiro() {
                 tickLine={false}
               />
               <YAxis
-                tickFormatter={(v) => `R$ ${(Number(v) / 1000).toFixed(0)}k`}
+                tickFormatter={(v) => {
+                  const reais = Number(v);
+                  return Math.abs(reais) >= 1000
+                    ? `R$ ${(reais / 1000).toFixed(1)}k`
+                    : `R$ ${reais.toFixed(0)}`;
+                }}
                 tick={{ fontSize: 10, fill: "#A09A8E" }}
                 axisLine={false}
                 tickLine={false}
@@ -1062,7 +1093,7 @@ function Financeiro() {
                   </p>
                   <dl className="fp-metric-list">
                     <div><dt>Pagamentos sem data confiável</dt><dd>{fluxoDisponivel ? fluxoMes?.eventosSemData ?? 0 : "—"}</dd></div>
-                    <div><dt>Baixas sem meio registrado</dt><dd>{fluxoDisponivel ? fluxoMes?.eventosContaMeioDesconhecido ?? 0 : "—"}</dd></div>
+                    <div><dt>Baixas de conta sem meio registrado (não confundir com forma efetiva do pedido)</dt><dd>{fluxoDisponivel ? fluxoMes?.eventosContaMeioDesconhecido ?? 0 : "—"}</dd></div>
                   </dl>
                 </>
               ) : <p className="text-sm text-muted-foreground">Contas indisponíveis no momento.</p>}
@@ -1514,8 +1545,9 @@ function Financeiro() {
           ) : caixaAberto ? (
             <form onSubmit={fecharCaixa} className="mt-3 space-y-2 text-sm">
               <p>
-                Aberto em {caixaAberto.aberta_em} • Inicial{" "}
-                <strong>{brl(caixaAberto.saldo_inicial)}</strong>
+                Aberto em {dataHora(caixaAberto.aberta_em)} • Inicial{" "}
+                <strong>{brl(caixaAberto.saldo_inicial)}</strong> • Responsável:{" "}
+                {responsavelCaixaNome || "Nome não disponível para este perfil"}
               </p>
               <p>
                 {fechamentoDisponivel ? <>

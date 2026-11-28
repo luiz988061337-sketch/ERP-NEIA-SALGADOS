@@ -71,7 +71,7 @@ import {
 } from "@/lib/recebimento-retirada";
 import { useLojaConfig } from "@/lib/loja";
 import { entradaJanelaProducao } from "@/lib/motor-producao";
-import { rotuloQuantidadePedido, unidadesSalgadosH02 } from "@/lib/pedidos-h02";
+import { composicaoOperacionalPendenteH02, rotuloQuantidadePedido, unidadesSalgadosH02 } from "@/lib/pedidos-h02";
 import { MINIMO_COMBO } from "@/lib/totals";
 import { lerDashboard } from "@/lib/dashboard-a01-dados";
 import "./central-pedidos.css";
@@ -882,7 +882,12 @@ export function CentralPedidos({
                 status={detalhe.status}
                 retiradoEm={detalhe.retirado_em}
                 papeis={papeis}
-                onSalvo={async () => { await atualizarFilas(); }}
+                onSalvo={async () => {
+                  await Promise.all([
+                    atualizarFilas(),
+                    queryClient.invalidateQueries({ queryKey: ["h02-historico", detalhe.id] }),
+                  ]);
+                }}
               />
             )}
             <h3>Produtos do pedido</h3>
@@ -1178,6 +1183,7 @@ function CardPedido({
     itens.flatMap((i) => (i.produtos ? [[i.produtos.id, i.produtos] as const] : [])),
   );
   const unidades = unidadesSalgadosH02(itens, produtos);
+  const semComposicao = composicaoOperacionalPendenteH02(itens, produtos);
   const combos =
     pedido.producao_remessas?.length ||
     (unidades && unidades % MINIMO_COMBO === 0 ? unidades / MINIMO_COMBO : null);
@@ -1217,8 +1223,13 @@ function CardPedido({
       <p className="ca-meta">
         <Package size={16} aria-hidden />
         {rotuloQuantidadePedido(pedido.pedido_itens ?? [], unidades)}
+        {semComposicao && " · composição operacional não cadastrada"}
         <span>
-          · {combos ? combos + (combos === 1 ? " combo" : " combos") : "Combos não informados"}
+          · {combos
+            ? combos + (combos === 1 ? " combo" : " combos")
+            : semComposicao
+              ? "combos não registrados na produção"
+              : "combos não informados"}
         </span>
       </p>
       {pedido.pedido_itens?.length ? (

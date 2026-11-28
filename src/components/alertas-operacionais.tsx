@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellRing } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { alertasOperacionais, gruposSonoros, MENSAGENS_ALERTA, permissoesAlerta, type ModoAlerta, type SomAlerta } from "@/lib/alertas-operacionais";
-import { CHAVE_CONFIG_ALERTA, CHAVE_RECONHECIDOS, ESTADOS_CENTRAL, EVENTO_AVISO_COZINHA, TOPICO_AVISOS_COZINHA, TIPO_AVISO_CAIXA, TIPO_AVISO_RETIRADA, gravarArmazenamento, gravarReconhecidos, lerArmazenamento, lerConfig, lerReconhecidos, type AvisoCozinha, type ConfigAlerta, type PedidoCentral } from "@/lib/central-pedidos";
+import { CHAVE_CONFIG_ALERTA, CHAVE_RECONHECIDOS, CONFIG_ALERTA_PADRAO, ESTADOS_CENTRAL, EVENTO_AVISO_COZINHA, TOPICO_AVISOS_COZINHA, TIPO_AVISO_CAIXA, TIPO_AVISO_RETIRADA, gravarArmazenamento, gravarReconhecidos, lerArmazenamento, lerConfig, lerReconhecidos, type AvisoCozinha, type ConfigAlerta, type PedidoCentral } from "@/lib/central-pedidos";
 import { lerDashboard } from "@/lib/dashboard-a01-dados";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { useRoles, useSession } from "@/lib/session";
@@ -56,6 +56,12 @@ export function ControlesAlertas({ config, salvar, testar }: {
         {intervalos.map(s => <option key={s} value={s}>{s} s</option>)}
       </select>
     </label>
+    <p className="ca-nota">
+      Padrão aprovado: ativo, 75% de volume e repetição a cada 30 s. A preferência salva por usuário pode divergir.
+    </p>
+    <button type="button" onClick={() => salvar({ ...config, ...CONFIG_ALERTA_PADRAO })}>
+      Restaurar padrão aprovado
+    </button>
     {testar && <>
       <label>
         Reprodução

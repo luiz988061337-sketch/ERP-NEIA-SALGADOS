@@ -123,7 +123,7 @@ export function RecebimentosPedido({
                       </td>
                     )}
                     <td>{rotuloTrocoLedger(evento)}</td>
-                    <td>{evento.autorNome || "Identificação indisponível"}</td>
+                    <td>{evento.autorNome || "Sem identificação registrada"}</td>
                     {!compacto && <td>{evento.motivo || "—"}</td>}
                   </DarkTableRow>
                 ))}
