@@ -536,3 +536,8 @@
     max-height: 46vh;
   }
 }
+.est-salgados-painel > .est-salgados-abas-v01 {
+  min-height: initial;
+  padding: 4px;
+  margin-bottom: 14px;
+}

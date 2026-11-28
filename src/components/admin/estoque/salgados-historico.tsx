@@ -25,12 +25,14 @@ const dataHora = new Intl.DateTimeFormat("pt-BR", {
 export function HistoricoSalgados({
   produtos,
   inicial,
+  tipoInicial,
 }: {
   produtos: { id: string; nome: string }[];
   inicial?: string | undefined;
+  tipoInicial?: keyof typeof operacoes | undefined;
 }) {
   const [sabor, setSabor] = useState(inicial ?? "");
-  const [operacao, setOperacao] = useState("");
+  const [operacao, setOperacao] = useState<string>(tipoInicial ?? "");
   const [lote, setLote] = useState("");
   const [responsavel, setResponsavel] = useState("");
   const [inicio, setInicio] = useState("");
