@@ -929,7 +929,9 @@ function Admin() {
           />
         </TabsContent>
 
-        <TabsContent value="motoboys" className="mt-4 space-y-4">
+        <TabsContent value="motoboys" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          <CabecalhoVisual titulo="Motoboys, Turnos e Acertos" descricao="Cadastro de entregadores e conferência de valores no Financeiro."
+            acoes={<Button asChild variant="outline"><Link to="/financeiro" hash="caixa">Consultar acertos no Financeiro</Link></Button>} />
           <section className="rounded-xl border border-border bg-card p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-xl">Motoboys cadastrados</h2>
