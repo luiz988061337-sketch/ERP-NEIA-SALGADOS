@@ -16,7 +16,11 @@ Preservar o grafite azulado, o amarelo dourado suave, o menu lateral original, a
 
 [Dashboard A01](../A01-dashboard/status.md) · [Paleta e componentes](../../referencias-visuais/diagnostico-e-plano.md)
 
-## Ordem autorizada para planejamento
+## Execução visual em worktree isolada
+
+O proprietário autorizou a implementação local em paralelo ao OpenCode, a partir de `65ee2cf`. A ordem de execução agrupa Administrativo, Financeiro, preparação de PDV/Atendente e Néia Inteligência. O [relatório da frente visual](../../referencias-visuais/implementacao-v01/README.md) registra os commits locais, as evidências e as dependências. A ligação dos componentes do Grupo 3 aos fluxos do PDV e da Atendente depende da estabilização do OpenCode e de nova conferência da base oficial.
+
+## Ordem registrada no plano original
 
 | Ordem | Módulo e registro | Propostas v01 | Checkpoint de implementação | Checkpoint de validação |
 | --- | --- | --- | --- | --- |
@@ -34,7 +38,7 @@ Preservar o grafite azulado, o amarelo dourado suave, o menu lateral original, a
 | 12 | [Configurações, Impressão e Loja](configuracoes-impressao-loja.md) | A16-01 | Pendente | Pendente |
 | 13 | [Néia Inteligência — Previsões e Consulta](neia-inteligencia.md) | A02.2-01, A02.3-01 | Pendente | Pendente |
 
-## Condições de execução
+## Condições do plano original
 
 O OpenCode conclui a Fase 1 operacional, incluindo a correção do bloqueio de pedidos com pagamento na retirada. Confirmar o próximo checkpoint do OpenCode e atualizar a base antes da primeira implementação visual. A execução de cada módulo depende de autorização específica do proprietário.
 
