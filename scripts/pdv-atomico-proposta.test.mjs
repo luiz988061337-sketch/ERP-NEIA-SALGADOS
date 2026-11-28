@@ -113,9 +113,11 @@ test("minuta 0144 usa a assinatura real de 5 argumentos da criação atômica", 
   assert.match(reversao, /registrar_venda_pdv_atomica\(uuid, jsonb, jsonb, jsonb, uuid\)/);
 });
 
-test("integração do PDV está preparada, desativada por padrão e sem fallback legado", () => {
+test("integração do PDV está conectada, desativada por padrão e sem fallback no bundle de corte", () => {
   for (const trecho of ["pagtos", "dividirPagamento", "presetPagamento"])
     assert.ok(pdv.includes(trecho), `PDV não preserva ${trecho}`);
+  assert.match(pdv, /ATTESTACAO_PDV_0144/);
+  assert.match(pdv, /dependencias: ATTESTACAO_PDV_0144/);
   assert.match(pdv, /registrarVendaPdvAtomica/);
   assert.match(pdv, /verificarRecuperacaoPdv/);
   assert.match(pdv, /BUILD_PDV_CONTRATO_0144/);
@@ -124,7 +126,29 @@ test("integração do PDV está preparada, desativada por padrão e sem fallback
   assert.match(pdv, /\) : BUILD_PDV_CONTRATO_0144 \? \(/);
   assert.match(pdv, /Valor entregue em dinheiro/);
   assert.match(pdv, /Pagamento confirmado/);
-  assert.match(corte, /import\.meta\.env\["VITE_FF_PDV_CONTRATO_0144"\] === "on"/);
+  // Acesso literal: o bundler precisa eliminar o bloco legado por constant-folding.
+  assert.match(corte, /import\.meta\.env\.VITE_FF_PDV_CONTRATO_0144 === "on"/);
+  assert.doesNotMatch(corte, /import\.meta\.env\["VITE_FF_PDV_CONTRATO_0144"\]/);
+});
+
+test("attestation do corte 0144 é explícita, jamais otimista no build comum", () => {
+  assert.match(adaptador, /DEPENDENCIAS_PDV_0144_CORTE/);
+  assert.match(adaptador, /ATTESTACAO_PDV_0144/);
+  assert.match(adaptador, /migration_0142: true/);
+  assert.match(adaptador, /migration_0143: true/);
+  assert.match(adaptador, /migration_0144: true/);
+  assert.match(adaptador, /fallback_legado_removido: true/);
+  // O build comum usa a attestation padrão (tudo `false`); a de corte, otimista,
+  // só aparece quando a flag de build está ligada. A atribuição é explícita e
+  // o call site repassa ATTESTACAO_PDV_0144 à RPC (ver teste anterior).
+  assert.match(
+    adaptador,
+    /ATTESTACAO_PDV_0144: DependenciasPdv0144 = BUILD_PDV_CONTRATO_0144\s*\?\s*DEPENDENCIAS_PDV_0144_CORTE\s*:\s*DEPENDENCIAS_PDV_0144_PADRAO/,
+  );
+  assert.match(
+    adaptador,
+    /docs\/projeto-diretor\/central-atendente-retomada\/validacao-final-fase1-local\.md/,
+  );
 });
 
 test("adaptador não escreve em tabela, usa a RPC canônica e consulta chaves após falha", () => {

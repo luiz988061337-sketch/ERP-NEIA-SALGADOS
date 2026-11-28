@@ -59,10 +59,17 @@ export const BUILD_DE_CORTE_CANCELAMENTO: boolean =
 /**
  * Contrato financeiro canônico do PDV (0142 + 0143 + 0144).
  * Permanece DESLIGADO até a migração autorizada e a publicação coordenada.
- * Com a flag OFF o caminho legado do PDV continua intacto.
+ * Fora do corte, com a flag OFF, o caminho legado do PDV continua intacto;
+ * no bundle de corte ele é eliminado por `BUILD_DE_CORTE` mesmo com esta flag
+ * desligada.
+ *
+ * Acesso literal (sem colchetes): o Vite substitui esta expressão por `true`
+ * no bundle de corte, permitindo que o minificador REMOVA fisicamente o bloco
+ * `if (!BUILD_PDV_CONTRATO_0144)` do `pdv.tsx`. Sem isso, a flag só desvia o
+ * fluxo em runtime e o caminho legado continua no bundle publicado.
  */
 export const BUILD_PDV_CONTRATO_0144: boolean =
-  import.meta.env["VITE_FF_PDV_CONTRATO_0144"] === "on";
+  import.meta.env.VITE_FF_PDV_CONTRATO_0144 === "on";
 
 /**
  * `VITE_FF_RESERVA_ATOMICA` (0089) - arquitetura final do corte.

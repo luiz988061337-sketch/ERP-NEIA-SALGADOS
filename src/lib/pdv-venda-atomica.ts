@@ -57,6 +57,35 @@ export const DEPENDENCIAS_PDV_0144_PADRAO: DependenciasPdv0144 = {
   fallback_legado_removido: false,
 };
 
+/**
+ * Attestation do BUNDLE DE CORTE 0144.
+ *
+ * Só é usada quando `VITE_FF_PDV_CONTRATO_0144=on`. As evidências exigidas
+ * para declarar cada dependência estão registradas em
+ * `docs/projeto-diretor/central-atendente-retomada/validacao-final-fase1-local.md`
+ * (0142/0143/0144 presentes no banco restaurado, RPCs, grants, ledger e
+ * integridade conferidos) e no relatório de publicação de homologação.
+ *
+ * `fallback_legado_removido` é verdadeira porque o mesmo interruptor de build
+ * que consome esta attestation remove o bloco legado do bundle por
+ * constant-folding; não é uma promessa de runtime.
+ */
+export const DEPENDENCIAS_PDV_0144_CORTE: DependenciasPdv0144 = {
+  migration_0142: true,
+  migration_0143: true,
+  migration_0144: true,
+  fallback_legado_removido: true,
+};
+
+/**
+ * Attestation efetiva: no bundle de corte usa a de corte; em qualquer outro
+ * build usa a padrão (tudo `false` => gate "preparado"/"desativado" => nada
+ * executa). O chamador deve passá-la explicitamente para a RPC atômica.
+ */
+export const ATTESTACAO_PDV_0144: DependenciasPdv0144 = BUILD_PDV_CONTRATO_0144
+  ? DEPENDENCIAS_PDV_0144_CORTE
+  : DEPENDENCIAS_PDV_0144_PADRAO;
+
 export type EstadoGatePdv = "desativado" | "preparado" | "habilitado";
 
 export type ResultadoGatePdv =

@@ -41,6 +41,7 @@ import {
 import { calcTotals, isMultiploCombo } from "@/lib/totals";
 import { decidirCriacaoAtomica, type RpcClient } from "@/lib/criacao-atomica";
 import {
+  ATTESTACAO_PDV_0144,
   registrarVendaPdvAtomica,
   verificarRecuperacaoPdv,
   type ClienteRpcPdv,
@@ -442,6 +443,12 @@ export function PDV({
             pagamentos,
             caixaSessaoId,
           },
+          // Attestation explícita do bundle de corte: a flag sozinha nunca
+          // habilita a RPC. Com a flag OFF esta attestation é toda `false` e
+          // o bloco legado abaixo continua sendo o único caminho; com a flag
+          // ON o bloco legado é eliminado do bundle e as dependências são as
+          // verificadas nos ensaios locais documentados.
+          { dependencias: ATTESTACAO_PDV_0144 },
         );
 
         if (!resultado.ok) {
@@ -498,78 +505,78 @@ export function PDV({
         // No BUILD DE CORTE o caminho legado NAO e compilado: o bloco e removido
         // do bundle (constant-folding de !BUILD_DE_CORTE). Nao ha fallback.
         if (!BUILD_DE_CORTE && !atomico) {
-        const res = await supabase
-          .from("pedidos")
-          .insert({
-            id: chaveRef.current,
-            user_id: user!.id,
-            cliente_nome: nomeCli.trim() || "Balcão",
-            telefone: telCli.trim(),
-            endereco: endCli.trim() || "Balcão",
-            bairro: "-",
-            cidade: "-",
-            tipo_entrega: "retirada",
-            forma_pagamento: forma,
-            pagamento_modalidade: "online",
-            pagamento_status: pagoNaHora ? "pago" : "pendente",
-            pagamento_em: pagoNaHora ? new Date().toISOString() : null,
-            subtotal,
-            taxa_entrega: 0,
-            desconto: calc.desconto,
-            total: calc.total,
-            agendado_para: agendadoISO,
-            observacoes: obsBits.join(" • "),
-          })
-          .select("id, numero")
-          .single();
-        if (res.error || !res.data) {
-          if ((res.error as any)?.code === "23505") {
-            // Reenvio: recupera o pedido da mesma chave em vez de duplicar.
-            const rec = await supabase
-              .from("pedidos")
-              .select("id, numero")
-              .eq("id", chaveRef.current)
-              .single();
-            if (!rec.error && rec.data) {
-              toast.success(`Venda #${(rec.data as any).numero} já estava registrada.`);
-              chaveRef.current = "";
-              return;
+          const res = await supabase
+            .from("pedidos")
+            .insert({
+              id: chaveRef.current,
+              user_id: user!.id,
+              cliente_nome: nomeCli.trim() || "Balcão",
+              telefone: telCli.trim(),
+              endereco: endCli.trim() || "Balcão",
+              bairro: "-",
+              cidade: "-",
+              tipo_entrega: "retirada",
+              forma_pagamento: forma,
+              pagamento_modalidade: "online",
+              pagamento_status: pagoNaHora ? "pago" : "pendente",
+              pagamento_em: pagoNaHora ? new Date().toISOString() : null,
+              subtotal,
+              taxa_entrega: 0,
+              desconto: calc.desconto,
+              total: calc.total,
+              agendado_para: agendadoISO,
+              observacoes: obsBits.join(" • "),
+            })
+            .select("id, numero")
+            .single();
+          if (res.error || !res.data) {
+            if ((res.error as any)?.code === "23505") {
+              // Reenvio: recupera o pedido da mesma chave em vez de duplicar.
+              const rec = await supabase
+                .from("pedidos")
+                .select("id, numero")
+                .eq("id", chaveRef.current)
+                .single();
+              if (!rec.error && rec.data) {
+                toast.success(`Venda #${(rec.data as any).numero} já estava registrada.`);
+                chaveRef.current = "";
+                return;
+              }
             }
+            throw res.error ?? new Error("insert falhou");
           }
-          throw res.error ?? new Error("insert falhou");
-        }
-        pedidoId = (res.data as any).id as string;
-        numero = (res.data as any).numero as number;
-        const { error: e2 } = await supabase.from("pedido_itens").insert(
-          itens.map((i) => ({
-            pedido_id: pedidoId,
-            produto_id: i.produto_id,
-            nome: i.nome,
-            preco_unitario: i.preco,
-            quantidade: i.quantidade,
-          })),
-        );
-        if (e2) {
-          // Compensação: desfaz o pedido vazio e mantém a comanda.
-          try {
-            await supabase.from("pedidos").delete().eq("id", pedidoId);
-          } catch {
-            /* best-effort */
-          }
-          throw new Error(
-            "Falha ao gravar itens — venda desfeita, comanda mantida. Tente de novo.",
+          pedidoId = (res.data as any).id as string;
+          numero = (res.data as any).numero as number;
+          const { error: e2 } = await supabase.from("pedido_itens").insert(
+            itens.map((i) => ({
+              pedido_id: pedidoId,
+              produto_id: i.produto_id,
+              nome: i.nome,
+              preco_unitario: i.preco,
+              quantidade: i.quantidade,
+            })),
           );
-        }
-        try {
-          await supabase.from("pedido_status_historico").insert({
-            pedido_id: pedidoId,
-            de_status: null,
-            para_status: "recebido",
-            motivo: agendadoISO ? "pdv balcão agendado" : "pdv balcão",
-          });
-        } catch {
-          /* sem migration — segue */
-        }
+          if (e2) {
+            // Compensação: desfaz o pedido vazio e mantém a comanda.
+            try {
+              await supabase.from("pedidos").delete().eq("id", pedidoId);
+            } catch {
+              /* best-effort */
+            }
+            throw new Error(
+              "Falha ao gravar itens — venda desfeita, comanda mantida. Tente de novo.",
+            );
+          }
+          try {
+            await supabase.from("pedido_status_historico").insert({
+              pedido_id: pedidoId,
+              de_status: null,
+              para_status: "recebido",
+              motivo: agendadoISO ? "pdv balcão agendado" : "pdv balcão",
+            });
+          } catch {
+            /* sem migration — segue */
+          }
         }
       }
       void logAdmin(

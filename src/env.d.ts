@@ -29,6 +29,7 @@ interface ImportMetaEnv {
   readonly VITE_FF_RESERVA_ATOMICA?: string;
   readonly VITE_FF_CONSUMO_RESERVA?: string;
   readonly VITE_FF_CANCELAMENTO_ATOMICO?: string;
+  readonly VITE_FF_PDV_CONTRATO_0144?: string;
 
   // --- Protocolo de versão do frontend ----------------------------------
   /** Versão do bundle (epoch-ms em string). */
