@@ -1,8 +1,8 @@
 # Preparação controlada da publicação da Fase 1 — PDV 0144
 
 Data: 28/11/2026
-Branch oficial local: `resgate-visual-h01-h07-codex` @ `b79e300`
-Checkpoints integrados: `e3b5e52` (`checkpoint-retomada-local-fase1-0144-2026-11-28`) e `b79e300` (`checkpoint-preparacao-liberacao-fase1-2026-11-28`)
+Branch oficial local: `resgate-visual-h01-h07-codex` alinhada ao trabalho local, sem push
+Checkpoints integrados: `e3b5e52` (`checkpoint-retomada-local-fase1-0144-2026-11-28`) e `b79e300` (`checkpoint-preparacao-liberacao-fase1-2026-11-28`); correções documentais posteriores permanecem no mesmo conjunto local
 Base publicada: `8a1321f` e deployment aprovado `dpl_9tG1oZ7SfD5MdzVm6E9a5FSv8RXv`
 Alias oficial: <https://erp-neia-salgados-git-resga-dcaca5-luiz988061337-3147s-projects.vercel.app>
 
@@ -13,10 +13,10 @@ Alias oficial: <https://erp-neia-salgados-git-resga-dcaca5-luiz988061337-3147s-p
 ## 1. Integração na branch oficial
 
 Foi feito `fetch` e integração por `merge --ff-only` na worktree oficial
-`C:\Users\User\ERP-NEIA-RESGATE-WT`, primeiro de `e3b5e52` e depois de `b79e300`.
-A branch local oficial está em `b79e300`, com
-`origin/resgate-visual-h01-h07-codex` ainda em `8a1321f` (dois commits atrás,
-deliberadamente não enviados).
+`C:\Users\User\ERP-NEIA-RESGATE-WT`, primeiro de `e3b5e52` e depois do conjunto
+de preparação. A branch local oficial permanece à frente de
+`origin/resgate-visual-h01-h07-codex`, que continua em `8a1321f`, deliberadamente
+sem push.
 
 Não houve conflito, rebase, squash, force push ou alteração da autenticação
 recuperada. Os commits `1cc132d` e `8a1321f` são ancestrais diretos do
