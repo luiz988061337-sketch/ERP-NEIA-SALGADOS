@@ -169,7 +169,10 @@ ok(V.VERSAO_MINIMA_BUILD === "1792428503046", "corte: mínima gravada no bundle"
 }
 
 // ---------------------------------------------------------------------------
-// 6. O caminho legado está ATRÁS de `!BUILD_DE_CORTE` no fonte
+// 6. O caminho legado está ATRÁS de `!BUILD_DE_CORTE` no fonte.
+//    `admin.tsx` é a exceção aprovada: a Central H02 (968664d) removeu o
+//    cancelamento direto de pedido desse arquivo. A proteção equivalente é
+//    mais forte: nenhum UPDATE direto de status pode existir nele.
 // ---------------------------------------------------------------------------
 {
   const alvos = [
@@ -178,10 +181,26 @@ ok(V.VERSAO_MINIMA_BUILD === "1792428503046", "corte: mínima gravada no bundle"
     { f: "src/routes/atendente.tsx", needles: ["if (!BUILD_DE_CORTE && !atomico) {"] },
     { f: "src/routes/recorrentes.tsx", needles: ["if (!BUILD_DE_CORTE && !criadoAtomico) {"] },
     { f: "src/routes/pedido.$id.tsx", needles: ["if (!BUILD_DE_CORTE) {"] },
-    { f: "src/routes/admin.tsx", needles: ["if (!BUILD_DE_CORTE && status === \"cancelado\") {"] },
+    {
+      f: "src/routes/admin.tsx",
+      ausentes: [
+        "BUILD_DE_CORTE",
+        'onStatus(p, "cancelado")',
+        '.from("pedidos").update({ status }',
+      ],
+    },
   ];
   for (const a of alvos) {
     const src = readFileSync(path.resolve(a.f), "utf8");
+    if (a.ausentes) {
+      const encontrados = a.ausentes.filter((n) => src.includes(n));
+      ok(
+        encontrados.length === 0,
+        `corte: cancelamento direto ausente em ${a.f}`,
+        encontrados.length === 0 ? "" : `encontrado: ${encontrados.join(" | ")}`,
+      );
+      continue;
+    }
     const achou = a.needles.every((n) => src.includes(n));
     ok(achou, `corte: legado protegido em ${a.f}`, achou ? "" : `esperado: ${a.needles.join(" | ")}`);
   }
