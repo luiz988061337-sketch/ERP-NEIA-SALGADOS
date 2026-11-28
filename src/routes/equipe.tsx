@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
 import { EmptyState, PageHeader } from "@/components/admin/ui-admin";
+import { CabecalhoVisual, IndicadorVisual } from "@/components/admin/visual-v01";
+import { Clock3, UsersRound } from "lucide-react";
 import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
 import { brl } from "@/lib/format";
 import { faixaCompetencia, hojeSP } from "@/lib/competencia";
@@ -383,8 +385,21 @@ function Equipe() {
           navigate({ to: "/auth", replace: true });
         }}
       />
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-8">
-        <PageHeader titulo="Equipe" descricao="Cadastro, escala, ponto, vales e acertos." />
+      <div className={staff ? "visual-v01 w-full space-y-4" : "mx-auto max-w-6xl space-y-4 px-4 py-8"}>
+        {staff ? (
+          <>
+            <CabecalhoVisual titulo="Funcionários, Permissões e Auditoria" descricao="Equipe, escalas, turnos e histórico operacional." />
+            <nav className="visual-v01-abas" aria-label="Gestão da equipe">
+              <button type="button" aria-current="page">Funcionários</button>
+              {isAdmin && <Button asChild variant="ghost"><Link to="/admin" hash="usuarios">Funções e permissões</Link></Button>}
+              {isAdmin && <Button asChild variant="ghost"><Link to="/admin" hash="logs">Auditoria</Link></Button>}
+            </nav>
+            <div className="visual-v01-cards">
+              <IndicadorVisual titulo="Funcionários cadastrados" icone={UsersRound} valor={funcs?.length ?? "—"} />
+              <IndicadorVisual titulo="Escalas registradas" icone={Clock3} valor={escalas?.length ?? "—"} />
+            </div>
+          </>
+        ) : <PageHeader titulo="Equipe" descricao="Cadastro, escala, ponto, vales e acertos." />}
 
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="font-display text-xl">Meu ponto</h2>
