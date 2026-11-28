@@ -50,10 +50,12 @@ import { BUILD_DE_CORTE, BUILD_PDV_CONTRATO_0144 } from "@/lib/corte";
 import {
   avaliarRecebimentoPdv,
   mensagemRecebimentoPdv,
+  pagamentosAoAlternarModo,
   rotuloSituacaoPagamentoPdv,
   type ModoRecebimentoPdv,
 } from "@/lib/pdv-recebimento";
 import { logAdmin } from "@/lib/operacao";
+import { executarAceiteAtendente } from "@/lib/atendente-aceite";
 
 export const Route = createFileRoute("/pdv")({
   head: () => ({ meta: [{ title: "PDV Balcão — Néia Salgados" }] }),
@@ -75,6 +77,13 @@ type PagamentoPdv = {
   valor: string;
   entregue: string;
   confirmado: boolean;
+  /**
+   * Valor sugerido automaticamente pelo botão de meio de pagamento.
+   * Não é um adiantamento intencional e pode ser descartado ao alternar para
+   * "Pagar na retirada". Qualquer edição do valor, do troco ou da confirmação
+   * transforma a linha em recebimento informado pelo operador.
+   */
+  valorAutomatico: boolean;
 };
 
 type InconclusoPdv = {
@@ -82,7 +91,7 @@ type InconclusoPdv = {
   chaves: string[];
 };
 
-function novoPagto(meio: string, valor = ""): PagamentoPdv {
+function novoPagto(meio: string, valor = "", valorAutomatico = false): PagamentoPdv {
   return {
     id: Date.now() + Math.random(),
     meio,
@@ -90,6 +99,7 @@ function novoPagto(meio: string, valor = ""): PagamentoPdv {
     // Valor entregue nunca é presumido: o operador informa o que recebeu.
     entregue: "",
     confirmado: false,
+    valorAutomatico,
   };
 }
 
@@ -166,7 +176,7 @@ export function PDV({
   const [cat, setCat] = useState<string>("todos");
   const [busca, setBusca] = useState("");
   const [itens, setItens] = useState<Item[]>([]);
-  const [pagtos, setPagtos] = useState<PagamentoPdv[]>([novoPagto("pix")]);
+  const [pagtos, setPagtos] = useState<PagamentoPdv[]>([novoPagto("pix", "", true)]);
   const [modoRecebimento, setModoRecebimento] = useState<ModoRecebimentoPdv>("agora");
   const [formaPrevista, setFormaPrevista] = useState("dinheiro");
   const [inconcluso, setInconcluso] = useState<InconclusoPdv | null>(null);
@@ -342,14 +352,33 @@ export function PDV({
   const trocoTotal = pagtos.reduce((soma, p) => soma + trocoLinha(p), 0);
 
   function presetPagamento(meio: string) {
+    if (modoRecebimento === "retirada") {
+      // A big button de meio só escolhe a forma prevista: nenhum valor é
+      // preenchido como recebido e nenhum adiantamento é presumido.
+      setFormaPrevista(meio);
+      return;
+    }
     const valor = calc.total > 0 ? String(Math.round(calc.total * 100) / 100) : "";
-    setPagtos([novoPagto(meio, valor)]);
+    setPagtos([novoPagto(meio, valor, true)]);
   }
 
   function dividirPagamento() {
     const falta = Math.max(0, Math.round((calc.total - somaPagtos) * 100) / 100);
     const valor = falta > 0 ? String(falta) : "";
+    // A linha foi adicionada explicitamente pelo operador: é um adiantamento
+    // informado, ainda sujeito à confirmação efetiva.
     setPagtos((prev) => [...prev, novoPagto("dinheiro", valor)]);
+  }
+
+  function alternarModo(destino: ModoRecebimentoPdv) {
+    setModoRecebimento(destino);
+    setPagtos((prev) => {
+      const preservados = pagamentosAoAlternarModo(prev, destino);
+      if (destino === "agora" && preservados.length === 0) {
+        return [novoPagto("pix", "", true)];
+      }
+      return preservados;
+    });
   }
 
   async function finalizar() {
@@ -613,20 +642,50 @@ export function PDV({
           }
         }
       }
+      // Aceite operacional do PDV (regra P0 aprovada): reutiliza a RPC canônica
+      // 0084, que grava aceito_em_atendente/aceito_por sem tocar status,
+      // pagamento, agendamento ou produção. Pedidos do site seguem com aceite
+      // manual na Central. Reenvio da mesma chave devolve `conflito`; nesse
+      // caso o pedido já está aceito e não é uma falha.
+      let aceiteAutomatico: boolean = preview;
+      if (!preview && pedidoId) {
+        const aceite = await executarAceiteAtendente({
+          cliente: supabase as unknown as {
+            rpc: (
+              nome: string,
+              args: Record<string, unknown>,
+            ) => Promise<{ data: unknown; error: unknown }>;
+          },
+          pedido: {
+            id: pedidoId,
+            status: "recebido",
+            aceito_em_atendente: null,
+            pagamento_status: pagoNaHora ? "pago" : "pendente",
+          },
+          autor: { id: user?.id ?? null, papeis: roles ?? null },
+        });
+        aceiteAutomatico = aceite.ok || aceite.codigo === "conflito";
+      }
+
       void logAdmin(
         "pedido_pdv",
-        `#${numero} ${nomeCli.trim() || "Balcão"} ${brl(calc.total)} (${partes}${pagoNaHora ? ", pago" : ""})`,
+        `#${numero} ${nomeCli.trim() || "Balcão"} ${brl(calc.total)} (${partes}${pagoNaHora ? ", pago" : ""}${aceiteAutomatico ? ", aceite automático PDV" : ""})`,
       );
-      toast.success(
-        pagoNaHora
-          ? `Venda #${numero} finalizada!`
-          : `Pedido #${numero} registrado. Aguardando pagamento na retirada.`,
-      );
+      const mensagemSucesso = pagoNaHora
+        ? `Venda #${numero} registrada.`
+        : `Pedido #${numero} registrado. Aguardando pagamento na retirada.`;
+      if (aceiteAutomatico) {
+        toast.success(mensagemSucesso);
+      } else {
+        toast.error(
+          `${mensagemSucesso} Aceite automático não registrado; a Central precisará aceitar manualmente.`,
+        );
+      }
       setUltimos(itens);
       setItens([]);
       setDesconto(0);
       setDescontoLib(false);
-      setPagtos([novoPagto("pix")]);
+      setPagtos(modoRecebimento === "retirada" ? [] : [novoPagto("pix", "", true)]);
       setInconcluso(null);
       setNomeCli("");
       setTelCli("");
@@ -1101,12 +1160,7 @@ export function PDV({
                   key={opcao.id}
                   type="button"
                   aria-pressed={ativo}
-                  onClick={() => {
-                    setModoRecebimento(opcao.id);
-                    if (opcao.id === "agora" && pagtos.length === 0) {
-                      setPagtos([novoPagto("pix")]);
-                    }
-                  }}
+                  onClick={() => alternarModo(opcao.id)}
                   className={`min-h-[58px] rounded-xl border px-2 py-2 text-left transition-colors ${
                     ativo
                       ? "border-[#D4A94A] bg-[#F2CE6B] text-[#14120C]"
@@ -1201,7 +1255,9 @@ export function PDV({
                   onChange={(e) =>
                     setPagtos((prev) =>
                       prev.map((x) =>
-                        x.id === p.id ? { ...x, valor: e.target.value } : x,
+                        x.id === p.id
+                          ? { ...x, valor: e.target.value, valorAutomatico: false }
+                          : x,
                       ),
                     )
                   }
@@ -1218,7 +1274,13 @@ export function PDV({
                       onChange={(e) =>
                         setPagtos((prev) =>
                           prev.map((x) =>
-                            x.id === p.id ? { ...x, confirmado: e.target.checked } : x,
+                            x.id === p.id
+                              ? {
+                                  ...x,
+                                  confirmado: e.target.checked,
+                                  valorAutomatico: false,
+                                }
+                              : x,
                           ),
                         )
                       }
@@ -1242,7 +1304,9 @@ export function PDV({
                     onChange={(e) =>
                       setPagtos((prev) =>
                         prev.map((x) =>
-                          x.id === p.id ? { ...x, entregue: e.target.value } : x,
+                          x.id === p.id
+                            ? { ...x, entregue: e.target.value, valorAutomatico: false }
+                            : x,
                         ),
                       )
                     }
@@ -1309,7 +1373,7 @@ export function PDV({
             disabled={enviando || itens.length === 0}
             className="erp-btn-gold mt-3 w-full min-h-[56px] rounded-xl border border-[#D4A94A] bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] text-base font-bold uppercase tracking-wide text-[#14120C] hover:brightness-105"
           >
-            {modoRecebimento === "retirada" ? "Registrar pedido" : "✓ Finalizar Pedido"}
+            Registrar pedido
           </Button>
           {inconcluso ? (
             <Button

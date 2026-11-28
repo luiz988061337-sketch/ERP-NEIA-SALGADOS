@@ -182,6 +182,19 @@ export function avaliarRecebimentoPdv(args: {
   return resultado;
 }
 
+/**
+ * Ao alternar para "Pagar na retirada", linhas sugeridas automaticamente e
+ * ainda não confirmadas não são adiantamentos: são descartadas. Linhas
+ * informadas/confirmadas pelo operador são preservadas e continuam sujeitas à
+ * confirmação efetiva. Voltar para "Receber agora" nunca descarta valores.
+ */
+export function pagamentosAoAlternarModo<
+  T extends { confirmado: boolean; valorAutomatico?: boolean },
+>(pagamentos: T[], destino: ModoRecebimentoPdv): T[] {
+  if (destino !== "retirada") return pagamentos;
+  return pagamentos.filter((pagamento) => pagamento.confirmado || pagamento.valorAutomatico !== true);
+}
+
 /** Rótulo curto usado no PDV para o estado financeiro da comanda. */
 export function rotuloSituacaoPagamentoPdv(args: {
   temItens: boolean;

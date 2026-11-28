@@ -23,6 +23,9 @@ const pdv = ler("../src/routes/pdv.tsx");
 const criacao = ler("../src/lib/criacao-atomica.ts");
 const sql0142 = ler("../drizzle/migrations/0142_forma_efetiva_pagamentos.sql");
 const sql0143 = ler("../drizzle/migrations/0143_pdv_retirada_sem_telefone.sql");
+const sql0084 = ler("../drizzle/migrations/0084_etapas_operacionais.sql");
+const sql0095 = ler("../drizzle/migrations/0095_criar_pedido_com_reserva.sql");
+const checkout = ler("../src/routes/checkout.tsx");
 
 test("P0.01 — falha do caixa passa a informar o status devolvido pela RPC", () => {
   assert.match(financeiro, /registrar_movimento_caixa/);
@@ -301,6 +304,18 @@ test("P0.12 — nomes indisponíveis têm origem comum e o build não usa fallba
   assert.match(guardBuild, /HASH_CHAVE_OFICIAL/);
   assert.match(verificadorBundle, /1f2315807669/);
   assert.doesNotMatch(guardBuild, /sb_publishable_[A-Za-z0-9_-]{20,}/);
+});
+
+test("P0.13 — PDV nasce aceito pela RPC canônica; site mantém aceite manual e produção não é iniciada", () => {
+  assert.match(pdv, /executarAceiteAtendente/);
+  assert.match(pdv, /autor: \{ id: user\?\.id \?\? null, papeis: roles \?\? null \}/);
+  assert.match(pdv, /Aceite automático não registrado/);
+  assert.doesNotMatch(pdv, /Finalizar [Pp]edido/);
+  assert.doesNotMatch(pdv, /mudarStatus\(/);
+  assert.match(sql0084, /aceito_em_atendente = now\(\), aceito_por = v_uid/);
+  assert.match(sql0084, /pagamento_status[\s\S]{0,240}jamais são tocados aqui/);
+  assert.match(sql0095, /'criacao_atomica:' \|\| v_canal/);
+  assert.doesNotMatch(checkout, /executarAceiteAtendente|aceitar_pedido_atendente/);
 });
 
 test("Nenhuma correção reescreve ledger nem inventa valores ausentes", () => {

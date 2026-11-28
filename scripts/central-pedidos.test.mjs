@@ -249,5 +249,44 @@ const pedido = (over = {}) => ({
   ok(typeof CHAVE_RECONHECIDOS === "string" && CHAVE_RECONHECIDOS.length > 0, "chave de reconhecimento existe");
 }
 
+// ---------------------------------------------------------------------
+// 8) Complemento P0 — pedido do PDV já nasce aceito, sem iniciar preparo
+// ---------------------------------------------------------------------
+{
+  const aceite = "2026-11-28T12:00:00.000Z";
+  const pdv = pedido({
+    id: "pdv-aceito",
+    numero: 4242,
+    tipo_entrega: "retirada",
+    status: "recebido",
+    aceito_em_atendente: aceite,
+    pagamento_status: "pendente",
+  });
+  const site = pedido({ id: "site-manual", numero: 4243, aceito_em_atendente: null });
+  const c = colunasCentral([pdv, site]);
+  ok(c.analise.length === 1 && c.analise[0].id === "site-manual", "PDV aceito não fica em Em análise");
+  ok(c.producao.length === 1 && c.producao[0].id === "pdv-aceito", "PDV aceito entra em Em produção");
+  ok(!estaEmPreparo(pdv), "PDV aceito mostra Aguardando preparo, sem iniciar produção");
+  ok(
+    pedidosNaoReconhecidos(c.analise, new Set()).length === 1,
+    "somente pedido do site dispara alerta de aguardando aceitação",
+  );
+  ok(
+    visaoAtendente({
+      id: pdv.id,
+      status: pdv.status,
+      tipo_entrega: pdv.tipo_entrega,
+      motoboy_id: null,
+      aceito_em_atendente: aceite,
+      liberado_em: null,
+      conferido_em: null,
+      retirado_em: null,
+      agendado_para: null,
+      atrasado: false,
+    }) === "aceitos",
+    "visão canônica do PDV aceito é a mesma da aceitação manual",
+  );
+}
+
 console.log(`\n${falhas === 0 ? "TODOS OS TESTES PASSARAM" : falhas + " FALHA(S)"}`);
 process.exit(falhas > 0 ? 1 : 0);

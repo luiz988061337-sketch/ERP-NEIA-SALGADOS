@@ -266,4 +266,15 @@ ok(
   ok(!aguardando.includes("Pagamento fechado"), "rótulo antigo eliminado");
 }
 
+// 11. Transição de modo descarta só sugestão automática não confirmada.
+{
+  const automatico = { meio: "pix", valor: "94.90", confirmado: false, valorAutomatico: true };
+  const intencional = { meio: "dinheiro", valor: "40.00", confirmado: false, valorAutomatico: false };
+  const confirmado = { meio: "credito", valor: "20.00", confirmado: true, valorAutomatico: true };
+  const entradas = [automatico, intencional, confirmado];
+  assert.deepEqual(R.pagamentosAoAlternarModo(entradas, "retirada"), [intencional, confirmado]);
+  assert.deepEqual(R.pagamentosAoAlternarModo(entradas, "agora"), entradas);
+  assercoes += 2;
+}
+
 console.log(`pdv-pagamento-posterior: ${assercoes} asserções OK.`);
