@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
-import { PageHeader } from "@/components/admin/ui-admin";
+import { CabecalhoVisual } from "@/components/admin/visual-v01";
 import { FiscalPremium } from "@/components/admin/fiscal-premium";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { useRoles, useSession } from "@/lib/session";
@@ -273,9 +273,9 @@ function Fiscal() {
           navigate({ to: "/auth", replace: true });
         }}
       />
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+      <div className="visual-v01 w-full space-y-4">
         <div className="flex items-center gap-3">
-          <PageHeader titulo="Fiscal" />
+          <CabecalhoVisual titulo="Fiscal e Contador" descricao="Documentos, empresa, certificado e pendências fiscais." />
           <span
             className={`rounded px-2 py-0.5 text-xs font-bold ${ehProd ? "bg-destructive text-destructive-foreground" : "bg-secondary text-secondary-foreground"}`}
           >

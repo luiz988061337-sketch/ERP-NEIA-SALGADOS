@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
-import { EmptyState, PageHeader } from "@/components/admin/ui-admin";
+import { EmptyState } from "@/components/admin/ui-admin";
+import { CabecalhoVisual } from "@/components/admin/visual-v01";
 import { ContadorPremium } from "@/components/admin/contador-premium";
 import { brl } from "@/lib/format";
 import { downloadCSV } from "@/lib/export";
@@ -326,10 +327,10 @@ function Contador() {
           navigate({ to: "/auth", replace: true });
         }}
       />
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-8">
-        <PageHeader
+      <div className="visual-v01 w-full space-y-4">
+        <CabecalhoVisual
           titulo="Contador"
-          descricao="Somente leitura fiscal e financeira, com registro de cada acesso."
+          descricao="Consulta fiscal e financeira com registro de acesso."
           acoes={
             <Input
               type="month"
