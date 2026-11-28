@@ -26,6 +26,7 @@ import { CustosOperacionais } from "@/components/financeiro-premium/custos-opera
 import { Panel } from "@/components/financeiro-premium/layout";
 import { FinanceiroResumo } from "@/components/financeiro-premium/resumo";
 import { SimuladorFinanceiro } from "@/components/financeiro-premium/simulador";
+import { CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import { AcertosMotoboyFinanceiro } from "@/components/admin/acertos-motoboy";
 import { PageHeader } from "@/components/admin/ui-admin";
 import { ERP_COLORS, MetricCard, ChartCard } from "@/components/admin/erp-ui";
@@ -118,6 +119,7 @@ function Financeiro() {
   const { data: roles, isError: erroAcesso, refetch: refetchPermissao, isFetching: verificandoPermissao } = useRoles(user?.id);
   const queryClient = useQueryClient();
   const [mes, setMes] = useState(() => competenciaSaoPaulo(new Date().toISOString()) ?? new Date().toISOString().slice(0, 7));
+  const [contagemVisual, setContagemVisual] = useState<{ id: string; valor: string }>();
 
   const { pathname, hash, href } = useLocation();
   const aba = abaFinanceiro(hash);
@@ -742,6 +744,10 @@ function Financeiro() {
     entradas: periodo.entradasOperacionaisCentavos / 100,
     saidas: periodo.saidasOperacionaisCentavos / 100,
   }));
+
+  const saldoContadoVisual = caixaAberto && contagemVisual && contagemVisual.id === caixaAberto.id ? contagemVisual.valor : "";
+  const diferencaVisual = fechamentoDisponivel && saldoContadoVisual !== ""
+    ? diferencaCaixa(Number(saldoContadoVisual), esperado) : null;
 
   async function abrirCaixa(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -1580,111 +1586,28 @@ function Financeiro() {
           </ul>
         </section>
           </TabsContent>
-          <TabsContent forceMount hidden={aba !== "caixa"} className="fp-painel-op space-y-4" value="caixa">
-        {/* Linha 1 — 3 métricas do caixa (dados reais da sessão aberta) */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <MetricCard
-            icone={ArrowUpCircle}
-            label="Entradas"
-            valor={caixaAberto && fechamentoDisponivel ? brl(entradasCaixa) : "—"}
-            detalhe={caixaAberto && fechamentoDisponivel
-              ? `brutas ${brl(entradasBrutasCaixa)} · líquidas ${brl(entradasCaixa)}`
-              : "recebimentos e suprimentos em dinheiro"}
-            cor={ERP_COLORS.green}
-          />
-          <MetricCard
-            icone={ArrowDownCircle}
-            label="Saídas"
-            valor={caixaAberto && fechamentoDisponivel ? brl(saidasCaixa) : "—"}
-            detalhe={caixaAberto && fechamentoDisponivel
-              ? `brutas ${brl(saidasBrutasCaixa)} · líquidas ${brl(saidasCaixa)}`
-              : "dinheiro retirado no período"}
-            cor={ERP_COLORS.red}
-          />
-          <MetricCard
-            icone={Wallet}
-            label="Saldo"
-            valor={caixaAberto && fechamentoDisponivel ? brl(esperado) : "—"}
-            detalhe={erroCaixaAberto
-              ? "estado do caixa indisponível"
-              : caixaAberto && fechamentoDisponivel
-                ? `caixa aberto · troco ${brl(trocoCaixa)} não descontado duas vezes`
-                : caixaAberto ? "caixa aberto (esperado)" : "caixa fechado"}
-            cor={ERP_COLORS.gold}
-          />
+          <TabsContent forceMount hidden={aba !== "caixa"} className="fp-painel-op visual-v01 space-y-4" value="caixa">
+        <CabecalhoVisual titulo="Caixa" descricao={caixaAberto ? "Extrato e conferência da sessão de caixa" : "Abertura e histórico das sessões de caixa"} />
+        <div className="visual-v01-cards">
+          <IndicadorVisual icone={Wallet} titulo="Saldo inicial" valor={caixaAberto ? brl(caixaAberto.saldo_inicial) : "—"} />
+          <IndicadorVisual icone={ArrowUpCircle} titulo="Entradas brutas"
+            valor={caixaAberto && fechamentoDisponivel ? brl(entradasBrutasCaixa) : "—"}
+            detalhe={caixaAberto && fechamentoDisponivel ? "Líquidas " + brl(entradasCaixa) : undefined} />
+          <IndicadorVisual icone={ArrowDownCircle} titulo="Saídas brutas"
+            valor={caixaAberto && fechamentoDisponivel ? brl(saidasBrutasCaixa) : "—"}
+            detalhe={caixaAberto && fechamentoDisponivel ? "Líquidas " + brl(saidasCaixa) + " · Troco " + brl(trocoCaixa) : undefined} />
+          <IndicadorVisual icone={Wallet} titulo="Saldo esperado" valor={caixaAberto && fechamentoDisponivel ? brl(esperado) : "—"} />
         </div>
 
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="font-display text-xl">Caixa</h2>
-          {erroCaixaAberto ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Estado do caixa indisponível. Atualize a lista antes de abrir ou fechar uma sessão.
-            </p>
-          ) : caixaAberto ? (
-            <form onSubmit={fecharCaixa} className="mt-3 space-y-2 text-sm">
-              <p>
-                Aberto em {dataHora(caixaAberto.aberta_em)} • Inicial{" "}
-                <strong>{brl(caixaAberto.saldo_inicial)}</strong> • Responsável:{" "}
-                {responsavelCaixaRotulo}
-              </p>
-              <p>
-                {fechamentoDisponivel ? <>
-                  Entradas (dinheiro) <strong>{brl(entradasCaixa)}</strong> • Saídas
-                  (dinheiro) <strong>{brl(saidasCaixa)}</strong> • Esperado <strong>{brl(esperado)}</strong>
-                </> : pagamentosSemDataConfiavel > 0
-                  ? "Fechamento indisponível: existem pagamentos sem data confiável; revise o histórico antes de fechar."
-                  : eventosContaSemMeioCaixa > 0
-                    ? "Fechamento indisponível: o meio efetivo de baixas de contas não foi registrado."
-                    : "Valores do caixa indisponíveis até a leitura completa dos eventos da sessão."}
-              </p>
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="space-y-1">
-                  <Label>Saldo contado no fechamento</Label>
-                  <Input
-                    name="saldo_informado"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    required
-                    className="w-44"
-                  />
-                </div>
-                <Button type="submit" size="sm">
-                  Fechar caixa
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={abrirCaixa} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
-              <div className="space-y-1">
-                <Label>Saldo inicial</Label>
-                <Input
-                  name="saldo_inicial"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  defaultValue={0}
-                  className="w-44"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>Observação</Label>
-                <Input name="observacao" maxLength={200} className="w-64" />
-              </div>
-              <Button type="submit" size="sm">
-                Abrir caixa
-              </Button>
-            </form>
-          )}
-          {caixaAberto && fechamentoDisponivel ? (
-            <div className="mt-4 space-y-2">
+        <div className="visual-v01-grade">
+          <div className="space-y-3">
+          {caixaAberto && fechamentoDisponivel && (
+            <PainelVisual icone={Wallet} titulo="Movimentos da sessão">
               <p className="text-xs text-muted-foreground">
-                Apuração bruta: entradas <strong>{brl(entradasBrutasCaixa)}</strong> • saídas{" "}
-                <strong>{brl(saidasBrutasCaixa)}</strong> • troco <strong>{brl(trocoCaixa)}</strong>. O
-                troco entra do cliente e volta ao cliente; por isso não reduz o saldo duas vezes.
+                { `Apuração da sessão · entradas brutas ${brl(entradasBrutasCaixa)} · saídas brutas ${brl(saidasBrutasCaixa)} · troco ${brl(trocoCaixa)} não descontado duas vezes.` }
               </p>
               <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[720px] text-left text-xs">
+                <table className="visual-v01-tabela min-w-[720px]">
                   <thead className="bg-muted/40 text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2">Horário</th>
@@ -1715,7 +1638,7 @@ function Financeiro() {
                         <td className="px-3 py-2 text-right">
                           {linha.trocoCentavos == null ? "—" : brl(linha.trocoCentavos / 100)}
                         </td>
-                        <td className={`px-3 py-2 text-right ${linha.sinal > 0 ? "text-emerald-600" : "text-red-600"}`}>
+                        <td className={`px-3 py-2 text-right ${linha.sinal > 0 ? "text-[var(--visual-sucesso)]" : "text-[var(--visual-erro)]"}`}>
                           {linha.sinal > 0 ? "+" : "−"}{brl(linha.valorCentavos / 100)}
                         </td>
                         <td className="px-3 py-2">{rotuloResponsavelLinha(linha.responsavelId)}</td>
@@ -1731,8 +1654,9 @@ function Financeiro() {
                   </tbody>
                 </table>
               </div>
-            </div>
-          ) : null}
+            </PainelVisual>
+          )}
+          <PainelVisual icone={Wallet} titulo={caixaAberto ? "Suprimentos, sangrias e histórico" : "Histórico de sessões"}>
           {caixaAberto ? (
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               <form
@@ -1788,7 +1712,77 @@ function Financeiro() {
               ))}
             </ul>
           ) : null}
-        </section>
+          </PainelVisual>
+          </div>
+          <PainelVisual icone={Wallet} titulo={caixaAberto ? "Conferência do fechamento" : "Abrir caixa"}>
+          {erroCaixaAberto ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Estado do caixa indisponível. Atualize a lista antes de abrir ou fechar uma sessão.
+            </p>
+          ) : caixaAberto ? (
+            <form onSubmit={fecharCaixa} className="mt-3 space-y-2 text-sm">
+              <p>
+                Aberto em {dataHora(caixaAberto.aberta_em)} • Inicial{" "}
+                <strong>{brl(caixaAberto.saldo_inicial)}</strong> • Responsável:{" "}
+                {responsavelCaixaRotulo}
+              </p>
+              <p>
+                {fechamentoDisponivel ? <>
+                  Entradas (dinheiro) <strong>{brl(entradasCaixa)}</strong> • Saídas
+                  (dinheiro) <strong>{brl(saidasCaixa)}</strong> • Esperado <strong>{brl(esperado)}</strong>
+                </> : pagamentosSemDataConfiavel > 0
+                  ? "Fechamento indisponível: existem pagamentos sem data confiável; revise o histórico antes de fechar."
+                  : eventosContaSemMeioCaixa > 0
+                    ? "Fechamento indisponível: o meio efetivo de baixas de contas não foi registrado."
+                    : "Valores do caixa indisponíveis até a leitura completa dos eventos da sessão."}
+              </p>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor="caixa-contado-v01">Dinheiro contado</Label>
+                  <Input
+                    id="caixa-contado-v01"
+                    name="saldo_informado"
+                    value={saldoContadoVisual}
+                    onChange={(event) => setContagemVisual({ id: caixaAberto.id, valor: event.target.value })}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    required
+                    className="w-44"
+                  />
+                </div>
+                <Button type="submit" className="visual-v01-acao" disabled={!fechamentoDisponivel}>Fechar caixa</Button>
+              </div>
+              {diferencaVisual !== null && (
+                <div className={diferencaVisual === 0 ? "text-[var(--visual-sucesso)]" : "visual-v01-aviso"} aria-live="polite">
+                  {diferencaVisual === 0 ? "Valor contado confere com o saldo esperado." : (
+                    <strong>{diferencaVisual < 0 ? "Falta de caixa" : "Sobra de caixa"} · {brl(Math.abs(diferencaVisual))}</strong>
+                  )}
+                </div>
+              )}
+            </form>
+          ) : (
+            <form onSubmit={abrirCaixa} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
+              <div className="space-y-1">
+                <Label>Saldo inicial</Label>
+                <Input
+                  name="saldo_inicial"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  defaultValue={0}
+                  className="w-44"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Observação</Label>
+                <Input name="observacao" maxLength={200} className="w-64" />
+              </div>
+              <Button type="submit" className="visual-v01-acao">Abrir caixa</Button>
+            </form>
+          )}
+          </PainelVisual>
+        </div>
 
         {autorizado && user && (
           <AcertosMotoboyFinanceiro usuario={user.id} admin={roles?.includes("admin") ?? false}
