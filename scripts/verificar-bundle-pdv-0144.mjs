@@ -34,7 +34,16 @@ const MARCAS_LEGADO = [
 
 // `verificar_recebimento_por_chave` é a RPC canônica da 0142, usada também pela
 // Central; sua presença não significa que o contrato 0144 foi compilado.
-const MARCAS_ATOMICAS = ["registrar_venda_pdv_atomica", "Valor entregue em dinheiro"];
+//
+// A marca de UI usa o `aria-label` do campo de dinheiro do bloco atômico. O texto
+// visível "Valor entregue em dinheiro" foi removido pela correção P0 de pagamento
+// posterior (0145), mas o campo continua exclusivo de `BUILD_PDV_CONTRATO_0144`
+// e este rótulo existe antes e depois da correção. Trocar a marca não enfraquece
+// a barreira: a RPC atômica continua obrigatória e o legado continua proibido.
+const MARCAS_ATOMICAS = [
+  "registrar_venda_pdv_atomica",
+  "Valor entregue pelo cliente em reais",
+];
 
 function lerArgumento(argv, nome) {
   const prefixo = `--${nome}=`;
