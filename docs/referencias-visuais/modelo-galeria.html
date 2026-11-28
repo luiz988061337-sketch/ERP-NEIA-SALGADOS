@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galeria de referências visuais — ERP Néia Salgados</title>
+<style>
+  :root{color-scheme:dark;font:15px system-ui,sans-serif;--bg:#0a1015;--panel:#10171d;--line:#4e5861;--text:#f5f7fa;--soft:#bac5cc;--gold:#ffd252}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}
+  header{padding:20px clamp(16px,3vw,44px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}
+  header strong{color:var(--gold);font-size:15px}h1{font-size:clamp(21px,3vw,30px);margin:4px 0}
+  p{margin:4px 0;color:var(--soft)}button,a{font:inherit}a{color:var(--gold)}
+  .layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;padding:16px clamp(16px,3vw,44px)}
+  nav,article{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  nav{padding:9px;max-height:calc(100vh - 150px);overflow:auto;align-self:start}
+  nav button{width:100%;text-align:left;padding:9px 11px;display:block;border:0;border-radius:7px;background:transparent;color:var(--text);cursor:pointer}
+  nav button[aria-current]{background:var(--gold);color:#17110a;font-weight:750}
+  nav button:hover:not([aria-current]){background:#26313a}h2{font-size:20px;margin:0}
+  .group{padding:6px 11px;margin-top:5px;color:var(--soft);font-size:14px;font-weight:750}
+  article{padding:14px;min-width:0}.toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:12px}
+  .controls{display:flex;gap:6px;flex-wrap:wrap}.controls button,.controls a{display:inline-flex;align-items:center;min-height:42px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#131b22;color:var(--text);text-decoration:none;cursor:pointer}
+  .controls button:disabled{opacity:.5;cursor:default}figure{margin:0}figure img{display:block;width:100%;height:auto;border:1px solid #34404a;border-radius:8px}figcaption{color:var(--soft);margin:8px 0 0}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  @media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}nav{max-height:36vh}}
+</style>
+</head>
+<body>
+<header><div><strong>NÉIA SALGADOS</strong><h1>Galeria de referências visuais</h1><p>28/11/2026 · v01 · Aguardando aprovação individual</p></div></header>
+<main class="layout">
+  <nav aria-label="Seleção das propostas" id="menu"></nav>
+  <article>
+    <div class="toolbar">
+      <div><h2 id="title"></h2><p id="counter"></p></div>
+      <div class="controls"><button id="prev" type="button">Anterior</button><button id="next" type="button">Próxima</button><a id="download" download>Baixar PNG</a></div>
+    </div>
+    <figure><img id="preview" width="1920" height="1080" alt=""><figcaption>Proposta visual com dados ilustrativos. Abra ou baixe o PNG para ver os detalhes em tamanho original.</figcaption></figure>
+  </article>
+</main>
+<noscript>Abra o índice de arquivos PNG para consultar as propostas individuais.</noscript>
+<script id="catalog" type="application/json">__CATALOGO__</script>
+<script>
+  const screens = JSON.parse(document.querySelector('#catalog').textContent);
+  const menu = document.querySelector('#menu');
+  const preview = document.querySelector('#preview');
+  const download = document.querySelector('#download');
+  const prev = document.querySelector('#prev');
+  const next = document.querySelector('#next');
+  const buttons = [];
+  let active = 0;
+  let previousGroup;
+  function groupName(item) {
+    if (item.code === 'Fase 1') return item.code;
+    if (item.code === 'A06') return 'A06 · Estoque de Salgados';
+    if (item.code.startsWith('A02') || item.code === 'A05') return 'Inteligência e catálogo';
+    return 'Operação e gestão';
+  }
+  for (const [index, item] of screens.entries()) {
+    const group = groupName(item);
+    if (group !== previousGroup) {
+      const label = document.createElement('div');
+      label.className = 'group';
+      label.textContent = group;
+      menu.append(label);
+      previousGroup = group;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = item.code === 'Fase 1' || item.code === 'A06' ? item.title.split(' — ').at(-1) : item.code + ' · ' + item.title;
+    button.addEventListener('click', () => select(index));
+    buttons.push(button);
+    menu.append(button);
+  }
+  function select(index) {
+    active = index;
+    const item = screens[index];
+    document.querySelector('#title').textContent = item.title;
+    document.querySelector('#counter').textContent = item.code + ' · ' + (index + 1) + ' de ' + screens.length;
+    preview.src = item.image;
+    preview.alt = item.title + ' · Proposta visual v01';
+    download.href = item.image;
+    download.download = item.path.split('/').at(-1);
+    prev.disabled = index === 0;
+    next.disabled = index === screens.length - 1;
+    buttons.forEach((button, position) => {
+      if (index === position) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    });
+    if (location.hash !== '#' + (index + 1)) history.replaceState(null, '', '#' + (index + 1));
+  }
+  prev.addEventListener('click', () => select(active - 1));
+  next.addEventListener('click', () => select(active + 1));
+  const initial = Number(location.hash.slice(1)) - 1;
+  select(screens[initial] ? initial : 0);
+</script>
+</body>
+</html>
