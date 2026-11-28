@@ -98,8 +98,20 @@ Novos cenários cobertos:
 
 ## Publicação
 
-Pendente. A sequência restante é: commit/checkpoint, push controlado com
-auto-deploy bloqueado, build limpo com o ambiente oficial, barreiras locais,
-novo deployment de prévia, validação pela URL própria e somente então movimentar
-o alias fixo de homologação. Nenhuma dessas ações foi executada para esta
-correção.
+Concluída **somente em homologação**. Nenhuma migration, escrita remota em banco,
+venda de teste, fechamento de caixa ou alteração em produção foi executada.
+
+| Etapa | Resultado |
+| --- | --- |
+| Commit e checkpoint local | `ab76528`, tag `checkpoint-classificacao-fluxo-financeiro-2026-11-28`. |
+| Push controlado | Fast-forward na branch oficial com auto-deploy bloqueado e restaurado para `null`; sem force push; branch alinhada `0 0`. |
+| Build limpo | `vercel build --target preview` com o ambiente oficial de homologação e `NEIA_EXCECAO_0144=2026-11-28-autorizada`. |
+| Barreiras locais | Destino/ambiente, flags, autenticação HTTP 200, bundle com chave `1f2315807669`, 0 referências de produção, 0 JWTs truncados e contrato atômico 0144 preservado. |
+| Deployment de prévia | `dpl_2gPE9NkfjAArN3zvR8bjsXZK9haK`, URL `https://erp-neia-salgados-ch9mcnfv1-luiz988061337-3147s-projects.vercel.app`, `READY`, proteção `vercel_authentication` preservada. |
+| Validação da prévia | 39 assets idênticos ao artefato local (hash SHA-256), chave publishable íntegra, marcadores do P0 e do fluxo financeiro presentes, zero marcas legadas/produção. |
+| Alias oficial | Movido de `dpl_FyqhTFXYiU9BLARizNrhgEoyhfhc` para `dpl_2gPE9NkfjAArN3zvR8bjsXZK9haK`; `target=preview`, `READY`; assets-chave conferidos diretamente no endereço fixo. |
+| Produção | Intacta: `erp-neia-salgados.vercel.app` → `dpl_DK144zp5kG9FSsL4J5HdniQ34Ukk`, `target=production`, `READY`. |
+
+Checkpoint de publicação: `checkpoint-publicacao-classificacao-fluxo-2026-11-28`.
+A recuperação imediata do alias continua disponível em
+`dpl_47h7iWvjccEd2a7M2QoSgYP3XmZR`.
