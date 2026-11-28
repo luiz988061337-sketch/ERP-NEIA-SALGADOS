@@ -1,8 +1,8 @@
-# Reconciliação documentada das migrations 0143/0144
+# Reconciliação definitiva das migrations 0143/0144
 
 Data: 28/11/2026
 Destino: homologação `lflzlcqinarrcgncafol`
-Estado: **preparação local concluída; nenhuma reaplicação executada nesta retomada**
+Estado: **procedimento definitivo preparado; não executado nesta rodada**.
 
 ## Situação já registrada
 
@@ -24,17 +24,61 @@ operacional.
 | Histórico | 15 versões, última `20261128071000` |
 | 0142 | preservada; **não reaplicada** |
 
-## Reconciliação adotada
+## Conferência remota somente leitura desta rodada
 
-A aplicação por SQL direto não inseriu versão nova em
-`supabase_migrations.schema_migrations`. O histórico não foi reescrito e nenhuma
-DDL foi reaplicada para “consertar” a aparência do histórico. A ata de
-publicação indicada acima é a reconciliação documentada exigida pela norma.
+Executado `scripts/central-pg17/verificar-historico-0143-0144.sql` com destino
+declarado e barreira de ambiente:
 
-Para futuras conferências, a checagem deve ser **somente leitura**: comparar
-objetos, grants e integridade com a tabela acima. Se houver divergência, o
-procedimento é investigar e documentar; **não** executar `INSERT` de versão nem
-reexecutar 0143/0144 para mascarar a divergência.
+| Campo | Resultado |
+| --- | --- |
+| `total_versoes` | 15 |
+| `ultima_versao` | `20261128071000` |
+| `versao_0142` | 1 |
+| `versao_0143` | 0 |
+| `versao_0144` | 0 |
+| `rpc_0144` | `registrar_venda_pdv_atomica(uuid,jsonb,jsonb,jsonb,uuid)` |
+| `colunas_0144` | `caixa_sessao_id`, `origem` |
+
+Portanto o DDL está aplicado, mas o histórico oficial ainda não registra 0143 e
+0144. A documentação anterior não substitui esse registro; a regularização
+continua dependendo de autorização específica para escrever em
+`supabase_migrations.schema_migrations`.
+
+## Procedimento definitivo preparado
+
+Arquivo:
+`scripts/central-pg17/reconciliar-historico-0143-0144.sql`.
+
+Ele registra exatamente duas versões já definidas como candidatas oficiais no
+preflight `scripts/central-pg17/preflight-publicacao-homolog.sql`:
+
+| Versão | Nome | Conteúdo |
+| --- | --- | --- |
+| `20261128071001` | `pdv_retirada_sem_telefone_0143` | corpo integral da minuta 0143 |
+| `20261128071002` | `pdv_atomico_contrato_0142_0144` | corpo integral da minuta 0144 |
+
+Hashes curtos do conteúdo incorporado: `0143=82303e16897b14e9`,
+`0144=0ea1cec1aee05402`. O SQL usa um único `INSERT` com `ON CONFLICT (version)
+DO NOTHING`, `lock_timeout` e transação. Não há `UPDATE`, `DELETE`, DDL,
+backfill, reaplicação, exclusão ou reescrita de versão anterior.
+
+Validação local do arquivo: simulação com
+`npm run sql:homolog -- --arquivo scripts/central-pg17/reconciliar-historico-0143-0144.sql --project-ref lflzlcqinarrcgncafol`
+retornou exit 0 e não executou nada. **Não foi usado `--confirmar` neste SQL.**
+
+## Quando autorizado
+
+Somente com autorização expressa e específica do proprietário:
+
+1. executar a verificação somente leitura novamente;
+2. repetir a simulação sem `--confirmar`;
+3. aplicar o arquivo com `--confirmar`, destino declarado e variáveis
+   sanitizadas;
+4. executar a verificação somente leitura e conferir `versao_0143 = 1`,
+   `versao_0144 = 1` e a última versão `20261128071002`;
+5. registrar a saída em nova ata versionada.
+
+Nenhuma dessas etapas de escrita foi executada.
 
 ## Reversão — somente com autorização
 
@@ -45,6 +89,6 @@ deve ser reaplicada nem usada como rollback.
 
 ## Resultado desta retomada
 
-Nenhuma migration foi aplicada, simulada remotamente, reaplicada ou revertida.
-Esta etapa apenas conclui a documentação da reconciliação já realizada e a
-referencia ao plano de validação funcional da Fase 1.
+Nenhuma migration foi aplicada, simulada remotamente com escrita, reaplicada ou
+revertida. O procedimento definitivo está pronto e documentado; sua execução
+depende de decisão explícita do proprietário.
