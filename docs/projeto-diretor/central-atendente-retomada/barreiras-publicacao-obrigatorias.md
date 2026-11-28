@@ -11,13 +11,13 @@ Elas falham fechado e não imprimem valores de chave.
 | Destino e ambiente | `scripts/proteger-build.mjs`, `scripts/ambiente-seguro.mjs` | `lflzlcqinarrcgncafol` na URL e no projeto, `NEIA_AMBIENTE=homologacao`, `VITE_DEMO_PREVIEW=0`, zero referência a produção |
 | Chave pública | `scripts/proteger-build.mjs`, `vite.config.ts`, `scripts/verificar-bundle-homolog.mjs` | `sb_publishable_...` válida, igual em cliente/servidor, uma única chave no bundle e igual à oficial |
 | Autenticação | `scripts/verificar-auth-publicacao.mjs` | `GET /auth/v1/settings` com `HTTP 200` (401 ou qualquer outro status bloqueia) |
-| Flags | `scripts/verificar-flags-publicacao.mjs` | cutover aprovado (`on/on/on/off`, versão `1792429500000`, rótulo `cutover-2026-10-19-a1`) e `VITE_FF_PDV_CONTRATO_0144` desligada |
+| Flags | `scripts/verificar-flags-publicacao.mjs` | cutover aprovado (`on/on/on/off`, versão `1792429500000`, rótulo `cutover-2026-10-19-a1`) e `VITE_FF_PDV_CONTRATO_0144` desligada por padrão; exceção autorizada exige `NEIA_EXCECAO_0144=2026-11-28-autorizada` e a flag efetivamente `on` |
 
 ## Comando único de conferência
 
 ```bash
 node scripts/verificar-publicacao-homolog.mjs \
-  --env=.vercel/.env.preview.local --dir=.vercel/output
+  --env=.vercel/.env.preview.local --dir=.vercel/output/static
 ```
 
 O arquivo `.vercel/.env.preview.local` deve ser obtido com

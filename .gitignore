@@ -58,3 +58,6 @@ docs/preview-captures/tmp-proxy/
 
 # Estado local do Supabase CLI (vinculo por maquina)
 supabase/.temp/
+
+# Arquivos de ambiente local (inclusive .env.preview.local puxado da Vercel)
+.env*

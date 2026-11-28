@@ -6,9 +6,10 @@ Checkpoints integrados: `e3b5e52` (`checkpoint-retomada-local-fase1-0144-2026-11
 Base publicada: `8a1321f` e deployment aprovado `dpl_9tG1oZ7SfD5MdzVm6E9a5FSv8RXv`
 Alias oficial: <https://erp-neia-salgados-git-resga-dcaca5-luiz988061337-3147s-projects.vercel.app>
 
-> **Estado:** integração preparada localmente. **Sem push, deploy, ativação de
-> flag 0144, alteração de alias ou publicação nesta rodada.** Produção
-> `ruioyioynwwwiqbjznoa` permanece intocada.
+> **Estado:** preparação concluída e executada. O resultado final, o deployment
+> publicado e o roteiro de testes manuais estão em
+> [publicação operacional da Fase 1](publicacao-operacional-fase1-2026-11-28.md).
+> Produção `ruioyioynwwwiqbjznoa` permanece intocada.
 
 ## 1. Integração na branch oficial
 
@@ -27,17 +28,17 @@ checkpoint e permanecem preservados.
 | Dependência | Situação |
 | --- | --- |
 | 0142 — forma efetiva e RPC canônica | aplicada e preservada; versão `20261128071000` |
-| 0143 — retirada sem telefone no PDV | DDL aplicado; registro de versão pendente de autorização |
-| 0144 — contrato atômico | DDL aplicado; registro de versão pendente de autorização |
+| 0143 — retirada sem telefone no PDV | DDL aplicado; versão `20261128071001` registrada e verificada |
+| 0144 — contrato atômico | DDL aplicado; versão `20261128071002` registrada e verificada |
 | Gate `src/lib/pdv-venda-atomica.ts` | fail-closed; sem flag não emite RPC; sem attestation completa não emite RPC |
 | Attestation de build | `DEPENDENCIAS_PDV_0144_CORTE` usada somente com o interruptor de corte ligado |
 | Remoção do fallback legado | comprovada no bundle `on`; detalhes no item 4 |
 | Capacidade de caixa Admin | `executar_financeiro` e `conferir_caixa` concedidas e verificadas |
 | Perfil atendente | depende de conta indicada pelo proprietário |
-| Flag `VITE_FF_PDV_CONTRATO_0144` | ausente/desligada em homologação |
+| Flag `VITE_FF_PDV_CONTRATO_0144` | `on` no Preview do branch, como exceção autorizada |
 
-O histórico oficial ainda não registra 0143/0144; o procedimento definitivo está
-em `reconciliar-historico-0143-0144.sql` e **não foi executado**.
+O histórico oficial passou a registrar 0143/0144 com as versões canônicas; a ata
+da execução está em `reconciliacao-migrations-0143-0144.md`.
 
 ## 3. Proteções obrigatórias de publicação
 
@@ -95,24 +96,26 @@ Não houve necessidade de repetir auditorias já comprovadas nesta rodada.
 
 ## 6. Exceção controlada da flag 0144
 
-A configuração aprovada mantém `VITE_FF_PDV_CONTRATO_0144` desligada. Ativá-la
-não é uma mudança comum de variável: é uma exceção explícita que depende de
-autorização final do proprietário e deve seguir esta ordem:
+A configuração padrão mantém `VITE_FF_PDV_CONTRATO_0144` desligada. Ativá-la não
+é uma mudança comum de variável: foi uma exceção explícita autorizada pelo
+proprietário em 28/11/2026, registrada com marcador `NEIA_EXCECAO_0144` e com as
+seguintes etapas executadas:
 
-1. autorizar por escrito a ativação e a publicação do bundle de corte;
-2. registrar a ata da exceção, com motivo, janela e destino;
-3. ajustar a expectativa do verificador de flags apenas no contexto autorizado;
-4. executar o comando único de conferência com o env puxado da Vercel e o
-   artefato recém-gerado;
-5. publicar no alias fixo somente se todas as etapas retornarem `✔`;
-6. executar a validação funcional manual e registrar a aprovação definitiva.
+1. autorização por escrito recebida;
+2. ata da exceção registrada neste conjunto documental;
+3. verificador de flags ajustado para exigir a flag ligada somente com o marcador;
+4. comando único executado com o env oficial puxado da Vercel e artefato novo;
+5. publicação no alias fixo após todas as etapas retornarem `✔`;
+6. validação funcional manual ainda pendente do proprietário.
 
-Nenhuma dessas etapas foi executada. A flag continua ausente/desligada.
+A flag está efetivamente `on` no deployment publicado.
 
 ## 7. Recuperação segura
 
-- O alias oficial continua apontando para `dpl_9tG1oZ7SfD5MdzVm6E9a5FSv8RXv`;
-  nenhum alias foi alterado nesta rodada.
+- O alias oficial passou a apontar para `dpl_47h7iWvjccEd2a7M2QoSgYP3XmZR`;
+  o endereço oficial não foi trocado.
+- O deployment anterior `dpl_9tG1oZ7SfD5MdzVm6E9a5FSv8RXv` foi preservado como
+  recuperação.
 - Em caso de falha no artefato 0144, a recuperação é manter/restaurar o alias
   para o deployment corrigido já aprovado, sem reaplicar 0142 nem usar backup
   anterior à 0142.
@@ -124,11 +127,11 @@ Nenhuma dessas etapas foi executada. A flag continua ausente/desligada.
 
 ## 8. Decisões necessárias
 
-1. autorizar a escrita do histórico 0143/0144 com o SQL já preparado;
+1. ~~autorizar a escrita do histórico 0143/0144~~ — executada;
 2. criar e informar o UUID da conta Auth de atendente de homologação;
-3. autorizar, como exceção controlada, a ativação de
-   `VITE_FF_PDV_CONTRATO_0144` e a publicação do bundle de corte no alias fixo;
+3. ~~autorizar a exceção da flag 0144 e a publicação no alias fixo~~ — executada;
 4. executar a validação funcional manual e conceder a aprovação definitiva da
    Fase 1.
 
-Sem essas decisões, a publicação permanece bloqueada por desenho.
+O detalhamento final está em
+[publicação operacional da Fase 1](publicacao-operacional-fase1-2026-11-28.md).

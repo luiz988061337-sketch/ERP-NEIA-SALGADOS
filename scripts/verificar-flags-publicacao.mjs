@@ -2,14 +2,15 @@
 /**
  * Barreira de flags das publicações de homologação.
  *
- * As flags são compile-time. Uma publicação só é liberada quando os valores
- * efeitos do corte aprovado estão presentes e a flag do contrato 0144 está
- * desligada. Nenhum valor de chave é lido ou impresso aqui.
+ * As flags são compile-time. Por padrão, a publicação exige os valores do
+ * corte aprovado e a flag do contrato 0144 desligada. A exceção controlada de
+ * 28/11/2026 só é aceita quando o marcador `NEIA_EXCECAO_0144` está presente e
+ * a flag 0144 está efetivamente ligada. Nenhum valor de chave é lido/impresso.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { RAIZ_PROJETO } from "./ambiente-seguro.mjs";
+import { RAIZ_PROJETO, limparValor } from "./ambiente-seguro.mjs";
 
 /** Valores aprovados no corte; divergência bloqueia a publicação. */
 export const FLAGS_CUT_OVER_APROVADO = Object.freeze({
@@ -21,6 +22,9 @@ export const FLAGS_CUT_OVER_APROVADO = Object.freeze({
   VITE_VERSAO_MINIMA: "1792429500000",
   VITE_BUILD_LABEL: "cutover-2026-10-19-a1",
 });
+
+/** Marcador da única exceção autorizada pelo proprietário em 28/11/2026. */
+export const EXCECAO_0144_AUTORIZADA = "2026-11-28-autorizada";
 
 function lerEnvProduction(raiz) {
   const resultado = {};
@@ -49,12 +53,13 @@ function lerEnvProduction(raiz) {
 }
 
 /**
- * @param {{ exigir?: string, raiz?: string, env?: NodeJS.ProcessEnv }} opcoes
+ * @param {{ exigir?: string, raiz?: string, env?: NodeJS.ProcessEnv, permitir0144?: boolean }} opcoes
  */
 export function avaliarFlags({
   exigir = "homologacao",
   raiz = RAIZ_PROJETO,
   env = process.env,
+  permitir0144 = false,
 } = {}) {
   if (exigir !== "homologacao") {
     return { ok: false, motivo: "somente homologação é liberada por esta barreira." };
@@ -70,7 +75,18 @@ export function avaliarFlags({
   }
 
   const flag0144 = efetivo("VITE_FF_PDV_CONTRATO_0144").toLowerCase();
-  if (flag0144 === "on" || flag0144 === "1" || flag0144 === "true") {
+  const ligada = flag0144 === "on" || flag0144 === "1" || flag0144 === "true";
+  const excecaoAutorizada =
+    permitir0144 && limparValor(env.NEIA_EXCECAO_0144) === EXCECAO_0144_AUTORIZADA;
+
+  if (excecaoAutorizada) {
+    if (!ligada) {
+      return {
+        ok: false,
+        motivo: "exceção 0144 autorizada exige VITE_FF_PDV_CONTRATO_0144 efetivamente ligada.",
+      };
+    }
+  } else if (ligada) {
     return { ok: false, motivo: "VITE_FF_PDV_CONTRATO_0144 não pode estar ligada na publicação." };
   }
 

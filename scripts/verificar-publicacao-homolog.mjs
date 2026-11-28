@@ -8,7 +8,7 @@
  *
  * Executa, em ordem e falhando fechado:
  *   1. destino e ambiente (proteger-build);
- *   2. flags do corte e 0144 desligada;
+ *   2. flags do corte e 0144 desligada, salvo exceção autorizada;
  *   3. autenticação (/auth/v1/settings sem 401);
  *   4. bundle (somente homologação, chave íntegra e igual à oficial).
  *
@@ -17,7 +17,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { avaliarBuild } from "./proteger-build.mjs";
-import { avaliarFlags } from "./verificar-flags-publicacao.mjs";
+import { avaliarFlags, EXCECAO_0144_AUTORIZADA } from "./verificar-flags-publicacao.mjs";
 import { verificarAuth } from "./verificar-auth-publicacao.mjs";
 import { ambienteDePublicacao, lerArgumento } from "./env-publicacao.mjs";
 
@@ -39,7 +39,13 @@ export async function verificarPublicacao({
 
   const destino = avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env });
   etapas.push(["destino/ambiente", destino.ok, destino.motivo]);
-  const flags = avaliarFlags({ exigir: "homologacao", raiz: RAIZ, env });
+  const flags = avaliarFlags({
+    exigir: "homologacao",
+    raiz: RAIZ,
+    env,
+    permitir0144:
+      String(env.NEIA_EXCECAO_0144 ?? "").trim() === EXCECAO_0144_AUTORIZADA,
+  });
   etapas.push(["flags", flags.ok, flags.motivo]);
 
   if (destino.ok && flags.ok) {
@@ -86,7 +92,7 @@ export async function verificarPublicacao({
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  process.exitCode = await verificarPublicacao();
+  process.exitCode = await verificarPublicacao({ argv: process.argv.slice(2) });
 }
 
 export { RAIZ };

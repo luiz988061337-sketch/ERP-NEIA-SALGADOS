@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { avaliarFlags, FLAGS_CUT_OVER_APROVADO } from "./verificar-flags-publicacao.mjs";
+import {
+  avaliarFlags,
+  EXCECAO_0144_AUTORIZADA,
+  FLAGS_CUT_OVER_APROVADO,
+} from "./verificar-flags-publicacao.mjs";
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const BASE = { ...FLAGS_CUT_OVER_APROVADO, VITE_DEMO_PREVIEW: "0", VITE_NEIA_AMBIENTE: "homologacao" };
@@ -19,6 +23,28 @@ test("flag 0144 ligada bloqueia a publicação", () => {
   });
   assert.equal(r.ok, false);
   assert.match(r.motivo, /0144/);
+});
+
+test("exceção autorizada exige a flag 0144 efetivamente ligada", () => {
+  const autorizada = { ...BASE, VITE_FF_PDV_CONTRATO_0144: "on", NEIA_EXCECAO_0144: EXCECAO_0144_AUTORIZADA };
+  assert.equal(
+    avaliarFlags({ exigir: "homologacao", raiz: RAIZ, env: autorizada, permitir0144: true }).ok,
+    true,
+  );
+  assert.equal(
+    avaliarFlags({
+      exigir: "homologacao",
+      raiz: RAIZ,
+      env: { ...autorizada, VITE_FF_PDV_CONTRATO_0144: "off" },
+      permitir0144: true,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    avaliarFlags({ exigir: "homologacao", raiz: RAIZ, env: autorizada }).ok,
+    false,
+    "sem o marcador de exceção a barreira padrão continua bloqueando",
+  );
 });
 
 test("qualquer flag do corte divergente bloqueia", () => {
