@@ -24,6 +24,7 @@ import {
   limparValor,
   RAIZ_PROJETO,
 } from "./ambiente-seguro.mjs";
+import { avaliarFlags } from "./verificar-flags-publicacao.mjs";
 
 function lerAlvo(argv) {
   for (let i = 0; i < argv.length; i += 1) {
@@ -76,6 +77,8 @@ export function avaliarBuild({ exigir, raiz = RAIZ_PROJETO, env = process.env } 
           "SUPABASE_PUBLISHABLE_KEY e VITE_SUPABASE_PUBLISHABLE_KEY precisam ser iguais.",
       };
     }
+    const flags = avaliarFlags({ exigir: "homologacao", raiz, env });
+    if (!flags.ok) return { ok: false, motivo: flags.motivo };
     return { ok: true, motivo: "build de homologação autorizado." };
   }
 

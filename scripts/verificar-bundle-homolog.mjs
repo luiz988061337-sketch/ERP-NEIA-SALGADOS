@@ -9,6 +9,7 @@
  * Não imprime segredos: apenas contagens e nomes de arquivos.
  */
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PROJETO_HOMOLOGACAO, PROJETOS_PRODUCAO, RAIZ_PROJETO } from "./ambiente-seguro.mjs";
@@ -19,8 +20,8 @@ const CHAVE_PUBLISHABLE = /^sb_publishable_[A-Za-z0-9_-]+$/;
 // sem a chave publishable esperada pelo projeto de homologação.
 const CABECALHO_JWT_INVALIDO = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
 const PADROES_CHAVE = [
-  /["']VITE_SUPABASE_PUBLISHABLE_KEY["']\s*:\s*["']([^"']+)["']/g,
-  /\bVITE_SUPABASE_PUBLISHABLE_KEY\s*:\s*["']([^"']+)["']/g,
+  /VITE_SUPABASE_PUBLISHABLE_KEY\s*:\s*[`"']([^`"']+)[`"']/g,
+  /["']VITE_SUPABASE_PUBLISHABLE_KEY["']\s*:\s*[`"']([^`"']+)[`"']/g,
 ];
 
 function listar(dir) {
@@ -74,10 +75,16 @@ for (const arquivo of arquivos) {
   }
 }
 
+const hashCurto = (valor) => createHash("sha256").update(valor).digest("hex").slice(0, 12);
+const chaveEsperada = String(process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "");
+
 console.log(`arquivos verificados: ${arquivos.length}`);
 console.log(`arquivos com referência de homologação: ${homolog}`);
 console.log(`arquivos com referência de produção: ${new Set(producao).size}`);
 console.log(`chaves publishable encontradas no bundle: ${chavesPublicas.size}`);
+for (const chave of chavesPublicas) {
+  console.log(`hash curto da chave no bundle: ${hashCurto(chave)} (somente hash, sem valor)`);
+}
 console.log(`arquivos com header JWT truncado: ${arquivosComJwtInvalido.size}`);
 
 if (producao.length > 0) {
@@ -94,6 +101,10 @@ if (arquivosComJwtInvalido.size > 0) {
   );
   process.exit(1);
 }
+if (chavesPublicas.size !== 1) {
+  console.error("✖ o bundle precisa conter exatamente uma chave publishable. Publicação bloqueada.");
+  process.exit(1);
+}
 for (const chave of chavesPublicas) {
   if (!CHAVE_PUBLISHABLE.test(chave)) {
     console.error(
@@ -103,4 +114,19 @@ for (const chave of chavesPublicas) {
     process.exit(1);
   }
 }
-console.log("✔ bundle limpo: somente homologação e chave publishable íntegra.");
+if (!CHAVE_PUBLISHABLE.test(chaveEsperada)) {
+  console.error(
+    "✖ VITE_SUPABASE_PUBLISHABLE_KEY oficial não foi declarada no ambiente da verificação.",
+  );
+  process.exit(1);
+}
+for (const chave of chavesPublicas) {
+  if (chave !== chaveEsperada) {
+    console.error(
+      `✖ chave do bundle diverge da oficial (hash ${hashCurto(chave)} vs ${hashCurto(chaveEsperada)}). ` +
+        "Publicação bloqueada.",
+    );
+    process.exit(1);
+  }
+}
+console.log("✔ bundle limpo: homologação, uma chave publishable íntegra e igual à oficial.");

@@ -18,7 +18,10 @@ function verificar(conteudo) {
   const dir = mkdtempSync(join(tmpdir(), "neia-bundle-"));
   try {
     writeFileSync(join(dir, "app.js"), conteudo, "utf8");
-    const r = spawnSync(process.execPath, [VERIFICADOR, dir], { encoding: "utf8" });
+    const r = spawnSync(process.execPath, [VERIFICADOR, dir], {
+      encoding: "utf8",
+      env: { ...process.env, VITE_SUPABASE_PUBLISHABLE_KEY: CHAVE_VALIDA },
+    });
     return { status: r.status, saida: `${r.stdout ?? ""}${r.stderr ?? ""}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -50,4 +53,13 @@ test("bundle com chave publishable de formato inválido é bloqueado", () => {
   );
   assert.equal(r.status, 1, r.saida);
   assert.match(r.saida, /VITE_SUPABASE_PUBLISHABLE_KEY inválida/);
+});
+
+test("bundle com chave publishable divergente da oficial é bloqueado", () => {
+  const r = verificar(
+    `const env={VITE_SUPABASE_PROJECT_ID:"lflzlcqinarrcgncafol",` +
+      `VITE_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_outra_chave"};`,
+  );
+  assert.equal(r.status, 1, r.saida);
+  assert.match(r.saida, /chave do bundle diverge da oficial/);
 });

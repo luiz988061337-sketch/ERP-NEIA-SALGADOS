@@ -47,6 +47,18 @@ const ENV_PRODUCAO = {
   VITE_SUPABASE_PROJECT_ID: PROJETO_PRODUCAO,
   NEIA_AMBIENTE: "homologacao",
 };
+const ENV_BUILD_HOMOLOG = {
+  ...ENV_HOMOLOG,
+  VITE_DEMO_PREVIEW: "0",
+  VITE_NEIA_AMBIENTE: "homologacao",
+  VITE_FF_CRIACAO_ATOMICA: "on",
+  VITE_FF_CONSUMO_RESERVA: "on",
+  VITE_FF_CANCELAMENTO_ATOMICO: "on",
+  VITE_FF_RESERVA_ATOMICA: "off",
+  VITE_BUILD_VERSION: "1792429500000",
+  VITE_VERSAO_MINIMA: "1792429500000",
+  VITE_BUILD_LABEL: "cutover-2026-10-19-a1",
+};
 
 function semConfig(extra = {}) {
   return {
@@ -336,7 +348,7 @@ test("executor SQL: homologação sem --confirmar apenas simula", () => {
 // --- barreira de build ----------------------------------------------------
 
 test("build de homologação exige URL/projeto, ambiente e demo desligado", () => {
-  const base = { ...ENV_HOMOLOG, VITE_DEMO_PREVIEW: "0" };
+  const base = { ...ENV_BUILD_HOMOLOG };
   assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base }).ok, true);
 
   const comProducao = avaliarBuild({
@@ -362,7 +374,7 @@ test("build de homologação exige URL/projeto, ambiente e demo desligado", () =
 });
 
 test("build de homologação rejeita chave truncada, JWT legado ou chaves divergentes", () => {
-  const base = { ...ENV_HOMOLOG, VITE_DEMO_PREVIEW: "0" };
+  const base = { ...ENV_BUILD_HOMOLOG };
   assert.equal(avaliarBuild({ exigir: "homologacao", raiz: RAIZ, env: base }).ok, true);
 
   // Cabeçalho de JWT encontrado no bundle quebrado do alias oficial.
