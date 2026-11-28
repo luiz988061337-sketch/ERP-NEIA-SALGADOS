@@ -12,7 +12,13 @@ const {
   registrarPagamentoParcial,
   resumirContaParcial,
 } = await import("@/lib/financeiro-pagamentos.ts");
-const { competenciaSaoPaulo, montarDRE, montarFluxoCaixaMensal, totalContas } = await import("@/lib/financeiro.ts");
+const {
+  competenciaSaoPaulo,
+  montarDRE,
+  montarFluxoCaixaMensal,
+  resumoCaixaSessao,
+  totalContas,
+} = await import("@/lib/financeiro.ts");
 
 const conta = (original, extras = {}) => ({
   valorOriginalCentavos: original,
@@ -217,6 +223,7 @@ test("suprimento é transferência, não recebimento operacional, mantendo o mov
   assert.equal(resultado[0].entradasCentavos, 30_000, "caixa registra receita e suprimento físico");
   assert.equal(resultado[0].saidasCentavos, 7_000, "caixa registra despesa e sangria física");
   assert.equal(resultado[0].entradasOperacionaisCentavos, 20_000, "suprimento não é receita operacional");
+  assert.equal(resultado[0].saidasOperacionaisCentavos, 4_000, "sangria não é despesa; despesa externa permanece");
   assert.equal(resultado[0].pagamentos, 1, "suprimento não infla a contagem de recebimentos");
 
   const sessaoDinheiro = montarFluxoCaixaMensal({
@@ -235,6 +242,65 @@ test("suprimento é transferência, não recebimento operacional, mantendo o mov
   assert.equal(sessaoDinheiro[0].entradasContasCentavos, 10_000, "suprimento soma ao caixa físico");
   assert.equal(sessaoDinheiro[0].saidasContasCentavos, 3_000, "sangria reduz o caixa físico");
   assert.equal(sessaoDinheiro[0].eventosContaMeioDesconhecido, 0, "tipo dinheiro é conhecido pela RPC interna");
+});
+
+test("gráfico de fluxo geral exclui suprimento e sangria sem alterar o saldo da sessão", () => {
+  const instante = "2026-11-28T12:10:00-03:00";
+  const fluxo = montarFluxoCaixaMensal({
+    competencias: ["2026-11"],
+    contas: [
+      { id: "sup", tipo: "receber", categoria: "suprimento", meio: "dinheiro" },
+      { id: "san", tipo: "pagar", categoria: "sangria", meio: "dinheiro" },
+    ],
+    eventos: [
+      { conta_id: "sup", tipo: "pagamento", valor_centavos: 5000, created_at: instante },
+      { conta_id: "san", tipo: "pagamento", valor_centavos: 2000, created_at: instante },
+    ],
+    eventosPedidos: [
+      {
+        pedido_id: "1014", tipo: "pagamento", valor_centavos: 9490,
+        forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 9490,
+        troco_centavos: 0, created_at: instante,
+      },
+      {
+        pedido_id: "1015", tipo: "pagamento", valor_centavos: 9490,
+        forma_pagamento_efetiva: "dinheiro", valor_entregue_centavos: 10000,
+        troco_centavos: 510, created_at: instante,
+      },
+    ],
+    pedidosPagos: [],
+  })[0];
+  const resumo = resumoCaixaSessao([fluxo], 100);
+
+  assert.equal(fluxo.entradasCentavos, 23980, "extrato físico conserva os R$ 50,00 de suprimento");
+  assert.equal(fluxo.saidasCentavos, 2000, "extrato físico conserva os R$ 20,00 de sangria");
+  assert.equal(resumo.saldoCentavos, 31980, "saldo validado permanece R$ 319,80");
+  assert.equal(resumo.trocoCentavos, 510, "troco permanece em visão separada");
+  assert.equal(fluxo.entradasOperacionaisCentavos, 18980, "gráfico não inclui o suprimento interno");
+  assert.equal(fluxo.saidasOperacionaisCentavos, 0, "gráfico não inclui a sangria interna");
+});
+
+test("despesa paga com recurso sangrado entra uma única vez como saída externa", () => {
+  const fluxo = montarFluxoCaixaMensal({
+    competencias: ["2026-11"],
+    contas: [
+      { id: "san", tipo: "pagar", categoria: "sangria", meio: "dinheiro" },
+      { id: "desp", tipo: "pagar", categoria: "despesas", meio: "dinheiro" },
+    ],
+    eventos: [
+      { conta_id: "san", tipo: "pagamento", valor_centavos: 2000, created_at: "2026-11-28T12:10:00-03:00" },
+      { conta_id: "desp", tipo: "pagamento", valor_centavos: 2000, created_at: "2026-11-28T12:11:00-03:00" },
+    ],
+    pedidosPagos: [],
+  })[0];
+  const dre = montarDRE([], [
+    { tipo: "pagar", categoria: "sangria", valor: 20, valor_pago: 20, status: "paga" },
+    { tipo: "pagar", categoria: "despesas", valor: 20, valor_pago: 20, status: "paga" },
+  ]);
+
+  assert.equal(fluxo.saidasCentavos, 4000, "caixa físico registra sangria e pagamento externo");
+  assert.equal(fluxo.saidasOperacionaisCentavos, 2000, "somente a despesa externa compõe o fluxo geral");
+  assert.equal(dre.despesas, 20, "a despesa é lançada uma única vez");
 });
 
 test("filtro Pix não inclui sangria nem suprimento em dinheiro; fluxo geral continua físico", () => {

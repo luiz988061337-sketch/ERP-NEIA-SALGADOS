@@ -282,6 +282,14 @@ export type EventoPagamentoPedidoCaixa = {
   created_at: string;
 };
 
+/**
+ * Movimentos da RPC de caixa físico são transferências entre disponibilidades
+ * próprias: não são receita nem despesa do fluxo financeiro consolidado.
+ */
+export function ehTransferenciaInternaCaixa(categoria: string | null | undefined): boolean {
+  return categoria === "sangria" || categoria === "suprimento";
+}
+
 export type FluxoCaixaMensal = {
   competencia: string;
   entradasCentavos: number;
@@ -291,6 +299,8 @@ export type FluxoCaixaMensal = {
   saidasContasCentavos: number;
   /** Entradas de operação, excluindo suprimentos internos de caixa. */
   entradasOperacionaisCentavos: number;
+  /** Pagamentos externos, excluindo sangrias internas do caixa físico. */
+  saidasOperacionaisCentavos: number;
   /** Troco efetivamente devolvido; não é receita nem saída extra no líquido. */
   trocoCentavos: number;
   porMeioCentavos: Record<string, number>;
@@ -336,7 +346,7 @@ export function montarFluxoCaixaMensal(args: {
   const fluxo = new Map<string, FluxoCaixaMensal>(args.competencias.map((competencia) => [competencia, {
     competencia, entradasCentavos: 0, saidasCentavos: 0,
     entradasPedidosCentavos: 0, entradasContasCentavos: 0, saidasContasCentavos: 0,
-    entradasOperacionaisCentavos: 0, trocoCentavos: 0,
+    entradasOperacionaisCentavos: 0, saidasOperacionaisCentavos: 0, trocoCentavos: 0,
     porMeioCentavos: {},
     eventosSemData: args.pedidosPagosSemData ?? 0, eventosContaMeioDesconhecido: 0,
     pagamentos: 0, estornos: 0,
@@ -369,7 +379,7 @@ export function montarFluxoCaixaMensal(args: {
     // RPC específica são exceção: sangria/suprimento ficam sempre em dinheiro.
     if (args.meiosIncluidos?.length) {
       const movimentoInternoEmDinheiro =
-        (conta.categoria === "sangria" || conta.categoria === "suprimento") &&
+        ehTransferenciaInternaCaixa(conta.categoria) &&
         (conta.meio ?? "outro") === "dinheiro";
       if (movimentoInternoEmDinheiro) {
         // Meio conhecido: não entra em relatórios filtrados sem dinheiro.
@@ -386,7 +396,7 @@ export function montarFluxoCaixaMensal(args: {
       periodo.entradasCentavos += cents;
       periodo.entradasContasCentavos += cents;
       // Suprimento é entrada física, mas transferência interna, não receita.
-      if (conta.categoria !== "suprimento") {
+      if (!ehTransferenciaInternaCaixa(conta.categoria)) {
         periodo.entradasOperacionaisCentavos += cents;
         periodo.porMeioCentavos["outro"] = (periodo.porMeioCentavos["outro"] ?? 0) + cents;
         if (evento.tipo === "pagamento") periodo.pagamentos += 1;
@@ -396,6 +406,11 @@ export function montarFluxoCaixaMensal(args: {
     else if (conta.tipo === "pagar") {
       periodo.saidasCentavos += cents;
       periodo.saidasContasCentavos += cents;
+      // Sangria é saída do caixa físico, não despesa consolidada. A despesa
+      // paga com esse dinheiro deve ser lançada como conta externa separada.
+      if (!ehTransferenciaInternaCaixa(conta.categoria)) {
+        periodo.saidasOperacionaisCentavos += cents;
+      }
     }
     else continue;
   }
@@ -518,7 +533,7 @@ export function montarDRE(
   let despesas = 0;
   for (const c of contasPagas ?? []) {
     if (c.tipo !== "pagar" || c.status === "cancelada" ||
-        c.categoria === "sangria" || c.categoria === "suprimento") continue;
+        ehTransferenciaInternaCaixa(c.categoria)) continue;
     const original = Math.max(0, Number(c.valor ?? 0) || 0);
     const informado = Number(c.valor_pago);
     // Linhas antigas pagas sem valor_pago detalhado continuam compatíveis.

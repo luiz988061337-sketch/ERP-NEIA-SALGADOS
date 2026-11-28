@@ -163,6 +163,8 @@ test("P0.05 — Dashboard, Financeiro e fechamento usam a mesma fonte canônica 
     assert.match(codigo, /resumoCaixaSessao/);
   }
   assert.doesNotMatch(financeiro, /entPedidos \+ entContas/);
+  assert.match(financeiro, /entradas: periodo\.entradasOperacionaisCentavos \/ 100/);
+  assert.match(financeiro, /saidas: periodo\.saidasOperacionaisCentavos \/ 100/);
   assert.match(financeiro, /caixaSessaoId: caixaAberto\?\.id/);
   assert.match(dashboardDados, /caixaSessaoId: sessao\.id/);
 });

@@ -737,8 +737,10 @@ function Financeiro() {
     chave: periodo.competencia,
     rotulo: new Date(`${periodo.competencia}-01T12:00:00-03:00`)
       .toLocaleDateString("pt-BR", { month: "short", timeZone: "America/Sao_Paulo" }).replace(".", ""),
-    entradas: periodo.entradasCentavos / 100,
-    saidas: periodo.saidasCentavos / 100,
+    // Fluxo financeiro consolidado: recebimentos efetivos e pagamentos externos.
+    // Suprimento/sangria ficam apenas no caixa físico (extrato e saldo da sessão).
+    entradas: periodo.entradasOperacionaisCentavos / 100,
+    saidas: periodo.saidasOperacionaisCentavos / 100,
   }));
 
   async function abrirCaixa(e: React.FormEvent<HTMLFormElement>) {
@@ -1126,6 +1128,13 @@ function Financeiro() {
               : "Fluxo não calculado: não foi possível ler os eventos de pagamento e as contas. Nenhum total estimado é exibido."}
           </p>}
         </ChartCard>
+        {fluxoDisponivel && (
+          <p className="px-1 pb-3 text-[11px] text-[#A09A8E]">
+            Fluxo financeiro geral: recebimentos efetivos de clientes e pagamentos externos.
+            Sangrias para cofre/contas próprias e suprimentos de recursos internos ficam apenas
+            no caixa físico; o troco compõe o líquido sem dupla dedução.
+          </p>
+        )}
 
         {fluxoDisponivel && (fluxoMes?.eventosSemData ?? 0) > 0 && (
           <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">
