@@ -63,6 +63,7 @@ CREATE INDEX IF NOT EXISTS pedido_pagamento_eventos_caixa_sessao_idx
 CREATE OR REPLACE FUNCTION public.registrar_venda_pdv_atomica(
   p_id uuid,
   p_dados jsonb,
+  p_itens jsonb,
   p_pagamentos jsonb,
   p_caixa_sessao_id uuid DEFAULT NULL
 )
@@ -107,6 +108,8 @@ BEGIN
 
   IF p_id IS NULL
      OR jsonb_typeof(p_dados) <> 'object'
+     OR jsonb_typeof(p_itens) <> 'array'
+     OR jsonb_array_length(p_itens) = 0
      OR jsonb_typeof(p_pagamentos) <> 'array'
      OR jsonb_array_length(p_pagamentos) = 0 THEN
     RETURN jsonb_build_object('status', 'preparacao_pdv_invalida');
@@ -194,7 +197,7 @@ BEGIN
     -- A criação e todos os recebimentos vivem na mesma transação. Qualquer
     -- recusa abaixo lança exceção com SQLSTATE próprio: o bloco interno é
     -- revertido (pedido, reservas, histórico e ledger) antes do retorno JSON.
-    v_criacao := public.criar_pedido_com_reserva(p_id, 'pdv', v_dados);
+    v_criacao := public.criar_pedido_com_reserva(p_id, 'pdv', v_dados, p_itens);
     v_status := COALESCE(v_criacao ->> 'status', '');
     IF v_status NOT IN ('criado', 'ja_criado') THEN
       RAISE EXCEPTION 'criacao_recusada'
@@ -313,9 +316,9 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.registrar_venda_pdv_atomica(uuid, jsonb, jsonb, uuid)
+REVOKE ALL ON FUNCTION public.registrar_venda_pdv_atomica(uuid, jsonb, jsonb, jsonb, uuid)
   FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.registrar_venda_pdv_atomica(uuid, jsonb, jsonb, uuid)
+GRANT EXECUTE ON FUNCTION public.registrar_venda_pdv_atomica(uuid, jsonb, jsonb, jsonb, uuid)
   TO authenticated;
 
 -- A consulta por chave continua sendo a única forma segura de resolver uma
@@ -370,3 +373,5 @@ REVOKE ALL ON FUNCTION public.verificar_recebimento_por_chave(text)
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.verificar_recebimento_por_chave(text)
   TO authenticated;
+
+COMMIT;

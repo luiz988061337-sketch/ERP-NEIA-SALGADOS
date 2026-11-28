@@ -4,7 +4,7 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
-DROP FUNCTION IF EXISTS public.registrar_venda_pdv_atomica(uuid, jsonb, jsonb, uuid);
+DROP FUNCTION IF EXISTS public.registrar_venda_pdv_atomica(uuid, jsonb, jsonb, jsonb, uuid);
 
 CREATE OR REPLACE FUNCTION public.verificar_recebimento_por_chave(
   p_chave_idempotencia text
@@ -61,3 +61,5 @@ ALTER TABLE public.pedido_pagamento_eventos
   DROP CONSTRAINT IF EXISTS pedido_pagamento_eventos_origem_check,
   DROP COLUMN IF EXISTS caixa_sessao_id,
   DROP COLUMN IF EXISTS origem;
+
+COMMIT;

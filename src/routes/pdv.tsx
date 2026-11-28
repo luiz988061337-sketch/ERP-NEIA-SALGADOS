@@ -40,7 +40,12 @@ import {
 } from "@/lib/catalog";
 import { calcTotals, isMultiploCombo } from "@/lib/totals";
 import { decidirCriacaoAtomica, type RpcClient } from "@/lib/criacao-atomica";
-import { BUILD_DE_CORTE } from "@/lib/corte";
+import {
+  registrarVendaPdvAtomica,
+  verificarRecuperacaoPdv,
+  type ClienteRpcPdv,
+} from "@/lib/pdv-venda-atomica";
+import { BUILD_DE_CORTE, BUILD_PDV_CONTRATO_0144 } from "@/lib/corte";
 import { logAdmin } from "@/lib/operacao";
 
 export const Route = createFileRoute("/pdv")({
@@ -56,6 +61,49 @@ type Item = {
   quantidade: number;
   passo: number;
 };
+
+type PagamentoPdv = {
+  id: number;
+  meio: string;
+  valor: string;
+  entregue: string;
+  confirmado: boolean;
+};
+
+type InconclusoPdv = {
+  pedidoId: string;
+  chaves: string[];
+};
+
+function novoPagto(meio: string, valor = ""): PagamentoPdv {
+  return {
+    id: Date.now() + Math.random(),
+    meio,
+    valor,
+    entregue: meio === "dinheiro" ? valor : "",
+    confirmado: false,
+  };
+}
+
+function mensagemErroVendaPdv(resultado: {
+  status?: string | undefined;
+  detalhe?: string | undefined;
+  motivo?: string | undefined;
+}): string {
+  if (resultado.status === "caixa_fechado")
+    return "Abra o caixa antes de receber em dinheiro.";
+  if (resultado.status === "confirmacao_efetiva_requerida")
+    return "Confirme efetivamente Pix, crédito ou débito antes de finalizar.";
+  if (resultado.status === "nao_autorizado")
+    return "Seu perfil precisa da capacidade de receber pagamentos.";
+  if (resultado.status === "soma_pagamentos_divergente")
+    return "A soma dos pagamentos não fecha com o total da venda.";
+  if (resultado.status === "ja_criado_legado")
+    return "Este pedido já existe no fluxo antigo. Não foi registrado novo pagamento.";
+  if (resultado.status === "idempotencia_divergente_sessao")
+    return "A mesma venda já estava vinculada a outra sessão de caixa.";
+  return resultado.detalhe || resultado.status || resultado.motivo || "Não foi possível finalizar a venda.";
+}
 
 const CATEGORIAS = [
   { id: "todos", label: "Todos", icon: LayoutGrid },
@@ -110,9 +158,8 @@ export function PDV({
   const [cat, setCat] = useState<string>("todos");
   const [busca, setBusca] = useState("");
   const [itens, setItens] = useState<Item[]>([]);
-  const [pagtos, setPagtos] = useState<{ id: number; meio: string; valor: string }[]>([
-    { id: 1, meio: "pix", valor: "" },
-  ]);
+  const [pagtos, setPagtos] = useState<PagamentoPdv[]>([novoPagto("pix")]);
+  const [inconcluso, setInconcluso] = useState<InconclusoPdv | null>(null);
   const [nomeCli, setNomeCli] = useState("");
   const [telCli, setTelCli] = useState("");
   const [tel2Cli, setTel2Cli] = useState("");
@@ -244,21 +291,14 @@ export function PDV({
   const faltaPagar = Math.round((calc.total - somaPagtos) * 100) / 100;
 
   function presetPagamento(meio: string) {
-    setPagtos([
-      {
-        id: Date.now(),
-        meio,
-        valor: calc.total > 0 ? String(Math.round(calc.total * 100) / 100) : "",
-      },
-    ]);
+    const valor = calc.total > 0 ? String(Math.round(calc.total * 100) / 100) : "";
+    setPagtos([novoPagto(meio, valor)]);
   }
 
   function dividirPagamento() {
     const falta = Math.max(0, Math.round((calc.total - somaPagtos) * 100) / 100);
-    setPagtos((prev) => [
-      ...prev,
-      { id: Date.now(), meio: "dinheiro", valor: falta > 0 ? String(falta) : "" },
-    ]);
+    const valor = falta > 0 ? String(falta) : "";
+    setPagtos((prev) => [...prev, novoPagto("dinheiro", valor)]);
   }
 
   async function finalizar() {
@@ -284,6 +324,22 @@ export function PDV({
       toast.error("Informe ao menos um pagamento com valor.");
       return;
     }
+    if (BUILD_PDV_CONTRATO_0144) {
+      if (validos.some((p) => p.meio !== "dinheiro" && !p.confirmado)) {
+        toast.error("Confirme efetivamente cada pagamento em Pix, crédito ou débito.");
+        return;
+      }
+      if (
+        validos.some(
+          (p) =>
+            p.meio === "dinheiro" &&
+            (Number(p.entregue) || 0) < (Number(p.valor) || 0),
+        )
+      ) {
+        toast.error("Informe o valor entregue em dinheiro sem valor menor que o devido.");
+        return;
+      }
+    }
     if (Math.abs(faltaPagar) >= 0.005) {
       toast.error(
         faltaPagar > 0
@@ -308,7 +364,7 @@ export function PDV({
       );
       const forma = principal.meio;
       const temPix = validos.some((p) => p.meio === "pix");
-      const pagoNaHora = !temPix;
+      let pagoNaHora = !temPix;
       const partes = [...validos]
         .sort((a, b) => Number(b.valor) - Number(a.valor))
         .map((p) => `${brl(Number(p.valor))} ${p.meio}`)
@@ -322,13 +378,92 @@ export function PDV({
       ].filter(Boolean);
       if (!chaveRef.current) chaveRef.current = crypto.randomUUID();
 
-      // Criação atômica (0095) — atrás de flag OFF. Flag OFF => caminho legado
-      // intacto. Flag ON + sucesso => pula o legado. Flag ON sem attestation/
-      // erro => aborta (NUNCA cai no fallback inseguro).
       let atomico = false;
       let pedidoId = "";
       let numero = 0;
-      {
+
+      // Contrato financeiro canônico (0142/0143/0144): criação pendente e
+      // confirmação na própria finalização. Nenhum fallback legado é executado
+      // quando esta flag está ligada.
+      if (BUILD_PDV_CONTRATO_0144) {
+        let caixaSessaoId: string | null = null;
+        if (validos.some((p) => p.meio === "dinheiro")) {
+          const { data: sessao, error: erroSessao } = await supabase
+            .from("caixa_sessoes")
+            .select("id")
+            .eq("status", "aberta")
+            .order("aberta_em", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (erroSessao) throw erroSessao;
+          if (!sessao) {
+            toast.error("Abra o caixa antes de receber em dinheiro.");
+            return;
+          }
+          caixaSessaoId = (sessao as any).id as string;
+        }
+
+        const pagamentos = validos.map((p) => {
+          const valorCentavos = Math.round((Number(p.valor) || 0) * 100);
+          if (p.meio === "dinheiro") {
+            return {
+              meio: p.meio,
+              valorCentavos,
+              valorEntregueCentavos: Math.round((Number(p.entregue) || 0) * 100),
+            };
+          }
+          return { meio: p.meio, valorCentavos, confirmado: p.confirmado };
+        });
+
+        const resultado = await registrarVendaPdvAtomica(
+          supabase as unknown as ClienteRpcPdv,
+          {
+            pedidoId: chaveRef.current,
+            dados: {
+              cliente_nome: nomeCli.trim() || "Balcão",
+              telefone: telCli.trim(),
+              endereco: endCli.trim() || "Balcão",
+              bairro: "-",
+              cidade: "-",
+              tipo_entrega: "retirada",
+              forma_pagamento: forma,
+              observacoes: obsBits.join(" • "),
+              agendado_para: agendadoISO,
+              desconto_manual: Number(desconto) || 0,
+              total: calc.total,
+              pagamento_imediato: false,
+            },
+            itens: itens.map((i) => ({
+              produtoId: i.produto_id,
+              quantidade: i.quantidade,
+              nome: i.nome,
+              preco: i.preco,
+            })),
+            pagamentos,
+            caixaSessaoId,
+          },
+        );
+
+        if (!resultado.ok) {
+          if (resultado.estado === "erro_tecnico" && resultado.chaves?.length) {
+            setInconcluso({ pedidoId: chaveRef.current, chaves: resultado.chaves });
+            toast.error("Registro inconclusivo. Consulte as chaves antes de repetir a venda.");
+          } else {
+            toast.error(mensagemErroVendaPdv(resultado));
+          }
+          return;
+        }
+
+        pedidoId = resultado.pedidoId;
+        numero = Number(String(resultado.numero).replace(/\D/g, "")) || 0;
+        pagoNaHora = true;
+        setInconcluso(null);
+      }
+
+      // Criação atômica (0095) — atrás de flag OFF. Flag OFF => caminho legado
+      // intacto. Flag ON + sucesso => pula o legado. Flag ON sem attestation/
+      // erro => aborta (NUNCA cai no fallback inseguro).
+      if (!BUILD_PDV_CONTRATO_0144) {
         const decisao = await decidirCriacaoAtomica(supabase as unknown as RpcClient, {
           pedidoId: chaveRef.current,
           canal: "pdv",
@@ -359,11 +494,10 @@ export function PDV({
           numero = decisao.pedido.numero;
           atomico = true;
         }
-      }
 
-      // No BUILD DE CORTE o caminho legado NAO e compilado: o bloco e removido
-      // do bundle (constant-folding de !BUILD_DE_CORTE). Nao ha fallback.
-      if (!BUILD_DE_CORTE && !atomico) {
+        // No BUILD DE CORTE o caminho legado NAO e compilado: o bloco e removido
+        // do bundle (constant-folding de !BUILD_DE_CORTE). Nao ha fallback.
+        if (!BUILD_DE_CORTE && !atomico) {
         const res = await supabase
           .from("pedidos")
           .insert({
@@ -436,6 +570,7 @@ export function PDV({
         } catch {
           /* sem migration — segue */
         }
+        }
       }
       void logAdmin(
         "pedido_pdv",
@@ -448,7 +583,8 @@ export function PDV({
       setItens([]);
       setDesconto(0);
       setDescontoLib(false);
-      setPagtos([{ id: Date.now(), meio: "pix", valor: "" }]);
+      setPagtos([novoPagto("pix")]);
+      setInconcluso(null);
       setNomeCli("");
       setTelCli("");
       setTel2Cli("");
@@ -458,6 +594,29 @@ export function PDV({
       queryClient.invalidateQueries({ queryKey: ["pdv-vendas-hoje"] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível finalizar.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function consultarInconcluso() {
+    if (!inconcluso) return;
+    setEnviando(true);
+    try {
+      const situacoes = await verificarRecuperacaoPdv(
+        supabase as unknown as ClienteRpcPdv,
+        inconcluso.chaves,
+      );
+      const registradas = situacoes.filter((s) => s.registrado).length;
+      if (registradas === situacoes.length) {
+        setInconcluso(null);
+        toast.success("Recebimentos confirmados no ledger. Nenhuma nova cobrança foi criada.");
+        queryClient.invalidateQueries({ queryKey: ["pdv-vendas-hoje"] });
+      } else {
+        toast.error(
+          `${registradas}/${situacoes.length} recebimentos confirmados. As demais chaves permanecem sem registro; não repita a venda.`,
+        );
+      }
     } finally {
       setEnviando(false);
     }
@@ -894,11 +1053,21 @@ export function PDV({
               <div key={p.id} className="flex items-center gap-1.5">
                 <select
                   value={p.meio}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const meio = e.target.value;
                     setPagtos((prev) =>
-                      prev.map((x) => (x.id === p.id ? { ...x, meio: e.target.value } : x)),
-                    )
-                  }
+                      prev.map((x) =>
+                        x.id === p.id
+                          ? {
+                              ...x,
+                              meio,
+                              entregue: meio === "dinheiro" ? x.valor : "",
+                              confirmado: false,
+                            }
+                          : x,
+                      ),
+                    );
+                  }}
                   className="rounded-md border border-input bg-background px-2 py-1.5 text-sm"
                   aria-label="Meio de pagamento"
                 >
@@ -914,13 +1083,55 @@ export function PDV({
                   value={p.valor}
                   onChange={(e) =>
                     setPagtos((prev) =>
-                      prev.map((x) => (x.id === p.id ? { ...x, valor: e.target.value } : x)),
+                      prev.map((x) =>
+                        x.id === p.id
+                          ? {
+                              ...x,
+                              valor: e.target.value,
+                              entregue: x.meio === "dinheiro" ? e.target.value : x.entregue,
+                            }
+                          : x,
+                      ),
                     )
                   }
                   placeholder="0,00"
                   className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
                   aria-label="Valor"
                 />
+                {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={p.entregue}
+                    onChange={(e) =>
+                      setPagtos((prev) =>
+                        prev.map((x) =>
+                          x.id === p.id ? { ...x, entregue: e.target.value } : x,
+                        ),
+                      )
+                    }
+                    placeholder="Entregue"
+                    className="w-20 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+                    aria-label="Valor entregue em dinheiro"
+                  />
+                ) : BUILD_PDV_CONTRATO_0144 ? (
+                  <label className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={p.confirmado}
+                      onChange={(e) =>
+                        setPagtos((prev) =>
+                          prev.map((x) =>
+                            x.id === p.id ? { ...x, confirmado: e.target.checked } : x,
+                          ),
+                        )
+                      }
+                      aria-label="Pagamento confirmado"
+                    />
+                    Confirmado
+                  </label>
+                ) : null}
                 {pagtos.length > 1 ? (
                   <button
                     type="button"
@@ -963,6 +1174,17 @@ export function PDV({
           >
             ✓ Finalizar Pedido
           </Button>
+          {inconcluso ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={consultarInconcluso}
+              disabled={enviando}
+              className="mt-2 w-full text-xs"
+            >
+              Consultar chaves sem registrar nova cobrança
+            </Button>
+          ) : null}
           {pagtos.some((p) => p.meio === "pix" && (Number(p.valor) || 0) > 0) && (
             <p className="mt-1 text-center text-[11px] text-[#A09A8E]">
               Pix imprime após confirmação do pagamento.

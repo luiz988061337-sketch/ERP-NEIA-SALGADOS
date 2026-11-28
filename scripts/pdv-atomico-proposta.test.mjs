@@ -11,6 +11,8 @@ const docs = ler(
   "../docs/projeto-diretor/central-atendente-retomada/consolidacao-operacional-fase1.md",
 );
 const pdv = ler("../src/routes/pdv.tsx");
+const adaptador = ler("../src/lib/pdv-venda-atomica.ts");
+const corte = ler("../src/lib/corte.ts");
 
 test("minuta 0144 é local, não aplicada e aponta somente homologação", () => {
   assert.match(sql, /MINUTA LOCAL — NÃO APLICADA/);
@@ -97,8 +99,42 @@ test("consolidação documenta matriz, composição, backup e roteiro", () => {
   assert.match(docs, /Roteiro de validação manual da Central/);
 });
 
-test("PDV atual permanece intacto até a proposta ser aprovada", () => {
+test("minuta 0144 usa a assinatura real de 5 argumentos da criação atômica", () => {
+  assert.match(
+    sql,
+    /CREATE OR REPLACE FUNCTION public\.registrar_venda_pdv_atomica\(\s*p_id uuid,\s*p_dados jsonb,\s*p_itens jsonb,\s*p_pagamentos jsonb,\s*p_caixa_sessao_id uuid DEFAULT NULL\s*\)/,
+  );
+  assert.match(
+    sql,
+    /public\.criar_pedido_com_reserva\(p_id, 'pdv', v_dados, p_itens\)/,
+    "a 0144 precisa chamar a criação com os 4 argumentos da 0143/0095",
+  );
+  assert.doesNotMatch(sql, /criar_pedido_com_reserva\(p_id, 'pdv', v_dados\)/);
+  assert.match(reversao, /registrar_venda_pdv_atomica\(uuid, jsonb, jsonb, jsonb, uuid\)/);
+});
+
+test("integração do PDV está preparada, desativada por padrão e sem fallback legado", () => {
   for (const trecho of ["pagtos", "dividirPagamento", "presetPagamento"])
     assert.ok(pdv.includes(trecho), `PDV não preserva ${trecho}`);
-  assert.doesNotMatch(pdv, /registrar_venda_pdv_atomica/);
+  assert.match(pdv, /registrarVendaPdvAtomica/);
+  assert.match(pdv, /verificarRecuperacaoPdv/);
+  assert.match(pdv, /BUILD_PDV_CONTRATO_0144/);
+  assert.match(pdv, /if \(!BUILD_PDV_CONTRATO_0144\)/);
+  assert.match(pdv, /BUILD_PDV_CONTRATO_0144 && p\.meio === "dinheiro"/);
+  assert.match(pdv, /\) : BUILD_PDV_CONTRATO_0144 \? \(/);
+  assert.match(pdv, /Valor entregue em dinheiro/);
+  assert.match(pdv, /Pagamento confirmado/);
+  assert.match(corte, /import\.meta\.env\["VITE_FF_PDV_CONTRATO_0144"\] === "on"/);
+});
+
+test("adaptador não escreve em tabela, usa a RPC canônica e consulta chaves após falha", () => {
+  assert.match(adaptador, /registrar_venda_pdv_atomica/);
+  assert.match(adaptador, /verificar_recebimento_por_chave/);
+  assert.match(adaptador, /p_itens: mapearItens/);
+  assert.match(adaptador, /p_pagamentos: mapearPagamentos/);
+  assert.match(adaptador, /pagamento_imediato: false/);
+  assert.match(adaptador, /confirmacao_efetiva_requerida/);
+  assert.doesNotMatch(adaptador, /(?:supabase|cliente|db)\.from\(/);
+  assert.doesNotMatch(adaptador, /INSERT INTO|UPDATE public|DELETE FROM/);
+  assert.match(adaptador, /DEPENDENCIAS_PDV_0144_PADRAO/);
 });

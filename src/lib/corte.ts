@@ -57,6 +57,14 @@ export const BUILD_DE_CORTE_CANCELAMENTO: boolean =
   import.meta.env.VITE_FF_CANCELAMENTO_ATOMICO === "on";
 
 /**
+ * Contrato financeiro canônico do PDV (0142 + 0143 + 0144).
+ * Permanece DESLIGADO até a migração autorizada e a publicação coordenada.
+ * Com a flag OFF o caminho legado do PDV continua intacto.
+ */
+export const BUILD_PDV_CONTRATO_0144: boolean =
+  import.meta.env["VITE_FF_PDV_CONTRATO_0144"] === "on";
+
+/**
  * `VITE_FF_RESERVA_ATOMICA` (0089) - arquitetura final do corte.
  *
  * A reserva de estoque e feita DENTRO da RPC `criar_pedido_com_reserva` (0095),

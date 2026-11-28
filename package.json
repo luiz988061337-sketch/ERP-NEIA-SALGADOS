@@ -29,6 +29,7 @@
     "teste:recebimento-balcao": "node --test scripts/recebimento-balcao-atendente.test.mjs",
     "teste:correcoes-homologacao": "node --test scripts/correcoes-homologacao.test.mjs",
     "teste:pdv-atomico-proposta": "node --test scripts/pdv-atomico-proposta.test.mjs",
+    "teste:pdv-atomico-adaptador": "node scripts/pdv-venda-atomica.test.mjs",
     "teste:neia": "node --test scripts/neia-inteligencia.test.mjs scripts/neia-recomendacoes-estado.test.mjs",
     "teste:fases": "node scripts/fases.test.mjs",
     "teste:rls": "node scripts/auditoria-rls.mjs",
