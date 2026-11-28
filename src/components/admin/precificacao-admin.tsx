@@ -391,7 +391,7 @@ export function PrecificacaoAdmin() {
     <div className="space-y-5 pb-28 [&_h1]:!text-[26px] [&_h1+p]:!text-[14px] [&_h1+p]:whitespace-normal">
       <ModuleHeader
         icone={Calculator}
-        titulo="Precificação Inteligente"
+        titulo={modoDemo ? "Precificação Inteligente" : "Precificação, Cupons e Orçamentos"}
         subtitulo={
           modoDemo
             ? "Homologação visual • dados fictícios identificados • nenhuma alteração em banco real"

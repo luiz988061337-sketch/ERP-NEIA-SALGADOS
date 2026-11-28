@@ -1070,7 +1070,7 @@ function Admin() {
           </section>
         </TabsContent>
 
-        <TabsContent value="cupons" className="mt-4">
+        <TabsContent value="cupons" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <CuponsPremium cupons={cupons ?? []} produtos={produtos ?? []} onChange={refreshAll} />
         </TabsContent>
 
@@ -1090,7 +1090,7 @@ function Admin() {
           <ImpressaoAdmin />
         </TabsContent>
 
-        <TabsContent value="comercial" className="mt-4">
+        <TabsContent value="comercial" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <ComercialAdmin pedidos={pedidos ?? []} clientes={clientesStats ?? []} />
         </TabsContent>
 
@@ -1101,31 +1101,46 @@ function Admin() {
           }} />
         </TabsContent>
 
-        <TabsContent value="insumos" className="mt-4">
+        <TabsContent value="insumos" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <InsumosAdmin />
         </TabsContent>
 
-        <TabsContent value="embalagens" className="mt-4">
+        <TabsContent value="embalagens" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <InsumosAdmin embalagens />
         </TabsContent>
 
-        <TabsContent value="fichas" className="mt-4">
+        <TabsContent value="fichas" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <FichasAdmin />
         </TabsContent>
 
-        <TabsContent value="fornecedores" className="mt-4">
+        <TabsContent value="fornecedores" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           {modoDemo ? <FornecedoresPremium /> : <FornecedoresAdmin />}
         </TabsContent>
 
-        <TabsContent value="compras" className="mt-4">
+        <TabsContent value="compras" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          {!modoDemo && (
+            <nav className="visual-v01-abas" aria-label="Gestão de compras">
+              <button type="button" aria-current="page">Compras</button>
+              <button type="button" onClick={() => navegarAba("fornecedores")}>Fornecedores</button>
+              <button type="button" onClick={() => navegarAba("insumos")}>Insumos</button>
+            </nav>
+          )}
           {modoDemo ? <ComprasPremium /> : <ComprasAdmin />}
         </TabsContent>
 
-        <TabsContent value="precificacao" className="mt-4">
+        <TabsContent value="precificacao" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          {!modoDemo && (
+            <nav className="visual-v01-abas" aria-label="Preço e orçamento">
+              <button type="button" aria-current="page">Precificação</button>
+              <button type="button" onClick={() => navegarAba("fichas")}>Fichas técnicas</button>
+              <button type="button" onClick={() => navegarAba("cupons")}>Cupons</button>
+              <Button asChild variant="ghost"><Link to="/orcamentos">Orçamentos</Link></Button>
+            </nav>
+          )}
           <PrecificacaoAdmin />
         </TabsContent>
 
-        <TabsContent value="usuarios" className="mt-4">
+        <TabsContent value="usuarios" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <UsuariosAdmin
             profiles={profiles ?? []}
             roles={todasRoles ?? []}
@@ -1134,7 +1149,7 @@ function Admin() {
           />
         </TabsContent>
 
-        <TabsContent value="logs" className="mt-4">
+        <TabsContent value="logs" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <LogsAdmin profiles={profiles ?? []} />
         </TabsContent>
 
@@ -1375,7 +1390,13 @@ function Admin() {
           <CalculadoraPremium config={calcConfig} />
         </TabsContent>
 
-        <TabsContent value="loja">
+        <TabsContent value="loja" className={modoDemo ? undefined : "mt-0 visual-v01 space-y-4"}>
+          <CabecalhoVisual titulo="Configurações, Impressão e Loja" descricao="Dados da loja, entrega e fila de impressão" />
+          <nav className="visual-v01-abas" aria-label="Configurações">
+            <button type="button" aria-current="page">Loja</button>
+            <button type="button" onClick={() => navegarAba("entregas")}>Prazos e taxas</button>
+            <Button asChild variant="ghost"><Link to="/impressao">Impressão</Link></Button>
+          </nav>
           <LojaPanel
             lojaAtual={lojaAtual}
             podeSalvar={!!lojaForm}
@@ -1389,10 +1410,10 @@ function Admin() {
             salvarLoja={salvarLoja}
           />
         </TabsContent>
-        <TabsContent value="entregas" className="mt-4">
+        <TabsContent value="entregas" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <EntregasConfigPanel />
         </TabsContent>
-        <TabsContent value="avaliacoes" className="mt-4">
+        <TabsContent value="avaliacoes" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="font-display text-xl">Avaliações (qualidade • prazo • atendimento)</h2>
             <AvaliacoesResumo avaliacoes={avaliacoes ?? []} />
