@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CalendarDays, ClipboardList, History, LockKeyhole, Package, Snowflake } from "lucide-react";
+import { CalendarDays, ClipboardList, Link2, LockKeyhole, Package, Snowflake, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
@@ -135,31 +135,73 @@ export function EstoqueVisualV01({ visao, linhas, hoje, confirmado, podeMoviment
   }
   if (visao === "Movimentações" || visao === "Histórico" || visao === "Perdas" || visao === "Inventário") {
     return (
-      <PainelVisual icone={History} titulo={visao}>
-        {podeMovimentar && visao === "Perdas" && <Button className="visual-v01-acao" onClick={abrirPerda}>Registrar perda</Button>}
-        {podeMovimentar && visao === "Inventário" && <Button className="visual-v01-acao" onClick={abrirInventario}>Abrir inventário</Button>}
-        <HistoricoSalgados produtos={historicoProdutos} tipoInicial={visao === "Perdas" ? "perda" : visao === "Inventário" ? "ajuste" : undefined} />
-      </PainelVisual>
+      <HistoricoSalgados painel={visao} produtos={historicoProdutos}
+        tipoInicial={visao === "Perdas" ? "perda" : visao === "Inventário" ? "ajuste" : undefined}
+        acoes={podeMovimentar && (visao === "Perdas" || visao === "Inventário") ? (
+          <Button className="visual-v01-acao" onClick={visao === "Perdas" ? abrirPerda : abrirInventario}>
+            {visao === "Perdas" ? "Registrar perda" : "Abrir inventário"}
+          </Button>
+        ) : undefined} />
     );
   }
   if (visao === "Reposição") {
-    const abaixo = porSabor.filter((sabor) => sabor.produto && sabor.produto.minimo > 0 && sabor.produto.disponivel < sabor.produto.minimo);
+    const pendencias = linhas.filter((sabor) => sabor.produto && (
+      sabor.produto.minimo <= 0 || sabor.produto.disponivel < sabor.produto.minimo
+    ));
+    const itens = pendencias.filter((sabor) => porSabor.includes(sabor));
+    const escolhido = itens.find((sabor) => sabor.chave === selecao) ?? itens[0];
+    const semMinimo = pendencias.filter((sabor) => sabor.produto!.minimo <= 0).length;
     return (
-      <PainelVisual icone={Package} titulo="Sabores abaixo do mínimo">
-        {filtro}
-        <Tabela colunas={["Sabor", "Físico", "Reservado", "Disponível", "Mínimo"]} vazio="Nenhum sabor com mínimo cadastrado está abaixo do limite neste filtro."
-          dados={abaixo.map(({ chave, nome, produto }) => ({ id: chave, celulas: [nome, produto?.fisico, produto?.reservado, produto?.disponivel, produto?.minimo] }))} />
-      </PainelVisual>
+      <div className="space-y-3">
+        <div className="visual-v01-cards">
+          <IndicadorVisual icone={TriangleAlert} titulo="Abaixo do mínimo" valor={pendencias.length - semMinimo} />
+          <IndicadorVisual icone={ClipboardList} titulo="Sem mínimo" valor={semMinimo} />
+        </div>
+        <div className="visual-v01-grade">
+          <PainelVisual icone={Package} titulo="Sabores para revisão">
+            {filtro}
+            <Tabela colunas={["Sabor", "Físico", "Reservado", "Disponível", "Mínimo", "Situação"]} vazio="Nenhum sabor para revisão neste filtro."
+              dados={itens.map(({ chave, nome, produto }) => ({ id: chave, celulas: [
+                <button type="button" className="text-left font-bold" aria-pressed={escolhido?.chave === chave} onClick={() => setSelecao(chave)}>{nome}</button>,
+                produto?.fisico, produto?.reservado, produto?.disponivel, produto?.minimo || "—",
+                produto?.minimo ? "Abaixo do mínimo" : "Sem mínimo",
+              ] }))} />
+          </PainelVisual>
+          {escolhido && <PainelVisual icone={ClipboardList} titulo={escolhido.nome}>
+            {detalhes(escolhido)}
+            <Button variant="outline" onClick={() => abrirProduto(escolhido.chave)}>Ver detalhes do sabor</Button>
+          </PainelVisual>}
+        </div>
+      </div>
     );
   }
+  const escolhida = porSabor.find((sabor) => sabor.chave === selecao) ?? porSabor[0];
+  const vinculados = linhas.filter(confirmado).length;
   return (
-    <PainelVisual icone={ClipboardList} titulo="Vínculos por sabor">
-      {filtro}
-      <Tabela colunas={["Sabor", "Produto cadastrado", "Vínculo", "Cadastro"]} vazio="Nenhum sabor neste filtro."
-        dados={porSabor.map((sabor) => ({ id: sabor.chave, celulas: [
-          sabor.nome, confirmado(sabor) ? sabor.produto?.nome : "—", confirmado(sabor) ? "Confirmado" : "Pendente",
-          <Button variant="outline" onClick={() => abrirProduto(sabor.chave)}>Ver detalhes do sabor</Button>,
-        ] }))} />
-    </PainelVisual>
+    <div className="space-y-3">
+      <div className="visual-v01-cards">
+        <IndicadorVisual icone={Package} titulo="Sabores do catálogo" valor={linhas.length} />
+        <IndicadorVisual icone={Link2} titulo="Vínculos confirmados" valor={vinculados} />
+        <IndicadorVisual icone={TriangleAlert} titulo="A revisar" valor={linhas.length - vinculados} />
+      </div>
+      <div className="visual-v01-grade">
+        <PainelVisual icone={ClipboardList} titulo="Vínculos entre catálogo e estoque">
+          {filtro}
+          <Tabela colunas={["Sabor", "Produto cadastrado", "Situação"]} vazio="Nenhum sabor neste filtro."
+            dados={porSabor.map((sabor) => ({ id: sabor.chave, celulas: [
+              <button type="button" className="text-left font-bold" aria-pressed={escolhida?.chave === sabor.chave}
+                onClick={() => setSelecao(sabor.chave)}>{sabor.nome}</button>,
+              confirmado(sabor) ? sabor.produto?.nome : "—", confirmado(sabor) ? "Confirmado" : "Pendente",
+            ] }))} />
+        </PainelVisual>
+        {escolhida && <PainelVisual icone={Link2} titulo={escolhida.nome}>
+          <dl className="visual-v01-detalhes">
+            <div><dt>Produto cadastrado</dt><dd>{confirmado(escolhida) ? escolhida.produto?.nome : "—"}</dd></div>
+            <div><dt>Vínculo de estoque</dt><dd>{confirmado(escolhida) ? "Confirmado" : "Pendente"}</dd></div>
+          </dl>
+          <Button variant="outline" onClick={() => abrirProduto(escolhida.chave)}>Ver detalhes do sabor</Button>
+        </PainelVisual>}
+      </div>
+    </div>
   );
 }

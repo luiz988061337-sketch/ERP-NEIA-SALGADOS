@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { ClipboardList, Clock, History, Package, TriangleAlert } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
+import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 
 const operacoes = {
   entrada_manual: "Entrada",
@@ -26,10 +28,14 @@ export function HistoricoSalgados({
   produtos,
   inicial,
   tipoInicial,
+  painel,
+  acoes,
 }: {
   produtos: { id: string; nome: string }[];
   inicial?: string | undefined;
   tipoInicial?: keyof typeof operacoes | undefined;
+  painel?: "Movimentações" | "Histórico" | "Perdas" | "Inventário";
+  acoes?: ReactNode;
 }) {
   const [sabor, setSabor] = useState(inicial ?? "");
   const [operacao, setOperacao] = useState<string>(tipoInicial ?? "");
@@ -38,6 +44,7 @@ export function HistoricoSalgados({
   const [inicio, setInicio] = useState("");
   const [fim, setFim] = useState("");
   const [pagina, setPagina] = useState(0);
+  const [movimentoId, setMovimentoId] = useState<string>();
   const ids = sabor ? [sabor] : produtos.map((p) => p.id);
   const invalido = !!inicio && !!fim && inicio > fim;
   const resultado = useQuery({
@@ -97,13 +104,15 @@ export function HistoricoSalgados({
     },
   });
   const movimentos = resultado.data?.movimentos ?? [];
+  const registrosPagina = movimentos.slice(0, 25);
+  const selecionado = registrosPagina.find((movimento) => movimento.id === movimentoId) ?? registrosPagina[0];
   const alterar =
     (setter: (v: string) => void) =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       setPagina(0);
       setter(event.target.value);
     };
-  return (
+  const listagem = (
     <>
       <div className="est-dialog-grid">
         <label>
@@ -168,9 +177,12 @@ export function HistoricoSalgados({
           ]}
           vazio={!movimentos.length ? "Nenhuma movimentação encontrada." : undefined}
         >
-          {movimentos.slice(0, 25).map((m) => (
+          {registrosPagina.map((m) => (
             <DarkTableRow key={m.id}>
-              <td>{dataHora.format(new Date(m.created_at))}</td>
+              <td>{painel ? (
+                <button type="button" className="text-left font-semibold" aria-pressed={m.id === selecionado?.id}
+                  onClick={() => setMovimentoId(m.id)}>{dataHora.format(new Date(m.created_at))}</button>
+              ) : dataHora.format(new Date(m.created_at))}</td>
               <td>{produtos.find((p) => p.id === m.produto_id)?.nome ?? "Sabor indisponível"}</td>
               <td>{m.lotes?.codigo ?? "—"}</td>
               <td>{operacoes[m.tipo] ?? m.tipo}</td>
@@ -195,5 +207,46 @@ export function HistoricoSalgados({
         </div>
       )}
     </>
+  );
+  if (!painel) return listagem;
+
+  const titulo = painel === "Perdas" ? "Registros de perda"
+    : painel === "Inventário" ? "Ajustes de contagem"
+    : painel === "Histórico" ? "Trilha de estoque" : "Movimentações do período";
+  const pronto = (!ids.length || resultado.isSuccess) && !invalido;
+  const totalPerdas = painel === "Perdas" && operacao === "perda"
+    ? registrosPagina.reduce((total, movimento) => total + Math.abs(movimento.quantidade), 0)
+    : undefined;
+  return (
+    <div className="space-y-3">
+      <div className="visual-v01-cards">
+        <IndicadorVisual icone={History} titulo="Eventos nesta página" valor={pronto ? registrosPagina.length : "—"} />
+        {totalPerdas !== undefined ? (
+          <IndicadorVisual icone={TriangleAlert} titulo="Perdas nesta página" valor={pronto ? totalPerdas + " un." : "—"} />
+        ) : (
+          <IndicadorVisual icone={Package} titulo="Lote em detalhe" valor={selecionado?.lotes?.codigo ?? "—"} />
+        )}
+        <IndicadorVisual icone={Clock} titulo="Evento mais recente da página"
+          valor={registrosPagina[0] ? dataHora.format(new Date(registrosPagina[0].created_at)) : "—"} />
+      </div>
+      <div className="visual-v01-grade">
+        <PainelVisual titulo={titulo} icone={History}>{listagem}</PainelVisual>
+        <PainelVisual titulo={painel === "Perdas" ? "Conferência de perda"
+          : painel === "Inventário" ? "Conferência de inventário" : "Detalhe do evento"} icone={ClipboardList}>
+          {selecionado ? (
+            <dl className="visual-v01-detalhes">
+              <div><dt>Movimento</dt><dd>{operacoes[selecionado.tipo] ?? selecionado.tipo}</dd></div>
+              <div><dt>Sabor</dt><dd>{produtos.find((produto) => produto.id === selecionado.produto_id)?.nome ?? "—"}</dd></div>
+              <div><dt>Lote</dt><dd>{selecionado.lotes?.codigo ?? "—"}</dd></div>
+              <div><dt>Quantidade</dt><dd>{selecionado.quantidade} un.</dd></div>
+              <div><dt>Saldo antes → depois</dt><dd>{selecionado.saldo_anterior} → {selecionado.saldo_posterior}</dd></div>
+              <div><dt>Responsável</dt><dd>{(selecionado.usuario_id && resultado.data?.nomes.get(selecionado.usuario_id)) || "—"}</dd></div>
+              <div><dt>Observações</dt><dd>{selecionado.observacao || "—"}</dd></div>
+            </dl>
+          ) : <p className="text-muted-foreground">Nenhum movimento selecionado.</p>}
+          {acoes}
+        </PainelVisual>
+      </div>
+    </div>
   );
 }
