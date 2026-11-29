@@ -1,5 +1,7 @@
 # Implementação visual v01 — andamento em 28/11/2026
 
+Atualização de 29/11/2026. Consulte a [matriz individual das 28 propostas](matriz-v01.md) e o [relatório de transferência para o OpenCode](transferencia-opencode.md) para o estado mais recente da worktree, dos commits e da validação. As tabelas abaixo registram a entrega inicial.
+
 | Referência | Registro |
 | --- | --- |
 | ERP operacional | Branch oficial `resgate-visual-h01-h07-codex`, checkpoint `65ee2cf` verificado como ancestral |
