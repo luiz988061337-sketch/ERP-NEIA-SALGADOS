@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
-import { CabecalhoVisual } from "@/components/admin/visual-v01";
+import { CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
+import { ClipboardCheck, FileText, Settings, TriangleAlert } from "lucide-react";
 import { FiscalPremium } from "@/components/admin/fiscal-premium";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { useRoles, useSession } from "@/lib/session";
 import { empresaConfigurada, podeTransitarFiscal, rotuloFiscal } from "@/lib/fiscal";
+import { brl, dataHora } from "@/lib/format";
 
 export const Route = createFileRoute("/fiscal")({
   head: () => ({ meta: [{ title: "Fiscal — Néia Salgados" }] }),
@@ -31,6 +33,7 @@ function Fiscal() {
   const qc = useQueryClient();
   const isAdmin = roles?.includes("admin") || roles?.includes("financeiro");
   const [docSel, setDocSel] = useState<any>(null);
+  const [statusDocumento, setStatusDocumento] = useState("");
 
   // Padrão uniforme das rotas staff (clientes.tsx:87 etc.): anônimo vai para /auth.
   // Antes: `roles && !isAdmin` deixava o shell completo render para usuário sem sessão.
@@ -262,6 +265,9 @@ function Fiscal() {
   const emp = (empresa.data ?? {}) as any;
   const cfg = empresaConfigurada(emp);
   const ehProd = emp.ambiente === "producao";
+  const documentos = docs.data ?? [];
+  const statusDisponiveis = [...new Set(documentos.map((doc) => String(doc.status)))];
+  const documentosVisiveis = documentos.filter((doc) => !statusDocumento || doc.status === statusDocumento);
 
   return (
     <>
@@ -282,6 +288,66 @@ function Fiscal() {
             {ehProd ? "🔴 PRODUÇÃO" : "🔵 HOMOLOGAÇÃO"}
           </span>
         </div>
+        <nav className="visual-v01-abas" aria-label="Fiscal e Contador">
+          <a className="rounded-md bg-primary px-3 py-2 font-semibold text-primary-foreground" aria-current="page" href="#documentos-fiscais">Documentos fiscais</a>
+          <Button asChild variant="ghost"><a href="#dados-empresa-fiscal">Empresa</a></Button>
+          <Button asChild variant="ghost"><a href="#provedor-fiscal">Certificado A1 e provedor</a></Button>
+          <Button asChild variant="ghost"><Link to="/contador">Contador</Link></Button>
+        </nav>
+        <div className="visual-v01-cards">
+          <IndicadorVisual titulo="Documentos recentes" icone={FileText} valor={docs.data?.length ?? "—"} />
+          <IndicadorVisual titulo="Documentos autorizados" icone={ClipboardCheck}
+            valor={docs.data?.filter((doc) => doc.status === "autorizada").length ?? "—"} />
+          <IndicadorVisual titulo="Pendências na configuração" icone={TriangleAlert} valor={empresa.isSuccess ? cfg.faltando.length : "—"} />
+          <IndicadorVisual titulo="Ambiente fiscal" icone={Settings} valor={emp.ambiente ? ehProd ? "Produção" : "Homologação" : "—"} />
+        </div>
+        <div className="visual-v01-grade">
+          <div className="min-w-0 space-y-3" id="documentos-fiscais">
+            <PainelVisual titulo="Documentos fiscais" icone={FileText}>
+              <select aria-label="Filtrar documentos por situação" className="rounded-md border border-input bg-background px-3"
+                value={statusDocumento} onChange={(e) => setStatusDocumento(e.target.value)}>
+                <option value="">Todas as situações</option>
+                {statusDisponiveis.map((status) => <option key={status} value={status}>{rotuloFiscal(status)}</option>)}
+              </select>
+              <div className="overflow-x-auto">
+                <table className="visual-v01-tabela min-w-[475px]">
+                  <thead><tr><th>Documento</th><th>Pedido</th><th>Registro</th><th>Valor do pedido</th><th>Situação</th><th>Ações</th></tr></thead>
+                  <tbody>
+                    {documentosVisiveis.map((d) => (
+                      <tr key={d.id}>
+                        <td>{d.modelo ? `Modelo ${d.modelo}` : "Documento fiscal"}{d.numero ? ` · ${d.numero}` : ""}</td>
+                        <td>#{d.pedidos?.numero ?? "—"}</td>
+                        <td>{d.created_at ? dataHora(d.created_at) : "—"}</td>
+                        <td>{d.pedidos?.total == null ? "—" : brl(d.pedidos.total)}</td>
+                        <td>{rotuloFiscal(d.status)}</td>
+                        <td>
+                          <Button asChild size="sm" variant="outline">
+                            <a href="#detalhes-documentos-fiscais" onClick={() => setDocSel(d)}>Ver detalhes</a>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {documentosVisiveis.length === 0 && <p className="text-sm text-muted-foreground">
+                {docs.isPending ? "Consultando documentos…" : "Nenhum documento nesta seleção."}
+              </p>}
+            </PainelVisual>
+            <PainelVisual titulo="Relatórios do contador" icone={FileText}>
+              <Button asChild variant="outline"><Link to="/contador">Acessar relatórios e pendências</Link></Button>
+            </PainelVisual>
+          </div>
+          <PainelVisual titulo="Configuração fiscal" icone={Settings}>
+            <dl className="visual-v01-detalhes">
+              <div><dt>Regime informado</dt><dd>{emp.regime_tributario || "—"}</dd></div>
+              <div><dt>Modelo padrão</dt><dd>{emp.modelo_padrao || "—"}</dd></div>
+              <div><dt>Provedor</dt><dd>{emp.provedor || "—"}</dd></div>
+              <div><dt>Dados da empresa</dt><dd>{empresa.isSuccess ? cfg.ok ? "Preenchidos" : "Com pendências" : "—"}</dd></div>
+            </dl>
+            <Button asChild className="visual-v01-acao"><a href="#dados-empresa-fiscal">Ver configuração</a></Button>
+          </PainelVisual>
+        </div>
         {!cfg.ok ? (
           <p className="rounded-lg bg-secondary/30 p-3 text-sm">
             ⚠️ Configuração fiscal pendente: faltam {cfg.faltando.join(", ")}. Preencha abaixo e
@@ -294,7 +360,7 @@ function Fiscal() {
           </p>
         ) : null}
 
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section id="dados-empresa-fiscal" className="rounded-xl border border-border bg-card p-4">
           <h2 className="font-display text-xl">Empresa (Administração → Fiscal)</h2>
           <form onSubmit={salvarEmpresa} className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
             <div className="space-y-1.5">
@@ -419,7 +485,7 @@ function Fiscal() {
           </p>
         </section>
 
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section id="provedor-fiscal" className="rounded-xl border border-border bg-card p-4">
           <h2 className="font-display text-xl">Provedor fiscal (transmissão SEFAZ)</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Sem provedor configurado a emissão para em “rejeitada”. Comece por homologação; o
@@ -550,16 +616,15 @@ function Fiscal() {
           })()}
         </section>
 
-        <section className="rounded-xl border border-border bg-card p-4">
-          <h2 className="font-display text-xl">Documentos</h2>
-          {(docs.data ?? []).length === 0 ? (
+        <section id="detalhes-documentos-fiscais" className="rounded-xl border border-border bg-card p-4">
+          <h2 className="font-display text-xl">Documentos e eventos</h2>
+          {!docSel ? (
             <p className="mt-2 text-sm text-muted-foreground">
-              Nenhum documento. A emissão começa pelo pedido, após configurar empresa e validar
-              dados com o contador.
+              Selecione um documento para consultar os eventos e as ações disponíveis.
             </p>
           ) : null}
           <ul className="mt-2 space-y-2 text-sm">
-            {(docs.data ?? []).map((d: any) => (
+            {documentos.filter((d) => d.id === docSel?.id).map((d) => (
               <li key={d.id} className="rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-display">Pedido #{d.pedidos?.numero ?? "—"}</span>
@@ -577,7 +642,7 @@ function Fiscal() {
                       variant="outline"
                       onClick={() => setDocSel(docSel?.id === d.id ? null : d)}
                     >
-                      Detalhe
+                      Fechar detalhes
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => baixarXml(d)}>
                       XML
