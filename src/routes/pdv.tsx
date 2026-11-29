@@ -361,6 +361,9 @@ export function PDV({
   );
   const acimaDoTotal = valorInformadoCentavos > Math.round(calc.total * 100) + 0;
   const camposPagamentoVisiveis = modoRecebimento === "agora" || adiantamentoAberto;
+  const temRecebimentoConfirmado = pagtos.some(
+    (p) => p.confirmado && (Number(p.valor) || 0) > 0,
+  );
   // Título apenas apresentacional: segue o estado real do recebimento e não
   // altera nenhuma regra de pagamento.
   const tituloRecebimento =
@@ -391,7 +394,20 @@ export function PDV({
       return;
     }
     const valor = calc.total > 0 ? String(Math.round(calc.total * 100) / 100) : "";
-    setPagtos([novoPagto(meio, valor, true)]);
+    setPagtos((prev) => {
+      // Uma confirmação já dada nunca é descartada ao escolher outra forma.
+      const preservados = prev.filter(
+        (p) => p.confirmado || (!p.valorAutomatico && (Number(p.valor) || 0) > 0),
+      );
+      if (preservados.length === 0) return [novoPagto(meio, valor, true)];
+      const sugestao = prev.find((p) => p.valorAutomatico && !p.confirmado);
+      if (sugestao) {
+        return prev.map((p) =>
+          p.id === sugestao.id ? { ...novoPagto(meio, valor, true), id: p.id } : p,
+        );
+      }
+      return [...prev, novoPagto(meio, "", false)];
+    });
   }
 
   function dividirPagamento() {
@@ -1299,9 +1315,16 @@ export function PDV({
                 className="min-h-[44px]"
                 onClick={() => {
                   setAdiantamentoAberto(true);
-                  setPagtos((prev) =>
-                    prev.length ? prev : [novoPagto(formaPrevista, "")],
-                  );
+                  // Sugestões automáticas não são adiantamentos: abrir o
+                  // formulário começa vazio e não recupera valores antigos.
+                  setPagtos((prev) => {
+                    const preservados = prev.filter(
+                      (p) => p.confirmado || (!p.valorAutomatico && (Number(p.valor) || 0) > 0),
+                    );
+                    return preservados.length
+                      ? preservados
+                      : [novoPagto(formaPrevista, "", false)];
+                  });
                 }}
               >
                 Registrar adiantamento
@@ -1375,7 +1398,12 @@ export function PDV({
                     setPagtos((prev) =>
                       prev.map((x) =>
                         x.id === p.id
-                          ? { ...x, valor: e.target.value, valorAutomatico: false }
+                          ? {
+                              ...x,
+                              valor: e.target.value,
+                              confirmado: false,
+                              valorAutomatico: false,
+                            }
                           : x,
                       ),
                     )
@@ -1424,7 +1452,12 @@ export function PDV({
                       setPagtos((prev) =>
                         prev.map((x) =>
                           x.id === p.id
-                            ? { ...x, entregue: e.target.value, valorAutomatico: false }
+                            ? {
+                                ...x,
+                                entregue: e.target.value,
+                                confirmado: false,
+                                valorAutomatico: false,
+                              }
                             : x,
                         ),
                       )
@@ -1533,6 +1566,18 @@ export function PDV({
                   : rotuloPagamento}
               </span>
             </div>
+            {modoRecebimento === "retirada" && adiantamentoAberto && !temRecebimentoConfirmado ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdiantamentoAberto(false);
+                  setPagtos([]);
+                }}
+                className="text-xs font-semibold text-[#ff8790] underline"
+              >
+                Cancelar adiantamento
+              </button>
+            ) : null}
           </div>
             </>
           ) : null}

@@ -127,15 +127,20 @@ export function avaliarRecebimentoPdv(args: {
   }
 
   const efetivos: LinhaPagamentoEfetiva[] = [];
+  // Uma linha pendente não invalida os recebimentos já confirmados: ela apenas
+  // impede a finalização e deixa o saldo restante visível para o operador.
+  let aguardandoConfirmacao = false;
   for (const p of pagamentos) {
     const valorCentavos = centavos(p.valor);
     if (valorCentavos <= 0) continue;
     const meio = String(p.meio || "").trim().toLowerCase();
     if (!MEIOS_PAGAMENTO_PDV.includes(meio as never)) {
-      return { ...base, motivo: "confirmacao_requerida" };
+      aguardandoConfirmacao = true;
+      continue;
     }
     if (exigirConfirmacao && p.confirmado !== true) {
-      return { ...base, motivo: "confirmacao_requerida" };
+      aguardandoConfirmacao = true;
+      continue;
     }
     const entregueReais = Number(p.entregue);
     const entregueCentavos = centavos(p.entregue);
@@ -172,6 +177,14 @@ export function avaliarRecebimentoPdv(args: {
     exigeCaixa,
   };
 
+  // A pendência é avaliada depois dos bloqueios de valor e antes do caixa,
+  // preservando os totais já confirmados em qualquer situação.
+  if (saldoRestanteCentavos < 0) {
+    return { ...resultado, ok: false, motivo: "pagamento_acima_do_total" };
+  }
+  if (aguardandoConfirmacao) {
+    return { ...resultado, ok: false, motivo: "confirmacao_requerida" };
+  }
   if (exigeCaixa && !caixaAberta) return { ...resultado, ok: false, motivo: "caixa_fechado" };
 
   if (modo === "agora") {

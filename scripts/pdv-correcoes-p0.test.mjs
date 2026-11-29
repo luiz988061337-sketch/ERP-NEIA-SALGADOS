@@ -85,6 +85,33 @@ const dinheiroSemEntregue = avaliar("agora", [
 ok(!dinheiroSemEntregue.ok && dinheiroSemEntregue.motivo === "valor_entregue_invalido",
   "dinheiro entregue zero não pode ser tratado como pago");
 
+// Cenário 6 — Pix confirmado não é invalidado por débito ainda não confirmado.
+const mistoPendente = avaliar("agora", [
+  { meio: "pix", valor: "40.00", confirmado: true },
+  { meio: "debito", valor: "54.90", confirmado: false },
+]);
+ok(!mistoPendente.ok && mistoPendente.motivo === "confirmacao_requerida",
+  "linha pendente bloqueia a finalização sem descartar o Pix confirmado");
+ok(mistoPendente.valorRecebidoCentavos === 4000, "recebido confirmado deve permanecer 40,00");
+ok(mistoPendente.saldoRestanteCentavos === 5490, "saldo restante deve permanecer 54,90");
+ok(mistoPendente.pagamentosEfetivos.length === 1, "somente a linha confirmada é efetiva");
+const mistoConfirmado = avaliar("agora", [
+  { meio: "pix", valor: "40.00", confirmado: true },
+  { meio: "debito", valor: "54.90", confirmado: true },
+]);
+ok(mistoConfirmado.ok && mistoConfirmado.valorRecebidoCentavos === TOTAL,
+  "após confirmar o débito o recebido deve ser 94,90");
+ok(mistoConfirmado.saldoRestanteCentavos === 0, "após confirmar o débito o saldo deve zerar");
+ok(mistoConfirmado.pagamentosEfetivos.length === 2, "duas linhas confirmadas devem ser efetivas");
+
+// Cenário 7 — linha vazia acrescentada não altera confirmações anteriores.
+const comLinhaVazia = avaliar("agora", [
+  { meio: "pix", valor: "40.00", confirmado: true },
+  { meio: "debito", valor: "", confirmado: false },
+]);
+ok(!comLinhaVazia.ok && comLinhaVazia.valorRecebidoCentavos === 4000,
+  "linha vazia não invalida recebimento confirmado");
+
 // A interface servida precisa separar os estados e usar a mesma regra pura.
 const pdv = readFileSync("src/routes/pdv.tsx", "utf8");
 ok(pdv.includes("trocoRecebimentoPdv"), "PDV deve usar o cálculo canônico de troco");
@@ -93,5 +120,12 @@ ok(pdv.includes("Recebido confirmado"), "recebido confirmado deve ser distinto d
 ok(pdv.includes("Valor informado não é recebimento"), "a tela deve distinguir informado de confirmado");
 ok(!pdv.includes('<table className="visual-v01-tabela">'), "resumo do PDV não deve usar tabela com rolagem horizontal");
 ok(pdv.includes("menuCentralAtendente"), "menu lateral do PDV deve usar a fonte única aprovada");
+ok(pdv.includes("Cancelar adiantamento"), "adiantamento sem recebimento pode ser cancelado");
+ok(/valor: e\.target\.value,\s*confirmado: false/.test(pdv),
+  "editar valor deve invalidar confirmação da linha");
+ok(/entregue: e\.target\.value,\s*confirmado: false/.test(pdv),
+  "editar dinheiro entregue deve invalidar confirmação da linha");
+ok(/p\.confirmado \|\| \(!p\.valorAutomatico/.test(pdv),
+  "escolher forma ou abrir adiantamento não pode descartar confirmação");
 
 console.log(`pdv-correcoes-p0: ${assercoes} asserções OK`);
