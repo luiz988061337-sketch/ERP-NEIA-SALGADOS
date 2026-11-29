@@ -1137,7 +1137,7 @@ function Admin() {
               <Button asChild variant="ghost"><Link to="/orcamentos">Orçamentos</Link></Button>
             </nav>
           )}
-          <PrecificacaoAdmin />
+          <PrecificacaoAdmin abrirCupons={() => navegarAba("cupons")} />
         </TabsContent>
 
         <TabsContent value="usuarios" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
