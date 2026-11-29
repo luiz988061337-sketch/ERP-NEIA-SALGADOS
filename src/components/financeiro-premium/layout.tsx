@@ -15,7 +15,7 @@ export function FinanceiroPreviewLayout({ children, onRelatorios }: { children: 
       usuario="neia@neiasalgados.com"
       modoPreview
     >
-      <div className="fp-app" data-financeiro-revisao="acabamento-adminshell-v5">
+      <div className="financeiro-a01 fp-app" data-financeiro-revisao="acabamento-adminshell-v6">
         <div className="fp-mobile-menu"><SidebarTrigger aria-label="Abrir menu administrativo" /><span>Painel de Gestão</span></div>
         <div className="fp-main">{children}</div>
       </div>

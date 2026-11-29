@@ -1095,8 +1095,8 @@ function Financeiro() {
 
   return (
     <>
-      <div className="financeiro-operacional-premium fp-app mx-auto max-w-[1600px] space-y-5 px-3 py-4 sm:px-5">
-        <div className="fp-app fp-resumo-operacional">
+      <div className="financeiro-operacional-premium financeiro-a01 fp-app mx-auto max-w-[1600px] space-y-5 px-3 py-4 sm:px-5">
+        <div className="fp-resumo-operacional">
           <FinanceiroResumo
             subtitulo="Caixa, contas, conciliação e resultados"
             acoes={
@@ -1628,11 +1628,11 @@ function Financeiro() {
           </ul>
         </section>
           </TabsContent>
-          <TabsContent forceMount hidden={aba !== "caixa"} className="fp-painel-op visual-v01 space-y-4" value="caixa">
-        <CabecalhoVisual titulo={visaoCaixa === "Extrato" ? "Caixa — Extrato detalhado da sessão"
-          : visaoCaixa === "Abertura" ? "Caixa — Abertura da sessão"
-          : visaoCaixa === "Fechamento" ? "Caixa — Fechamento e conferência"
-          : "Caixa — Suprimentos e sangrias"}
+          <TabsContent forceMount hidden={aba !== "caixa"} className="fp-painel-op caixa-a01 visual-v01 space-y-4" value="caixa">
+        <CabecalhoVisual titulo={visaoCaixa === "Extrato" ? "Extrato detalhado da sessão"
+          : visaoCaixa === "Abertura" ? "Abertura da sessão"
+          : visaoCaixa === "Fechamento" ? "Fechamento e conferência"
+          : "Suprimentos e sangrias"}
           descricao={visaoCaixa === "Abertura" ? "Confira o estado do caixa e o valor inicial."
             : visaoCaixa === "Fechamento" ? "Compare o saldo esperado da sessão com o dinheiro contado."
             : visaoCaixa === "Suprimentos e sangrias" ? "Confira os movimentos internos da sessão."
@@ -1687,7 +1687,7 @@ function Financeiro() {
             <PainelVisual icone={Wallet}
               titulo={visaoCaixa === "Suprimentos e sangrias" ? "Suprimentos e sangrias da sessão" : "Movimentos da sessão"}>
               <p className="text-sm text-muted-foreground">
-                { `Apuração da sessão · entradas brutas ${brl(entradasBrutasCaixa)} · saídas brutas ${brl(saidasBrutasCaixa)} · troco ${brl(trocoCaixa)} não descontado duas vezes.` }
+                O troco não é deduzido duas vezes da apuração da sessão.
               </p>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="visual-v01-tabela min-w-[720px]">

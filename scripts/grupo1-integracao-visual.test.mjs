@@ -104,3 +104,28 @@ test("Conferência manual — ajustes visuais e operacionais da Fase 1", () => {
   assert.match(central, /evento\.autorNome/);
   assert.match(central, /ResumoPagamentoCanonico/);
 });
+
+test("Financeiro Premium — estrutura superior única e Caixa sem cabeçalhos dourados", () => {
+  const css = readFileSync("src/components/financeiro-premium/premium.css", "utf8");
+  const layout = readFileSync("src/components/financeiro-premium/layout.tsx", "utf8");
+  // Um único .fp-app por rota: o resumo operacional deixa de abrir outro contêiner.
+  assert.match(financeiro, /financeiro-operacional-premium financeiro-a01 fp-app/);
+  assert.doesNotMatch(financeiro, /className="fp-app fp-resumo-operacional"/);
+  assert.match(financeiro, /className="fp-resumo-operacional"/);
+  assert.match(layout, /className="financeiro-a01 fp-app"/);
+  // Fundo contínuo A01 e ausência de faixas/degradês dourados decorativos.
+  assert.match(css, /--fp-fundo: #0a1015/);
+  assert.match(css, /background: var\(--fp-fundo\)/);
+  assert.doesNotMatch(css, /#050807/);
+  assert.doesNotMatch(css, /linear-gradient\(115deg/);
+  assert.match(css, /thead \{ background: #151c22/);
+  // Caixa F1-01 a F1-04 com tipografia própria e sem ícones dourados no cabeçalho.
+  assert.match(financeiro, /className="fp-painel-op caixa-a01 visual-v01 space-y-4"/);
+  assert.match(css, /\.financeiro-a01 \.caixa-a01 \.visual-v01-titulo > svg/);
+  assert.match(css, /\.financeiro-a01 \.caixa-a01 h1 \{ font-size:/);
+  assert.doesNotMatch(financeiro, /Caixa — Extrato detalhado da sessão/);
+  assert.doesNotMatch(financeiro, /Apuração da sessão · entradas brutas/);
+  // Fórmulas e ações canônicas permanecem ligadas.
+  assert.match(financeiro, /resumoCaixaSessao\(fluxoSessao/);
+  assert.match(financeiro, /confirmarMovimentoCaixa/);
+});
