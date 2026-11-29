@@ -1,6 +1,6 @@
 # Implementação visual v01 — andamento em 28/11/2026
 
-Atualização de 29/11/2026. Consulte a [matriz individual das 28 propostas](matriz-v01.md) e o [relatório de transferência para o OpenCode](transferencia-opencode.md) para o estado mais recente da worktree, dos commits e da validação. As tabelas abaixo registram a entrega inicial.
+Atualização de 29/11/2026. Consulte a [matriz individual das 28 propostas](matriz-v01.md), o [relatório de transferência para o OpenCode](transferencia-opencode.md) e o [relatório de consolidação do Grupo 1](consolidacao-grupo1-2026-11-29.md) para o estado mais recente da worktree, dos commits e da validação. As tabelas abaixo registram a entrega inicial.
 
 | Referência | Registro |
 | --- | --- |
@@ -25,8 +25,8 @@ A documentação da aprovação foi reaplicada sobre a base oficial na worktree 
 | Clientes e Comercial | A14-01 | Título, escopo de tema e tabelas dos fluxos reais de CRM e campanhas. O resumo por faixas de inatividade e o histórico lateral da referência ainda precisam de conferência com as fontes do CRM. | `checkpoint-visual-v01-a14-local` |
 | Fiscal e Contador | A11-01 | Largura, tipografia e tema aplicados às páginas existentes. A proximidade da tabela de documentos com o quadro fiscal lateral ainda precisa de revisão. | `checkpoint-visual-v01-a11-local` |
 | Configurações, Impressão e Loja | A16-01 | Navegação entre loja, prazos e taxas e impressão pelos caminhos existentes. Campos da loja e fila de impressão com o tema A01. Quadros de alertas, segurança e integrações precisam de revisão de cobertura. | `checkpoint-visual-v01-a16-local` |
-| Financeiro Premium e Caixa | F1-01 a F1-04 | Quatro indicadores, extrato em tabela, abertura, conferência e movimentos em painéis responsivos. Falta, sobra e valor conferido são sinalizados usando `diferencaCaixa`. O fechamento atual grava valor e diferença. A justificativa de divergência aprovada depende de um destino persistente para esse dado. | `checkpoint-visual-v01-caixa-local` |
-| PDV, Central da Atendente e Pedidos | F1-05 a F1-10 | Componentes de apresentação preparados para receber o resumo real, a comanda, a retirada e os eventos de pagamento. A ligação com os fluxos operacionais aguarda estabilização do trabalho do OpenCode. | `checkpoint-visual-v01-recebimento-preparo-local` |
+| Financeiro Premium e Caixa | F1-01 a F1-04 | Quatro indicadores, extrato em tabela, abertura, conferência e movimentos em painéis responsivos. Falta, sobra e valor conferido são sinalizados usando `diferencaCaixa`. O fechamento atual grava valor e diferença. A justificativa de divergência aprovada depende de um destino persistente para esse dado. Consolidado com a frente funcional em `4a34123`. | `checkpoint-visual-v01-caixa-local` · `checkpoint-consolidacao-grupo1-2026-11-29` |
+| PDV, Central da Atendente e Pedidos | F1-05 a F1-10 | Componentes de apresentação preparados para receber o resumo real, a comanda, a retirada e os eventos de pagamento. A base consolidada `4a34123` já contém os contratos funcionais de `36cc5a0`; a ligação dos componentes às rotas aguarda autorização de integração e conferência autenticada. | `checkpoint-visual-v01-recebimento-preparo-local` · `checkpoint-consolidacao-grupo1-2026-11-29` |
 | Néia Inteligência | A02.2-01 e A02.3-01 | Painéis de Previsões e Consulta já acessíveis pelas abas reais. Os estados indisponíveis ocupam a estrutura da referência. Séries, simulação, histórico, fontes, respostas e ações ficam dependentes dos serviços correspondentes. | `checkpoint-visual-v01-a02-local` |
 
 ### Integração do Grupo 3
@@ -40,8 +40,9 @@ O contrato visual precisa acomodar **Registrar pedido**, **Receber agora**, **Pa
 - [Previsões](A02.2-componente-previsoes.png) e [Consulta inteligente](A02.3-componente-consulta.png) foram capturadas em 1920 × 1080 em renderização isolada do código da implementação, usando o CSS compilado. A largura de 390 px também foi verificada.
 - Na comparação A02.2/A02.3, a implementação mantém grupos de painéis, hierarquia e colunas previstas. Os indicadores, respostas e histórico ilustrativos da referência foram substituídos pelos estados indisponíveis que correspondem ao sistema atual.
 - O servidor de desenvolvimento validou a configuração de homologação e anunciou a porta. O navegador e o acesso HTTP local não conseguiram abrir a rota. As capturas das rotas autenticadas e a comparação final de todos os módulos ainda dependem de acesso a um ambiente local navegável.
+- Na consolidação de 29/11/2026, o build protegido serviu a aplicação e dez rotas responderam `200` a requisições externas, incluindo `/pdv` e `/financeiro`. O timeout anterior não se reproduziu. A conferência autenticada continua pendente.
 
-Esta rodada ficou na worktree visual. A integração e a publicação no alias oficial dependem de autorização do proprietário.
+Esta rodada ficou na worktree visual. A [consolidação do Grupo 1](consolidacao-grupo1-2026-11-29.md) reuniu as duas frentes em `4a34123`. A integração dos componentes F1-05 a F1-10 e a publicação no alias oficial dependem de autorização do proprietário.
 
 ## Commits dos checkpoints locais
 

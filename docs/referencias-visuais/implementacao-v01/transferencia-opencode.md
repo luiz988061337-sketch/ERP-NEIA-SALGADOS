@@ -16,7 +16,7 @@
 | Originais 1920 × 1080 | [Índice dos PNGs](../indice-propostas.md) em `C:\workspace\neia-implementacao-visual-v01\docs\referencias-visuais\v01` |
 | Homologação oficial | [Alias fixo](https://erp-neia-salgados-git-resga-dcaca5-luiz988061337-3147s-projects.vercel.app), Supabase `lflzlcqinarrcgncafol` |
 
-A implementação fica pausada. A [matriz das 28 propostas](matriz-v01.md) registra rota, PNG, fidelidade, estado funcional, commit e pendências de cada referência. O balanço inclui **6 implementadas visualmente nos estados disponíveis**, **16 parcialmente implementadas** e **6 aguardando integração funcional**. A validação autenticada, as capturas de tela completa e a conferência responsiva permanecem pendentes nas 28.
+A implementação estava pausada e foi retomada em 29/11/2026 com a consolidação local das duas frentes. A [matriz das 28 propostas](matriz-v01.md) registra rota, PNG, fidelidade, estado funcional, commit e pendências de cada referência. O balanço inclui **6 implementadas visualmente nos estados disponíveis**, **16 parcialmente implementadas** e **6 aguardando integração na rota**. A validação autenticada, as capturas de tela completa e a conferência responsiva permanecem pendentes nas 28.
 
 ## Arquivos por proposta
 
@@ -63,3 +63,21 @@ Os caminhos abaixo são relativos à worktree visual. A matriz indica o commit m
 5. Para Caixa, preserve `resumoCaixaSessao()`, `extratoCaixaSessao()` e `diferencaCaixa`. Falta e sobra já têm sinalização. A justificativa obrigatória continua pendente de um destino persistente e autorizado no fechamento. Preserve a classificação e os valores efetivos já homologados.
 6. No Grupo 3, ligue `recebimento-visual-v01.tsx` ao contrato funcional apenas após a confirmação da base e a autorização de integração. Use os estados canônicos para Registrar pedido, Receber agora, Pagar na retirada, adiantamentos, pagamentos múltiplos e saldo. Confirme o aceite autorizado de pedido interno, a independência entre produção e pagamento e a retirada após o preparo e a entrega efetiva. Para A02, mantenha os estados de indisponibilidade até haver fontes, histórico, consulta e permissões definidos.
 7. Na próxima alteração, rode testes pertinentes, typecheck e build do conjunto atualizado. Registre checkpoints locais por módulo. Merge definitivo, push, deploy, migrations, mudanças em banco remoto e alterações no alias oficial requerem a autorização cabível. Produção fica fora do trabalho.
+
+## Execução da retomada — 29/11/2026
+
+A retomada foi executada localmente, sem push, deploy, migration ou escrita remota. O relatório completo está em [consolidacao-grupo1-2026-11-29.md](consolidacao-grupo1-2026-11-29.md).
+
+| Item | Resultado |
+| --- | --- |
+| Repositórios | frente visual trazida como remote local de leitura para a worktree funcional |
+| Base comum | `65ee2cf`; nenhum arquivo alterado em comum entre as duas frentes |
+| Branch e worktree | `consolidacao-visual-funcional-v01` em `C:\workspace\neia-consolidacao-visual-funcional-v01` |
+| Merge | `4a34123`, sem conflitos; `pdv.tsx` e `pdv-recebimento.ts` idênticos a `36cc5a0` |
+| Checkpoint | `checkpoint-consolidacao-grupo1-2026-11-29` |
+| Validação | typecheck, PDV, Central, financeiro, segurança, flags, autenticação, build protegido e demais suítes locais aprovados; `teste:fases` mantém 1 falha preexistente de `65ee2cf` |
+| Build de homologação | 400 arquivos, 0 referências de produção, chave íntegra; barreira de publicação completa aprovada |
+| Timeout do navegador | não se reproduziu: loopback entre processos OK e dez rotas do build servido responderam `200` |
+| Integração F1-05 a F1-10 | não executada; depende de autorização específica |
+
+O passo 6 deste documento permanece aberto: a ligação de `recebimento-visual-v01.tsx` às rotas operacionais exige autorização de integração e conferência autenticada.

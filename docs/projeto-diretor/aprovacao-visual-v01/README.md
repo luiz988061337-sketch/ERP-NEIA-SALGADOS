@@ -7,7 +7,7 @@ Em **28/11/2026**, o proprietário aprovou expressamente as **28 propostas visua
 | Imagens originais aprovadas | `62e9660`, 28 PNGs de 1920 × 1080 |
 | Tag de aprovação | `checkpoint-aprovacao-visual-geral-v01-2026-11-28` |
 | Referência visual principal | Dashboard A01, com identidade reafirmada pelo proprietário em 28/11/2026 |
-| Base operacional publicada informada pelo proprietário | `79609a2`. Conferir e atualizar a base após a próxima correção do OpenCode. |
+| Base operacional publicada informada pelo proprietário | `79609a2`. Base oficial verificada em 29/11/2026: `65ee2cf`. Correção funcional local: `36cc5a0`. Consolidação local das duas frentes: `4a34123`. |
 | Galeria e índice | [Galeria offline](../../referencias-visuais/galeria.html) · [28 aprovações](../../referencias-visuais/indice-propostas.md) · [Checkpoint](../../referencias-visuais/checkpoint.md) |
 
 ## Padrão definitivo
@@ -18,15 +18,15 @@ Preservar o grafite azulado, o amarelo dourado suave, o menu lateral original, a
 
 ## Execução visual em worktree isolada
 
-O proprietário autorizou a implementação local em paralelo ao OpenCode, a partir de `65ee2cf`. A ordem de execução agrupa Administrativo, Financeiro, preparação de PDV/Atendente e Néia Inteligência. O [relatório da frente visual](../../referencias-visuais/implementacao-v01/README.md) registra os commits locais, as evidências e as dependências. A ligação dos componentes do Grupo 3 aos fluxos do PDV e da Atendente depende da estabilização do OpenCode e de nova conferência da base oficial.
+O proprietário autorizou a implementação local em paralelo ao OpenCode, a partir de `65ee2cf`. A ordem de execução agrupa Administrativo, Financeiro, preparação de PDV/Atendente e Néia Inteligência. O [relatório da frente visual](../../referencias-visuais/implementacao-v01/README.md) registra os commits locais, as evidências e as dependências. Em 29/11/2026 as duas frentes foram reunidas localmente na branch `consolidacao-visual-funcional-v01` (`4a34123`), com validação completa e sem conflitos — ver [consolidação do Grupo 1](../../referencias-visuais/implementacao-v01/consolidacao-grupo1-2026-11-29.md). A ligação dos componentes do Grupo 3 aos fluxos do PDV e da Atendente continua dependendo de autorização específica de integração e de conferência autenticada da base consolidada.
 
 ## Ordem registrada no plano original
 
 | Ordem | Módulo e registro | Propostas v01 | Checkpoint de implementação | Checkpoint de validação |
 | --- | --- | --- | --- | --- |
-| 1 | [Financeiro Premium e Caixa](financeiro-premium-caixa.md) | F1-01, F1-02, F1-03, F1-04 | Pendente | Pendente |
-| 2 | [PDV e pagamentos](pdv-pagamentos.md) | F1-05, F1-06, F1-07, F1-08 | Pendente | Pendente |
-| 3 | [Central da Atendente e Pedidos](atendente-pedidos.md) | F1-09, F1-10 | Pendente | Pendente |
+| 1 | [Financeiro Premium e Caixa](financeiro-premium-caixa.md) | F1-01, F1-02, F1-03, F1-04 | `checkpoint-visual-v01-caixa-local` · consolidado em `checkpoint-consolidacao-grupo1-2026-11-29` | Pendente |
+| 2 | [PDV e pagamentos](pdv-pagamentos.md) | F1-05, F1-06, F1-07, F1-08 | Contratos em `36cc5a0`; componente em `e40a1c2`; consolidação `checkpoint-consolidacao-grupo1-2026-11-29` | Pendente |
+| 3 | [Central da Atendente e Pedidos](atendente-pedidos.md) | F1-09, F1-10 | Contratos em `36cc5a0`; componente em `e40a1c2`; consolidação `checkpoint-consolidacao-grupo1-2026-11-29` | Pendente |
 | 4 | [Cadastro de Produtos e Combos](produtos-combos.md) | A05-01 | Pendente | Pendente |
 | 5 | [Estoque de Salgados](estoque-salgados.md) | A06-01, A06-02, A06-03, A06-04, A06-05, A06-06, A06-07, A06-08 | Pendente | Pendente |
 | 6 | [Funcionários, Permissões e Auditoria](funcionarios-permissoes-auditoria.md) | A15-01 | Pendente | Pendente |

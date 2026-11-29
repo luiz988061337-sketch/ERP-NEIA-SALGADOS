@@ -4,7 +4,7 @@ A aprovação de 28/11/2026 cobre as 28 referências da [galeria v01](../galeria
 
 A coluna de fidelidade registra a comparação das referências com a estrutura do código. A conferência de fontes renderizadas, dimensões, alinhamento e responsividade continua pendente nas rotas autenticadas. **Pendente**, nas colunas de captura e validação, significa que ainda falta o registro em 1920 × 1080 da tela completa e a conferência autenticada em desktop e celular.
 
-**Implementado visualmente** identifica uma estrutura já ligada à rota e aos dados ou estados operacionais do módulo. **Parcialmente implementado** indica que ainda faltam áreas ou estados do PNG. **Aguardando integração funcional** identifica componentes preparados cuja ligação com a rota depende dos contratos correspondentes.
+**Implementado visualmente** identifica uma estrutura já ligada à rota e aos dados ou estados operacionais do módulo. **Parcialmente implementado** indica que ainda faltam áreas ou estados do PNG. **Aguardando integração na rota** identifica componentes preparados cuja ligação com a rota depende de autorização de integração. Em F1-05 a F1-10 os contratos funcionais já estão na base consolidada `4a34123`.
 
 ## 28 propostas
 
@@ -32,15 +32,29 @@ A coluna de fidelidade registra a comparação das referências com a estrutura 
 | F1-02 | Caixa — Abertura | `/financeiro#caixa` → Abertura | [PNG](../v01/Fase-1/02-abertura-de-caixa.png) | Pendente | Situação, responsável, resumo e formulário em duas colunas | Implementado visualmente | Abertura pela operação existente | Pendente | Conferir estados aberto, fechado e carregando no navegador | `11f9969` |
 | F1-03 | Caixa — Fechamento e conferência | `/financeiro#caixa` → Fechamento | [PNG](../v01/Fase-1/03-fechamento-de-caixa.png) | Pendente | Resumo da apuração, saldo contado e sinalização de falta, sobra e conferência | Parcialmente implementado | Fechamento canônico. Justificativa de divergência aguardando integração | Pendente | Exigir e persistir justificativa da falta ou sobra no contrato do fechamento | `11f9969` |
 | F1-04 | Caixa — Suprimentos e sangrias | `/financeiro#caixa` → Suprimentos e sangrias | [PNG](../v01/Fase-1/04-suprimentos-e-sangrias.png) | Pendente | Visão separada, lançamentos e lista filtrada | Parcialmente implementado | Lançamentos e classificação existentes | Pendente | Painel lateral de conferência individual da movimentação, com o registro real | `11f9969` |
-| F1-05 | PDV — Recebimento | `/pdv` → Recebimento | [PNG](../v01/Fase-1/05-recebimento-no-pdv.png) | Pendente | Estrutura preparada em componente | Aguardando integração funcional | Fluxo operacional sob responsabilidade do OpenCode | Pendente | Integrar Registrar pedido, Receber agora e Pagar na retirada com aceitação automática autorizada | `e40a1c2` |
-| F1-06 | PDV — Troco em dinheiro | `/pdv` → Recebimento em dinheiro | [PNG](../v01/Fase-1/06-troco-destacado.png) | Pendente | Resumo de troco preparado | Aguardando integração funcional | Caixa aberto e valor efetivo dependem do fluxo de recebimento | Pendente | Alimentar o painel com os valores confirmados do PDV | `e40a1c2` |
-| F1-07 | PDV — Pagamentos múltiplos | `/pdv` → Pagamentos múltiplos | [PNG](../v01/Fase-1/07-pagamentos-multiplos.png) | Pendente | Tabela de recebimentos preparada | Aguardando integração funcional | Formas e efeitos no caixa dependem do contrato operacional | Pendente | Integrar confirmação por forma e adiantamentos com as fontes canônicas | `e40a1c2` |
-| F1-08 | PDV — Pagamento parcial | `/pdv` → Pagamento parcial | [PNG](../v01/Fase-1/08-pagamentos-parciais.png) | Pendente | Resumo de recebimentos e saldo preparado | Aguardando integração funcional | Recebimentos parciais dependem dos eventos efetivos | Pendente | Integrar complemento, saldo pendente e fluxos de retirada do OpenCode | `e40a1c2` |
-| F1-09 | Central da Atendente — Confirmar retirada | `/admin#central-atendente` → pedido pronto | [PNG](../v01/Fase-1/09-confirmacao-da-retirada.png) | Pendente | Conferência da retirada preparada | Aguardando integração funcional | Ação depende de preparo, entrega efetiva e controles atuais | Pendente | Integrar na Central com estados reais de entrega e pagamento | `e40a1c2` |
-| F1-10 | Pedidos — Detalhes financeiros | `/admin#pedidos` → detalhe do pedido | [PNG](../v01/Fase-1/10-detalhes-financeiros-do-pedido.png) | Pendente | Resumo e eventos preparados | Aguardando integração funcional | Eventos do pedido e diretrizes de acesso aguardam ligação visual | Pendente | Integrar na aba de pagamentos com eventos canônicos | `e40a1c2` |
+| F1-05 | PDV — Recebimento | `/pdv` → Recebimento | [PNG](../v01/Fase-1/05-recebimento-no-pdv.png) | Pendente | Estrutura preparada em componente | Aguardando integração na rota | Contratos de Registrar pedido, receber agora e pagar na retirada consolidados em `36cc5a0` | Pendente | Integrar Registrar pedido, Receber agora e Pagar na retirada com aceitação automática autorizada | `e40a1c2` |
+| F1-06 | PDV — Troco em dinheiro | `/pdv` → Recebimento em dinheiro | [PNG](../v01/Fase-1/06-troco-destacado.png) | Pendente | Resumo de troco preparado | Aguardando integração na rota | Caixa aberto e valor efetivo dependem do fluxo de recebimento | Pendente | Alimentar o painel com os valores confirmados do PDV | `e40a1c2` |
+| F1-07 | PDV — Pagamentos múltiplos | `/pdv` → Pagamentos múltiplos | [PNG](../v01/Fase-1/07-pagamentos-multiplos.png) | Pendente | Tabela de recebimentos preparada | Aguardando integração na rota | Formas e efeitos no caixa dependem do contrato operacional | Pendente | Integrar confirmação por forma e adiantamentos com as fontes canônicas | `e40a1c2` |
+| F1-08 | PDV — Pagamento parcial | `/pdv` → Pagamento parcial | [PNG](../v01/Fase-1/08-pagamentos-parciais.png) | Pendente | Resumo de recebimentos e saldo preparado | Aguardando integração na rota | Recebimentos parciais dependem dos eventos efetivos | Pendente | Integrar complemento, saldo pendente e fluxos de retirada do OpenCode | `e40a1c2` |
+| F1-09 | Central da Atendente — Confirmar retirada | `/admin#central-atendente` → pedido pronto | [PNG](../v01/Fase-1/09-confirmacao-da-retirada.png) | Pendente | Conferência da retirada preparada | Aguardando integração na rota | Ação depende de preparo, entrega efetiva e controles atuais | Pendente | Integrar na Central com estados reais de entrega e pagamento | `e40a1c2` |
+| F1-10 | Pedidos — Detalhes financeiros | `/admin#pedidos` → detalhe do pedido | [PNG](../v01/Fase-1/10-detalhes-financeiros-do-pedido.png) | Pendente | Resumo e eventos preparados | Aguardando integração na rota | Eventos do pedido e diretrizes de acesso aguardam ligação visual | Pendente | Integrar na aba de pagamentos com eventos canônicos | `e40a1c2` |
 
 ## Integração
 
-Os 12 checkpoints iniciais permanecem nos commits originais. A branch operacional oficial comparada no GitHub está em `65ee2cf`, ancestral desta worktree. O commit local `36cc5a0` observado na worktree do OpenCode inclui mudanças no PDV e no aceite de pedidos. A integração deve conferir sua estabilização e a versão oficial vigente no momento em que for autorizada.
+Os 12 checkpoints iniciais permanecem nos commits originais. A consolidação local de 29/11/2026 uniu as duas frentes em um único repositório, sem push, deploy ou migration:
+
+| Registro | Valor |
+| --- | --- |
+| Base comum | `65ee2cf` (branch oficial `resgate-visual-h01-h07-codex`) |
+| Frente visual | `feat/implementacao-visual-v01` em `9108a57` |
+| Frente funcional | `correcoes-homologacao-funcional` em `36cc5a0` |
+| Branch de consolidação | `consolidacao-visual-funcional-v01` |
+| Merge local | `4a34123` — sem conflitos |
+| Worktree isolada | `C:\workspace\neia-consolidacao-visual-funcional-v01` |
+| Checkpoint | `checkpoint-consolidacao-grupo1-2026-11-29` |
+
+As duas frentes não alteraram os mesmos arquivos: o merge preservou integralmente `src/routes/pdv.tsx` e `src/lib/pdv-recebimento.ts` da correção funcional (`36cc5a0`) e trouxe as alterações visuais dos demais módulos, inclusive o Caixa (F1-01 a F1-04). As branches originais e as tags permanecem intactas. O relatório da etapa está em [consolidacao-grupo1-2026-11-29.md](consolidacao-grupo1-2026-11-29.md).
+
+F1-05 a F1-10 continuam com os componentes de apresentação preparados em `src/components/admin/recebimento-visual-v01.tsx`, agora sobre a base que já contém os contratos funcionais do PDV. A ligação desses componentes às rotas depende de autorização específica de integração e de conferência autenticada; ela não foi executada nesta etapa.
 
 Para o Grupo 3, a aceitação automática exige funcionário autorizado. O preparo segue independente do pagamento. A confirmação da retirada exige preparo concluído e entrega efetiva. Os cálculos, a classificação e as fontes financeiras continuam a cargo dos fluxos canônicos.
