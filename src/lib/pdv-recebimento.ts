@@ -72,6 +72,18 @@ function centavos(valor: string | number | undefined): number {
 }
 
 /**
+ * Troco canônico da comanda: dinheiro entregue menos valor líquido do
+ * pagamento, em centavos. Nunca altera o valor do pedido nem gera movimento
+ * financeiro antes da finalização atômica.
+ */
+export function trocoRecebimentoPdv(
+  valor: string | number | undefined,
+  entregue: string | number | undefined,
+): number {
+  return Math.max(0, centavos(entregue) - centavos(valor));
+}
+
+/**
  * Avalia a comanda antes da chamada atômica.
  *
  * - `agora`: toda linha é um recebimento efetivo e a soma fecha com o total.

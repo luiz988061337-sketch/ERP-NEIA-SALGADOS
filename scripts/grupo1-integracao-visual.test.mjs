@@ -14,7 +14,7 @@ const componente = readFileSync("src/components/admin/recebimento-visual-v01.tsx
 
 test("F1-05 a F1-08 — o painel visual do PDV é alimentado pelo estado operacional", () => {
   assert.match(pdv, /RecebimentoPdvVisualV01/);
-  assert.match(pdv, /Já recebido/);
+  assert.match(pdv, /Recebido confirmado/);
   assert.match(pdv, /avaliacaoPagamento\.valorRecebidoCentavos/);
   assert.match(pdv, /avaliacaoPagamento\.saldoRestanteCentavos/);
   assert.match(pdv, /trocoTotal/);

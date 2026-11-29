@@ -54,6 +54,7 @@ import {
   mensagemRecebimentoPdv,
   pagamentosAoAlternarModo,
   rotuloSituacaoPagamentoPdv,
+  trocoRecebimentoPdv,
   type ModoRecebimentoPdv,
 } from "@/lib/pdv-recebimento";
 import { logAdmin } from "@/lib/operacao";
@@ -347,12 +348,16 @@ export function PDV({
     valorRecebidoCentavos: avaliacaoPagamento.valorRecebidoCentavos,
     totalCentavos: Math.round(calc.total * 100),
   });
-  // Troco é calculado antes da finalização e nunca entra no valor do pedido.
+  // Troco usa a mesma regra canônica do cálculo financeiro. É apenas uma
+  // prévia da operação: nenhum valor é gravado antes da finalização atômica.
   const trocoLinha = (p: PagamentoPdv) =>
-    p.meio === "dinheiro"
-      ? Math.max(0, Math.round(((Number(p.entregue) || 0) - (Number(p.valor) || 0)) * 100) / 100)
-      : 0;
+    p.meio === "dinheiro" ? trocoRecebimentoPdv(p.valor, p.entregue) / 100 : 0;
   const trocoTotal = pagtos.reduce((soma, p) => soma + trocoLinha(p), 0);
+  const valorInformadoCentavos = pagtos.reduce(
+    (soma, p) => soma + Math.max(0, Math.round((Number(p.valor) || 0) * 100)),
+    0,
+  );
+  const acimaDoTotal = valorInformadoCentavos > Math.round(calc.total * 100) + 0;
   // Título apenas apresentacional: segue o estado real do recebimento e não
   // altera nenhuma regra de pagamento.
   const tituloRecebimento =
@@ -424,6 +429,10 @@ export function PDV({
       }
     }
     const validos = pagtos.filter((p) => (Number(p.valor) || 0) > 0 && p.meio);
+    if (acimaDoTotal) {
+      toast.error("Os valores informados passaram do total da comanda. Revise antes de finalizar.");
+      return;
+    }
     if (!avaliacaoPagamento.ok) {
       toast.error(mensagemRecebimentoPdv(avaliacaoPagamento.motivo));
       return;
@@ -786,6 +795,9 @@ export function PDV({
       aba="pdv"
       menuDemonstrativo={preview}
       menuPedidosAtendente={roles?.includes("atendente") === true && !roles.includes("admin")}
+      menuCentralAtendente={
+        !preview && (roles?.includes("admin") === true || roles?.includes("atendente") === true)
+      }
       onAba={() => {}}
       onRefresh={() => queryClient.invalidateQueries()}
       usuario={user?.email ?? null}
@@ -1211,9 +1223,9 @@ export function PDV({
               </strong>
             </p>
             <p className="mt-1">
-              Receber agora grava somente pagamentos confirmados. Pagar na retirada cria o
-              pedido pendente, sem evento financeiro e sem movimentar o caixa; a Central da
-              Atendente registra o recebimento depois.
+              Valor informado não é recebimento. Só a confirmação explícita na finalização
+              registra o pagamento no ledger. Pagar na retirada mantém o pedido pendente,
+              sem evento financeiro nem movimentação de caixa.
             </p>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Momento do pagamento">
@@ -1340,8 +1352,8 @@ export function PDV({
                   }
                   placeholder="0,00"
                   className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                  aria-label="Valor do pagamento em reais"
-                  title="Valor do pagamento (R$)"
+                  aria-label="Valor líquido do pagamento em reais"
+                  title="Valor líquido do pagamento — não é o dinheiro entregue"
                 />
                 {BUILD_PDV_CONTRATO_0144 ? (
                   <label className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
@@ -1414,37 +1426,48 @@ export function PDV({
                 ) : null}
               </div>
             ))}
-            <p className="text-[11px] text-[#A09A8E]">
-              Total {brl(calc.total)} · Já recebido {brl(avaliacaoPagamento.valorRecebidoCentavos / 100)} · Troco {brl(trocoTotal)}
-            </p>
+            <div className="mt-2 grid gap-1 rounded-lg border border-border bg-muted/20 p-2 text-sm" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-muted-foreground">Total da comanda</span>
+                <strong>{brl(calc.total)}</strong>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-muted-foreground">Valor informado</span>
+                <strong>{brl(valorInformadoCentavos / 100)}</strong>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-muted-foreground">Recebido confirmado</span>
+                <strong className="text-[#63eb9e]">{brl(avaliacaoPagamento.valorRecebidoCentavos / 100)}</strong>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-muted-foreground">Troco previsto</span>
+                <strong>{brl(trocoTotal)}</strong>
+              </div>
+            </div>
+            {acimaDoTotal ? (
+              <p role="alert" className="mt-2 rounded-lg border border-[#ff8790]/60 bg-[#ff8790]/10 px-2 py-1.5 text-sm font-semibold text-[#ff8790]">
+                Valor informado acima do total da comanda. Ajuste antes de finalizar.
+              </p>
+            ) : null}
             {pagtos.length > 0 ? (
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="visual-v01-tabela">
-                  <thead>
-                    <tr>
-                      <th>Forma efetiva</th>
-                      <th className="text-right">Valor</th>
-                      <th className="text-right">Entregue</th>
-                      <th className="text-right">Troco</th>
-                      <th>Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagtos.map((p) => (
-                      <tr key={`resumo-${p.id}`}>
-                        <td>{PAGAMENTO_LABEL[p.meio] ?? p.meio}</td>
-                        <td className="text-right">{brl(Number(p.valor) || 0)}</td>
-                        <td className="text-right">
-                          {p.meio === "dinheiro" ? brl(Number(p.entregue) || 0) : "—"}
-                        </td>
-                        <td className="text-right">
-                          {p.meio === "dinheiro" ? brl(trocoLinha(p)) : "—"}
-                        </td>
-                        <td>{situacaoLinhaPagamento(p)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="mt-2 grid gap-1.5">
+                {pagtos.map((p) => (
+                  <div
+                    key={`resumo-${p.id}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/10 px-2 py-1.5 text-sm"
+                  >
+                    <span className="font-semibold">{PAGAMENTO_LABEL[p.meio] ?? p.meio}</span>
+                    <span>
+                      {brl(Number(p.valor) || 0)}
+                      {p.meio === "dinheiro"
+                        ? ` · entregue ${brl(Number(p.entregue) || 0)} · troco ${brl(trocoLinha(p))}`
+                        : ""}
+                    </span>
+                    <span className={p.confirmado ? "text-[#63eb9e]" : "text-[#ffd252]"}>
+                      {situacaoLinhaPagamento(p)}
+                    </span>
+                  </div>
+                ))}
               </div>
             ) : null}
             {trocoTotal > 0 ? (
