@@ -84,7 +84,7 @@ import { SlideAdmin } from "@/components/hero-slide-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BlocoVisual, CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import { abaAdministrativa, ehAbaAdministrativa } from "@/lib/paineis-staff";
-import { LojaPanel } from "@/components/admin/loja-panel";
+import { LojaPanel, ResumoLojaV01 } from "@/components/admin/loja-panel";
 import { EntregasConfigPanel } from "@/components/admin/entregas-config-panel";
 import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
 import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
@@ -1397,6 +1397,7 @@ function Admin() {
             <button type="button" onClick={() => navegarAba("entregas")}>Prazos e taxas</button>
             <Button asChild variant="ghost"><Link to="/impressao">Impressão</Link></Button>
           </nav>
+          {!modoDemo && <ResumoLojaV01 loja={lojaAtual} abrirPrazos={() => navegarAba("entregas")} />}
           <LojaPanel
             lojaAtual={lojaAtual}
             podeSalvar={!!lojaForm}
