@@ -54,6 +54,11 @@ Os 12 checkpoints iniciais permanecem nos commits originais. A consolidação lo
 | Checkpoint | `checkpoint-consolidacao-grupo1-2026-11-29` |
 | Checkpoint F1 integrado | `checkpoint-grupo1-integracao-visual-f1-2026-11-29` (`fc29bf8`) |
 | Checkpoint P0 financeiro | `checkpoint-fase1-correcoes-p0-2026-11-29` (`4898df0`) |
+| Checkpoint ajustes visuais | `checkpoint-fase1-ajustes-visuais-2026-11-29` (`3422932`) |
+| Checkpoint P0 pagamentos múltiplos | `checkpoint-fase1-p0-pagamentos-multiplos-2026-11-29` (`8677566`) |
+| Checkpoint PDV compacto | `checkpoint-fase1-pdv-compacto-2026-11-29` (`e6c8aab`) |
+| Checkpoint Financeiro A01 | `checkpoint-fase1-financeiro-a01-2026-11-29` (`f70b2bf`) |
+| Checkpoint navegação e alertas | `checkpoint-fase1-navegacao-alertas-2026-11-29` |
 
 A rodada de 29/11 após a conferência manual corrigiu o P0 financeiro do PDV e aplicou os ajustes visuais/operacionais aprovados para F1-01..F1-10, sem publicar. O detalhamento está em [correcoes-fase1-2026-11-29.md](correcoes-fase1-2026-11-29.md). As capturas autenticadas em 1920 × 1080 e largura estreita seguem pendentes: o build local foi refeito com a configuração oficial de homologação, mas a conferência no navegador depende de login do proprietário. F1-09 continua dependente de cenário controlado autorizado. |
 
@@ -62,3 +67,29 @@ As duas frentes não alteraram os mesmos arquivos: o merge preservou integralmen
 F1-05 a F1-10 continuam com os componentes de apresentação preparados em `src/components/admin/recebimento-visual-v01.tsx`, agora sobre a base que já contém os contratos funcionais do PDV. A ligação desses componentes às rotas depende de autorização específica de integração e de conferência autenticada; ela não foi executada nesta etapa.
 
 Para o Grupo 3, a aceitação automática exige funcionário autorizado. O preparo segue independente do pagamento. A confirmação da retirada exige preparo concluído e entrega efetiva. Os cálculos, a classificação e as fontes financeiras continuam a cargo dos fluxos canônicos.
+
+## Matriz de navegação e alertas — Fase 1 final
+
+A decisão do menu é única (`src/components/admin/use-navegacao-administrativa.ts`):
+`centralAtendente = admin || atendente` e `pedidosAtendente = atendente && !admin`.
+Nenhuma rota habilita itens manualmente. A tipografia dos itens é definida em
+`src/components/admin/admin-shell.css` e medida em 14 px em todas as rotas com
+`AdminShell`.
+
+| Grupo | Rotas | Menu lateral | Central da Atendente |
+| --- | --- | --- | --- |
+| Operacionais com shell próprio | `/admin`, `/pdv`, `/producao` | 1 — aprovado | Sim para admin e atendente |
+| Operacionais com menu global | `/atendente`, `/equipe`, `/crm-config`, `/operacao`, `/orcamentos`, `/recorrentes`, `/impressao`, `/contador`, `/fiscal`, `/motoboy`, `/central-entregas`, `/financeiro`, `/clientes`, `/campanhas` | 1 — aprovado | Sim para admin e atendente |
+| Prévias com `AdminShell` | `/preview-l2-*`, `/preview/comercial*`, `/preview/financeiro-premium`, `/preview/central-entregas-v2`, `/preview/cadastro-produtos`, `/preview/combos`, `/preview/estoque-*`, `/preview/reembolsos-estornos*`, `/preview/reembolsos-estornos-origens` | 1 — aprovado | Não (modo prévia) |
+| Prévias com navegação própria | `/preview/l1-*`, `/preview/producao-painel`, `/preview/pedidos-atendente-v2` | 1 — própria, sem global | Não (modo prévia) |
+| Prévias públicas | `/preview/*` demais, `/preview/admin/*`, `/preview/pedidos`, `/preview/reembolsos-estornos-cliente*` | Nenhuma, por desenho | Não aplicável |
+| Sem interface | `/mcp` (handler), `/gestao` (redireciona para `/admin`) | Nenhuma | Não aplicável |
+
+Validação executada: nove rotas de prévia medidas em 1920 × 1080 com um único
+menu por tela, `overflowX: 0` e 14 px onde há `AdminShell`; configuração dos
+alertas conferida em `/preview-l2-atendente` (`Ativo · 100% · 30s`, painel
+recolhível). A matriz por perfil autenticado — admin e atendente em navegação,
+F5, acesso direto, logout/login e carregamento da sessão — segue pendente de
+conferência do proprietário. Os estados de carregamento/negação de `/admin`,
+`/pdv` e `/producao` não exibem sidebar; o menu aparece quando a sessão é
+resolvida.

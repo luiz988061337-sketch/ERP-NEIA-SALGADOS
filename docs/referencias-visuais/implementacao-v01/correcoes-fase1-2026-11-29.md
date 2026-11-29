@@ -82,11 +82,12 @@ horizontal.
 - **F1-04**: indicadores de entradas/saídas, formulários distintos para
   sangria e suprimento com confirmação explícita antes da gravação, tabela com
   horário, origem, tipo, entregue, troco, líquido e responsável.
-- **Menu lateral**: PDV e Produção agora passam `menuCentralAtendente` ao
-  `AdminShell`, mesma fonte única já usada por Dashboard e Administração. A
-  opção aparece somente para `admin` ou `atendente`, sem liberar módulos para
-  não autorizados. A estrutura, paleta, largura e identidade aprovadas no
-  commit `07b96de` permanecem inalteradas.
+- **Menu lateral**: a visibilidade da Central da Atendente passou a ser
+  decidida em uma única fonte (`useNavegacaoAdministrativa`), consumida pelo
+  `AdminShell`; nenhuma rota habilita a opção manualmente. A opção aparece
+  somente para `admin` ou `atendente`, sem liberar módulos para não
+  autorizados. A estrutura, paleta, largura e identidade aprovadas no commit
+  `07b96de` permanecem inalteradas.
 - **Central da Atendente**: três colunas preservadas, cartões compactos,
   rolagem independente por coluna, cabeçalhos e indicadores visíveis,
   atrasados em vermelho, horários agendados em destaque, alertas sonoros em
@@ -127,3 +128,62 @@ horizontal.
 - **Pendente**: capturas autenticadas das rotas reais e os cenários P0 no
   navegador dependem de login manual do proprietário. F1-09 segue dependente
   de cenário controlado autorizado.
+
+## Checkpoints finais da Fase 1 (29/11/2026)
+
+Quatro checkpoints locais adicionais fecharam a Fase 1 sem publicar:
+
+| Checkpoint | Conteúdo |
+| --- | --- |
+| `checkpoint-fase1-p0-pagamentos-multiplos-2026-11-29` (`8677566`) | `avaliarRecebimentoPdv` preserva confirmações anteriores, valor recebido e saldo quando uma linha ainda aguarda confirmação; adiantamento nunca é presumido. |
+| `checkpoint-fase1-pdv-compacto-2026-11-29` (`e6c8aab`) | Painel único do PDV, uma linha por forma de pagamento, catálogo e comanda com rolagem própria, `Registrar pedido` fixo e sem banners, textos técnicos, seletor/resumo repetidos ou degradês. |
+| `checkpoint-fase1-financeiro-a01-2026-11-29` (`f70b2bf`) | Financeiro Premium com fundo contínuo A01 e uma única estrutura superior; Caixa F1-01 a F1-04 com tipografia legível, sem cabeçalhos dourados e sem valores repetidos. Fórmulas, dados, filtros, gráficos e ações preservados. |
+| `checkpoint-fase1-navegacao-alertas-2026-11-29` | Navegação administrativa decidida em uma única fonte; tipografia do menu fixada no componente compartilhado; fim dos menus duplicados nos previews; alertas com padrão aprovado de 100%, 30 s e toque seguido de voz. |
+
+### Navegação e alertas — causa estrutural resolvida
+
+- `src/components/admin/use-navegacao-administrativa.ts` é a única fonte das
+  decisões do menu. `AdminShell` consulta a sessão e os papéis diretamente; as
+  props manuais (`menuCentralAtendente` e `menuPedidosAtendente`) foram
+  removidas de `__root.tsx`, `admin.tsx`, `pdv.tsx` e `producao.tsx`.
+- A regra aprovada é `centralAtendente = admin || atendente` e
+  `pedidosAtendente = atendente && !admin`. Ela vale para navegação, F5, acesso
+  direto e retorno do carregamento da sessão; o menu não depende da rota que o
+  monta.
+- A tipografia dos itens do menu passou a ser definida em
+  `src/components/admin/admin-shell.css` com
+  `[data-sidebar="sidebar"] [data-sidebar="menu-button"]`. Foram removidas a
+  regra `html:has(...)` de `l1-a-legibilidade.css` e a exceção de 14 px dependente
+  da aba em `dashboard-a01.css`. Medição no navegador: **14 px em todas as rotas
+  com `AdminShell`**, inclusive `/preview-l2-pdv`.
+- `jaTemAdminShell` passou a reconhecer `/preview/l1*`,
+  `/preview/producao-painel` e `/preview/pedidos-atendente-v2`, que já têm
+  navegação própria. Antes havia dois menus nessas telas. Rotas públicas
+  (`/preview/pedidos`, R2-B e `/preview/admin/*`) permanecem sem menu
+  administrativo, por desenho.
+- Padrão dos alertas em `src/lib/central-pedidos.ts`: ativo, volume **100%**,
+  repetição a cada **30 s** e **toque seguido de voz**. Preferências já salvas
+  por usuário continuam sendo preservadas; `Restaurar padrão aprovado` aplica
+  o novo padrão. A medição em `/preview-l2-atendente` confirmou
+  `Ativo · 100% · 30s` e painel recolhível.
+- A matriz completa de rotas/perfis está em [matriz-v01.md](matriz-v01.md).
+
+### Validação final da Fase 1
+
+- `npx tsc --noEmit`: sem erros.
+- `node --test scripts/grupo1-integracao-visual.test.mjs`: **7/7**.
+- `npm run teste:pdv-correcoes-p0`: **35 asserções OK**;
+  `npm run teste:pdv-pagamento-posterior`: **38 asserções OK**.
+- `npm run teste:fases`: **134/0**; `npm run teste:central`, `npm run teste:seguranca`
+  e `npm run verificar:flags`: sem regressões.
+- DOM em 1920 × 1080: nove rotas de prévia medidas com um único menu por tela,
+  tipografia 14 px onde há `AdminShell` e `overflowX: 0`. Nenhum menu duplicado.
+- Build local refeito com `.vercel/.env.preview.local` e
+  `NEIA_EXCECAO_0144=2026-11-28-autorizada`: bundle limpo, sem referência a
+  produção, uma chave publishable íntegra e hashes de 12 arquivos de
+  homologação. Nenhum deploy, push, merge ou migration foi executado.
+- **Pendências reais**: conferência autenticada (admin e atendente), capturas
+  das rotas reais, F1-09 com pedido controlado, divergências de catálogo
+  comercial e aprovação final do proprietário. Os estados de carregamento/negação
+  de `/admin`, `/pdv` e `/producao` ainda renderizam sem sidebar própria; o menu
+  aparece assim que a sessão é resolvida.

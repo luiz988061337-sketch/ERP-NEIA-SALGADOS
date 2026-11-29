@@ -98,7 +98,7 @@ test("P0.04 — composição ausente é explícita; nenhuma conversão é inferi
 
 test("P1.02 — padrão aprovado visível e restaurável sem apagar preferências automaticamente", () => {
   assert.match(alertas, /CONFIG_ALERTA_PADRAO/);
-  assert.match(alertas, /Padrão aprovado: ativo, 75%/);
+  assert.match(alertas, /Padrão aprovado: ativo, 100% de volume, toque seguido de voz/);
   assert.match(alertas, /Restaurar padrão aprovado/);
 });
 

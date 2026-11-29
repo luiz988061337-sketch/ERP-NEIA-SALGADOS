@@ -156,12 +156,13 @@ const pedido = (over = {}) => ({
     pedidosNaoReconhecidos(lista, new Set()).length === 2,
     "pedidos nao reconhecidos seguem pedindo alerta",
   );
-  // Configuracao aprovada: ativo, 75%, 30s.
+  // Configuracao aprovada: ativo, 100%, 30s, toque seguido de voz.
   ok(CONFIG_ALERTA_PADRAO.ativo === true, "alerta ativado por padrao");
-  ok(CONFIG_ALERTA_PADRAO.volume === 0.75, "volume padrao 75%");
+  ok(CONFIG_ALERTA_PADRAO.volume === 1, "volume padrao 100%");
   ok(CONFIG_ALERTA_PADRAO.intervaloSegundos === 30, "repeticao padrao a cada 30s");
+  ok(CONFIG_ALERTA_PADRAO.modo === "toque-voz", "toque seguido de voz por padrao");
   const c = normalizarConfig({ ativo: false, volume: 5, intervaloSegundos: 1 });
-  ok(c.volume === 0.75, "volume fora de faixa volta ao padrao");
+  ok(c.volume === 1, "volume fora de faixa volta ao padrao");
   ok(c.intervaloSegundos === 30, "intervalo fora de faixa volta ao padrao");
   ok(c.ativo === false, "desativar o som e permitido");
 }
@@ -245,7 +246,7 @@ const pedido = (over = {}) => ({
 // ---------------------------------------------------------------------
 {
   const cfg = lerConfig(null);
-  ok(cfg.ativo === true && cfg.volume === 0.75, "config persistida usa o padrao quando vazia");
+  ok(cfg.ativo === true && cfg.volume === 1, "config persistida usa o padrao quando vazia");
   ok(typeof CHAVE_RECONHECIDOS === "string" && CHAVE_RECONHECIDOS.length > 0, "chave de reconhecimento existe");
 }
 

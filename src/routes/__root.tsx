@@ -21,7 +21,7 @@ import { CartProvider } from "@/lib/cart";
 import { CartDock } from "@/components/cart-dock";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { menuAdmin } from "@/components/admin/admin-nav";
-import { useRoles, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { SiteHeader } from "@/components/site-header";
 import { GuardaVersao } from "@/components/guarda-versao";
 import { supabase } from "@/integrations/supabase/client";
@@ -129,6 +129,15 @@ function jaTemAdminShell(pathname: string, modoDemo: boolean): boolean {
   if (pathname === "/admin" || pathname === "/producao" || pathname === "/pdv") return true;
   if (pathname.startsWith("/preview-l2")) return true;
   if (pathname.startsWith("/preview/comercial")) return true;
+  // Estes previews já montam a própria navegação lateral; aplicar o menu
+  // global aqui produziria dois menus na mesma tela.
+  if (pathname.startsWith("/preview/l1")) return true;
+  if (
+    pathname.startsWith("/preview/producao-painel") ||
+    pathname.startsWith("/preview/pedidos-atendente-v2")
+  ) {
+    return true;
+  }
   const previewsComShell = [
     "/preview/cadastro-produtos",
     "/preview/combos",
@@ -176,15 +185,12 @@ function abaPorRota(pathname: string): string {
 /** Aplica o menu unificado nas rotas staff que ainda não tinham sidebar. */
 function MenuAdministrativoGlobal({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  const { data: papeis } = useRoles(user?.id);
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const { pathname } = useLocation();
   return (
     <AdminShell
       aba={abaPorRota(pathname)}
-      menuPedidosAtendente={papeis?.includes("atendente") === true && !papeis.includes("admin")}
-      menuCentralAtendente={papeis?.includes("atendente") === true}
       onAba={() => {}}
       onRefresh={() => void queryClient.invalidateQueries()}
       usuario={user?.email ?? null}

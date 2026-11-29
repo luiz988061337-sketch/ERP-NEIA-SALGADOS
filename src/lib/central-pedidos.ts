@@ -213,7 +213,7 @@ export function pedidosNaoReconhecidos(
 
 export type ConfigAlerta = {
   ativo: boolean;
-  /** 0..1 — padrão 75%. */
+  /** 0..1 — padrão aprovado 100%. */
   volume: number;
   /** Intervalo de repetição, em segundos — padrão 30s. */
   intervaloSegundos: number;
@@ -222,8 +222,9 @@ export type ConfigAlerta = {
 
 export const CONFIG_ALERTA_PADRAO: ConfigAlerta = {
   ativo: true,
-  volume: 0.75,
+  volume: 1,
   intervaloSegundos: 30,
+  modo: "toque-voz",
 };
 
 export const CHAVE_CONFIG_ALERTA = "neia:central-pedidos:alerta";

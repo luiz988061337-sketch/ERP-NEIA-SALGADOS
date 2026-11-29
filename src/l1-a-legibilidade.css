@@ -96,14 +96,8 @@ html:has(.comercial-preview) .comercial-preview .c3-form select { min-height: 42
 .l1-dashboard-preview .text-2xl { font-size: 28px; }
 .admin-dashboard-l1 .text-2xl { font-size: 28px; }
 
-/* Enlarge sidebar only when one of the approved preview screens is mounted. */
-html:has(.comercial-preview) [data-sidebar="menu-button"],
-html:has(.l1-dashboard-preview) [data-sidebar="menu-button"],
-html:has(.l1-pdv-preview) [data-sidebar="menu-button"],
-html:has(.l1-producao-preview) [data-sidebar="menu-button"],
-html:has(.admin-dashboard-l1) [data-sidebar="menu-button"],
-html:has(.admin-pdv-l1) [data-sidebar="menu-button"],
-html:has(.admin-producao-l1) [data-sidebar="menu-button"] { font-size: 15px; }
+/* A tipografia do menu vem somente do componente compartilhado. Nenhuma
+   classe do painel pode alterar [data-sidebar="menu-button"] via :has(). */
 
 @media (max-width: 700px) {
   html:has(.comercial-preview) .comercial-preview .com-cabecalho h1,

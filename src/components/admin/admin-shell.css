@@ -1,0 +1,6 @@
+/* Tipografia do menu lateral aprovado.
+   A medida é definida aqui, na fonte única do menu, para que nenhuma classe do
+   painel (PDV, Financeiro, preview ou tema A01) possa alterá-la por cascata. */
+[data-sidebar="sidebar"] [data-sidebar="menu-button"] {
+  font-size: 14px;
+}

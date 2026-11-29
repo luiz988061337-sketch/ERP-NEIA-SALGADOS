@@ -20,6 +20,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { ADMIN_NAV, CENTRAL_ATENDENTE_NAV_ITEM, menuAdmin, type AdminNavItem } from "./admin-nav";
+import { useNavegacaoAdministrativa } from "./use-navegacao-administrativa";
+import "./admin-shell.css";
 
 const itemTarefas: AdminNavItem = {
   value: "minhas-tarefas",
@@ -76,8 +78,6 @@ export function AdminShell({
   modoPreview = false,
   grupoAtivo,
   menuDemonstrativo = modoPreview,
-  menuPedidosAtendente = false,
-  menuCentralAtendente = false,
   menuTarefas,
 }: {
   aba: string;
@@ -88,8 +88,6 @@ export function AdminShell({
   children: ReactNode;
   modoPreview?: boolean;
   menuDemonstrativo?: boolean;
-  menuPedidosAtendente?: boolean;
-  menuCentralAtendente?: boolean;
   menuTarefas?: "admin" | "equipe" | undefined;
   /** Mantém o destaque dourado restrito ao grupo da suíte aberta. */
   grupoAtivo?: string | undefined;
@@ -97,6 +95,9 @@ export function AdminShell({
   // Operação usa o mesmo menu aprovado na A01.1 em todas as páginas
   // administrativas. A prévia/demonstração mantém o catálogo completo.
   const menuTarefasEfetivo = menuTarefas ?? (menuDemonstrativo ? undefined : "admin");
+  const navegacao = useNavegacaoAdministrativa();
+  const menuCentralEfetivo = !menuDemonstrativo && navegacao.centralAtendente;
+  const menuPedidosEfetivo = !menuDemonstrativo && navegacao.pedidosAtendente;
   const comTemaA01 =
     menuTarefasEfetivo &&
     (aba === "dashboard" || aba === "minhas-tarefas" || aba === "neia-inteligencia");
@@ -140,8 +141,8 @@ export function AdminShell({
           onAba={onAba}
           grupoAtivo={grupoAtivo}
           demonstrativo={menuDemonstrativo}
-          pedidosAtendente={menuPedidosAtendente}
-          centralAtendente={menuCentralAtendente}
+          pedidosAtendente={menuPedidosEfetivo}
+          centralAtendente={menuCentralEfetivo}
           tarefas={menuTarefasEfetivo}
         />
 

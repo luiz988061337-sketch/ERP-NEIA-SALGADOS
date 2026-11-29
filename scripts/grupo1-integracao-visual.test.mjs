@@ -4,7 +4,8 @@
  * financeira, de pagamento, de aceite ou de retirada é reimplementada aqui.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
 const pdv = readFileSync("src/routes/pdv.tsx", "utf8");
@@ -61,7 +62,7 @@ test("Conferência manual — ajustes visuais e operacionais da Fase 1", () => {
   assert.match(pdv, /Registrar adiantamento/);
   assert.match(pdv, /camposPagamentoVisiveis/);
   assert.match(pdv, /aria-label="Catálogo de produtos"/);
-  assert.match(pdv, /menuCentralAtendente/);
+  assert.match(pdv, /<AdminShell/);
   assert.doesNotMatch(pdv, /Já recebido/);
   assert.match(pdv, /Recebido confirmado/);
   const componenteFonte = readFileSync("src/components/admin/recebimento-visual-v01.tsx", "utf8");
@@ -128,4 +129,49 @@ test("Financeiro Premium — estrutura superior única e Caixa sem cabeçalhos d
   // Fórmulas e ações canônicas permanecem ligadas.
   assert.match(financeiro, /resumoCaixaSessao\(fluxoSessao/);
   assert.match(financeiro, /confirmarMovimentoCaixa/);
+});
+
+test("Checkpoint 4 — navegação canônica, tipografia única do menu e alertas aprovados", () => {
+  const arquivos = [];
+  const visitar = (dir) => {
+    for (const entrada of readdirSync(dir)) {
+      const caminho = join(dir, entrada);
+      if (statSync(caminho).isDirectory()) visitar(caminho);
+      else if (/\.(ts|tsx)$/.test(entrada)) arquivos.push(caminho);
+    }
+  };
+  visitar("src");
+  const shell = readFileSync("src/components/admin/admin-shell.tsx", "utf8");
+  const navegacao = readFileSync("src/components/admin/use-navegacao-administrativa.ts", "utf8");
+  const root = readFileSync("src/routes/__root.tsx", "utf8");
+  const legibilidade = readFileSync("src/l1-a-legibilidade.css", "utf8");
+  const dashboard = readFileSync("src/components/admin/dashboard-a01.css", "utf8");
+  const config = readFileSync("src/lib/central-pedidos.ts", "utf8");
+
+  // Uma única fonte decide a visibilidade do menu; nenhuma rota habilita manualmente.
+  assert.match(shell, /useNavegacaoAdministrativa/);
+  assert.match(navegacao, /centralAtendente: admin \|\| atendente/);
+  assert.match(navegacao, /pedidosAtendente: atendente && !admin/);
+  for (const arquivo of arquivos) {
+    const texto = readFileSync(arquivo, "utf8");
+    assert.doesNotMatch(texto, /menuCentralAtendente|menuPedidosAtendente/, arquivo);
+  }
+  assert.doesNotMatch(root, /useRoles/);
+  // Nenhuma rota com navegação lateral própria recebe o menu global também.
+  assert.match(root, /pathname\.startsWith\("\/preview\/l1"\)/);
+  assert.match(root, /pathname\.startsWith\("\/preview\/producao-painel"\)/);
+  assert.match(root, /pathname\.startsWith\("\/preview\/pedidos-atendente-v2"\)/);
+
+  // Nenhuma classe do painel altera a tipografia do menu compartilhado.
+  assert.doesNotMatch(legibilidade, /html:has\([^)]*\[data-sidebar="menu-button"\]/);
+  assert.doesNotMatch(dashboard, /\[data-sidebar="menu-button"\]/);
+  const cssMenu = readFileSync("src/components/admin/admin-shell.css", "utf8");
+  assert.match(cssMenu, /\[data-sidebar="sidebar"\] \[data-sidebar="menu-button"\] \{[\s\S]*font-size: 14px/);
+  assert.match(shell, /import "\.\/admin-shell\.css"/);
+
+  // Configuração aprovada dos alertas, sem sobrescrever preferências salvas.
+  assert.match(config, /volume: 1,/);
+  assert.match(config, /modo: "toque-voz"/);
+  assert.match(config, /intervaloSegundos: 30/);
+  assert.match(readFileSync("src/components/central-pedidos.tsx", "utf8"), /ca-audio-painel/);
 });

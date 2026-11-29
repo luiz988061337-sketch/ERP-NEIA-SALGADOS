@@ -160,7 +160,7 @@ export function CentralPedidos({
   /** Executor injetado (prévias). Deve retornar o resultado real da operação. */
   onAceitar?: (pedido: PedidoCentral) => ResultadoAceite | Promise<ResultadoAceite>;
   onAvisoReconhecido?: (id: string) => void;
-  /** Demo: força a config aprovada (som ligado, 75%, 30s) na montagem. */
+  /** Demo: força a config aprovada (som ligado, 100%, 30s) na montagem. */
   configInicial?: ConfigAlerta;
   usuarioId?: string | null | undefined;
   papeis?: readonly string[] | undefined;
@@ -613,7 +613,7 @@ export function CentralPedidos({
   }
 
   /* ---------------------------------------------------------------- */
-  /* Alerta sonoro (aprovado: ativo, 75%, 30s, reconhecimento individual) */
+  /* Alerta sonoro (aprovado: ativo, 100%, 30s, toque+voz, reconhecimento individual) */
   /* ---------------------------------------------------------------- */
   const [configPreview, setConfigPreview] = useState(configInicial ?? CONFIG_ALERTA_PADRAO);
   const config = preview ? configPreview : (alertas?.config ?? CONFIG_ALERTA_PADRAO);

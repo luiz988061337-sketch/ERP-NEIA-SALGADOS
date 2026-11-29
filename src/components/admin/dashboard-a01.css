@@ -650,9 +650,6 @@
 .neia-a01-shell [data-sidebar="footer"] {
   background: #10171d;
 }
-.neia-a01-shell [data-sidebar="menu-button"] {
-  font-size: 14px;
-}
 .neia-a01-form select {
   border: 1px solid #4e5861;
   min-height: 44px;

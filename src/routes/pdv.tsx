@@ -772,10 +772,6 @@ export function PDV({
     <AdminShell
       aba="pdv"
       menuDemonstrativo={preview}
-      menuPedidosAtendente={roles?.includes("atendente") === true && !roles.includes("admin")}
-      menuCentralAtendente={
-        !preview && (roles?.includes("admin") === true || roles?.includes("atendente") === true)
-      }
       onAba={() => {}}
       onRefresh={() => queryClient.invalidateQueries()}
       usuario={user?.email ?? null}

@@ -1450,9 +1450,6 @@ export function Producao({
       onRefresh={() => queryClient.invalidateQueries({ queryKey: ["fila-producao"] })}
       usuario={user?.email ?? null}
       modoPreview={preview}
-      menuCentralAtendente={
-        !preview && (roles?.includes("admin") === true || roles?.includes("atendente") === true)
-      }
       onSair={async () => {
         await supabase.auth.signOut();
         navigate({ to: "/auth", replace: true });

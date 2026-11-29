@@ -119,7 +119,8 @@ ok(pdv.includes("Valor líquido do pagamento em reais"), "campo de valor líquid
 ok(pdv.includes("Recebido confirmado"), "recebido confirmado deve ser distinto do valor informado");
 ok(pdv.includes("Valor informado não é recebimento"), "a tela deve distinguir informado de confirmado");
 ok(!pdv.includes('<table className="visual-v01-tabela">'), "resumo do PDV não deve usar tabela com rolagem horizontal");
-ok(pdv.includes("menuCentralAtendente"), "menu lateral do PDV deve usar a fonte única aprovada");
+ok(pdv.includes("<AdminShell") && !pdv.includes("menuCentralAtendente"),
+  "menu lateral do PDV deve vir da fonte única aprovada, sem habilitação por rota");
 ok(pdv.includes("Cancelar adiantamento"), "adiantamento sem recebimento pode ser cancelado");
 ok(/valor: e\.target\.value,\s*confirmado: false/.test(pdv),
   "editar valor deve invalidar confirmação da linha");

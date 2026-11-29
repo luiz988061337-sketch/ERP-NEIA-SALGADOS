@@ -57,7 +57,7 @@ export function ControlesAlertas({ config, salvar, testar }: {
       </select>
     </label>
     <p className="ca-nota">
-      Padrão aprovado: ativo, 75% de volume e repetição a cada 30 s. A preferência salva por usuário pode divergir.
+      Padrão aprovado: ativo, 100% de volume, toque seguido de voz e repetição a cada 30 s. A preferência salva por usuário pode divergir.
     </p>
     <button type="button" onClick={() => salvar({ ...config, ...CONFIG_ALERTA_PADRAO })}>
       Restaurar padrão aprovado
