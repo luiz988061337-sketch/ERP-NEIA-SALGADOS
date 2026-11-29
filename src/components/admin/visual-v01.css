@@ -51,6 +51,14 @@
 @media (min-width: 1200px) {
   .visual-v01-grade { grid-template-columns: minmax(0, 2.05fr) minmax(270px, 1fr); }
 }
+/* Uso embutido em rotas e diálogos já tematizados: mantém a estrutura aprovada
+   sem criar uma segunda superfície de fundo nem altura mínima de página. */
+.visual-v01.visual-v01-embutido { background: transparent; min-height: 0; padding: 0; }
+.visual-v01.visual-v01-embutido .visual-v01-card { background: transparent; }
+.visual-v01.visual-v01-embutido .visual-v01-valor { font-size: 24px; }
+.visual-v01.visual-v01-compacto .visual-v01-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+.visual-v01.visual-v01-compacto .visual-v01-grade { grid-template-columns: minmax(0, 1fr); }
+.visual-v01.visual-v01-compacto .visual-v01-valor { font-size: 21px; }
 .visual-v01-tabela { width: 100%; border-collapse: collapse; font-size: 15px; }
 .visual-v01-tabela :is(td,th) { padding: 9px; border-bottom: 1px solid var(--visual-divisoria); text-align: left; }
 .visual-v01-tabela th { font-size: 14px; }

@@ -24,9 +24,9 @@ O proprietário autorizou a implementação local em paralelo ao OpenCode, a par
 
 | Ordem | Módulo e registro | Propostas v01 | Checkpoint de implementação | Checkpoint de validação |
 | --- | --- | --- | --- | --- |
-| 1 | [Financeiro Premium e Caixa](financeiro-premium-caixa.md) | F1-01, F1-02, F1-03, F1-04 | `checkpoint-visual-v01-caixa-local` · consolidado em `checkpoint-consolidacao-grupo1-2026-11-29` | Pendente |
-| 2 | [PDV e pagamentos](pdv-pagamentos.md) | F1-05, F1-06, F1-07, F1-08 | Contratos em `36cc5a0`; componente em `e40a1c2`; consolidação `checkpoint-consolidacao-grupo1-2026-11-29` | Pendente |
-| 3 | [Central da Atendente e Pedidos](atendente-pedidos.md) | F1-09, F1-10 | Contratos em `36cc5a0`; componente em `e40a1c2`; consolidação `checkpoint-consolidacao-grupo1-2026-11-29` | Pendente |
+| 1 | [Financeiro Premium e Caixa](financeiro-premium-caixa.md) | F1-01, F1-02, F1-03, F1-04 | `checkpoint-visual-v01-caixa-local` · consolidado em `checkpoint-consolidacao-grupo1-2026-11-29`; F1-03 com justificativa local em `caixa_sessoes.observacao` | Pendente captura autenticada |
+| 2 | [PDV e pagamentos](pdv-pagamentos.md) | F1-05, F1-06, F1-07, F1-08 | Contratos em `36cc5a0`; componente em `e40a1c2`; consolidação `checkpoint-consolidacao-grupo1-2026-11-29`; integrado localmente em `pdv.tsx` | Pendente captura autenticada |
+| 3 | [Central da Atendente e Pedidos](atendente-pedidos.md) | F1-09, F1-10 | Contratos em `36cc5a0`; componente em `e40a1c2`; consolidação `checkpoint-consolidacao-grupo1-2026-11-29`; integrado localmente em `central-pedidos.tsx` | Pendente captura autenticada |
 | 4 | [Cadastro de Produtos e Combos](produtos-combos.md) | A05-01 | Pendente | Pendente |
 | 5 | [Estoque de Salgados](estoque-salgados.md) | A06-01, A06-02, A06-03, A06-04, A06-05, A06-06, A06-07, A06-08 | Pendente | Pendente |
 | 6 | [Funcionários, Permissões e Auditoria](funcionarios-permissoes-auditoria.md) | A15-01 | Pendente | Pendente |

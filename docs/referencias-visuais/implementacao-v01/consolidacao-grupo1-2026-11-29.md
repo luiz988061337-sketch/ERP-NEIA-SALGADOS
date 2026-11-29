@@ -212,3 +212,64 @@ modificado nesta consolidação além do que já vinha de `36cc5a0` e `9108a57`.
    `teste:fases`, preexistente em `65ee2cf`.
 6. Merge definitivo na branch oficial, push e publicação continuam dependentes de
    autorização do proprietário.
+
+
+## Continuidade local após checkpoint 45bec98 (29/11/2026)
+
+### Integração F1-01 a F1-10 (sem alterar contratos)
+
+- **F1-05..F1-08 / PDV** (`src/routes/pdv.tsx`): `RecebimentoPdvVisualV01` alimentado por estado real (`calc.total`, `avaliacaoPagamento`, `trocoTotal`, `sessaoCaixaPdv`, `pagtos`). Tabela de pagamentos mostra forma, valor, entregue, troco e situação por linha. Título apresentacional acompanha estado real. Ações preservadas: `Registrar pedido`, `Receber agora`, `Pagar na retirada`, confirmação/adiantamentos, contrato 0144/0145.
+- **F1-09 / Central retirada** (`src/components/central-pedidos.tsx`): `RetiradaAtendenteVisualV01` com indicadores reais e painéis "Pedido #N"/"Conferência de pagamento"; `confirmarRetirada()` e `confirmarRecebimento()` preservados.
+- **F1-10 / Detalhe financeiro** (`src/components/central-pedidos.tsx`): `ResumoPagamentoCanonico` dentro de `PainelVisual` "Detalhes financeiros", sem duplicar ledger.
+- **F1-01..F1-04 / Caixa** (`src/routes/financeiro.tsx`): fontes canônicas preservadas (`resumoCaixaSessao`, `extratoCaixaSessao`, `diferencaCaixa`). **F1-03**: quando `dif !== 0`, exige justificativa e anexa à `caixa_sessoes.observacao` com data, preservando nota de abertura. Não altera DDL/RPC/permissões.
+
+### Validação executada nesta continuidade
+
+| Verificação | Resultado |
+|---|---|
+| `node --test scripts/grupo1-integracao-visual.test.mjs` | 4/4 OK (teste dirigido de integração visual, sem regra de negócio) |
+| `npx tsc --noEmit` | 0 erros |
+| `npm run teste:central` | OK |
+| `npm run teste:pdv-pagamento-posterior` | 38 OK |
+| `npm run teste:recebimento-balcao` | OK |
+| `npm run teste:aceite-local` | 7 OK |
+| `npm run teste:correcoes-homologacao` | 19 OK |
+| `npm run teste:pdv-estado-interface` | 11 cenários OK |
+| `npm run teste:pdv-0144-integracao` | 25 OK |
+| `npm run teste:pdv-atomico-adaptador` | 30 OK |
+| `npm run verificar:flags` | 6 OK |
+| `npm run verificar:auth` | 3 OK |
+| `npm run teste:seguranca` | 32 OK |
+| `npm run teste:fases` | **133 OK, 1 falha preexistente** (`fallback admin marca cancelada`) |
+
+### Build protegido / barreiras
+
+- Build local protegido com cópia temporária de `.vercel/.env.preview.local` e `VITE_FF_PDV_CONTRATO_0144=off`; arquivo real não alterado.
+- `verificar-bundle-homolog.mjs .output`: 399 arquivos, 12 refs homologação, 0 produção, 1 publishable íntegra (hash `1f2315807669`), 0 JWT truncado.
+- `verificar-publicacao-homolog.mjs --env=... --dir=.output`: destino, flags, autenticação `/auth/v1/settings` HTTP 200 e bundle OK. **Publicação de homologação autorizada pelas barreiras locais.**
+- `homologacao-visual-local.mjs provar ...`: rotas `/api/versao,/admin,/clientes,/financeiro,/equipe,/fiscal,/contador,/impressao,/pdv,/auth` responderam `200`.
+
+### Parecer 0145 / 0144 (somente leitura)
+
+- **0145**: minuta canônica local `drizzle/migrations/0145_pdv_pagamento_posterior.sql` (288 linhas, header `20261128071003`, `name=pdv_pagamento_posterior_0145`, `statements=1`). Substitui somente corpo de `registrar_venda_pdv_atomica` para aceitar retirada com zero/parcial/múltiplas linhas confirmadas, sem ultrapassar total; dinheiro depende de caixa aberto; legado recusado como `ja_criado_legado`. **Não reaplicar**. Confirmação remota de aplicação exige destino/autorização e consulta somente leitura ao histórico de migrations.
+- **0144**: contrato PDV atômico permanece no código; `.vercel/.env.preview.local` real está com `VITE_FF_PDV_CONTRATO_0144=on` e é corretamente bloqueado pela barreira fora da exceção autorizada `NEIA_EXCECAO_0144=2026-11-28-autorizada`. Build local usou cópia temporária com 0144 off.
+
+### Parecer `teste:fases` — `fallback admin marca cancelada`
+
+- **Causa**: asserção estática em `scripts/fases.test.mjs:276` espera `reservas_estoque").update({ status: "cancelada" })` em `src/routes/admin.tsx`. O commit `968664d` (Integra a Central de Pedidos H02 à homologação) removeu esse fallback do admin; o cancelamento administrativo atual passa por `decidirCancelamentoAtomico` em `src/components/admin/pedidos-h02.tsx` (H02/RPC atômica).
+- **Não é regressão da integração atual**: reproduzido como preexistente desde `65ee2cf`.
+- **Impacto operacional**: baixo no fluxo atual; a proteção real está no caminho atômico/RPC. O teste está desatualizado frente à fonte canônica atual.
+- **Correção mínima recomendada**: atualizar a asserção para aceitar a fonte canônica atual (`pedidos-h02.tsx`/`decidirCancelamentoAtomico` ou caminho RPC) **ou** documentar explicitamente que admin não tem fallback legado. Não restaurar fallback legado sem autorização de regra operacional.
+
+### Capturas autenticadas
+
+- **Bloqueio real**: não há credenciais/sessão de homologação expostas no ambiente (`EMAIL/SENHA/SB_*` ausentes). Foi criada cópia isolada do perfil Chrome em `C:\Users\User\AppData\Local\Temp\opencode\ca-chrome-auth-20261129`, mas captura autenticada em rotas reais requer sessão válida do proprietário e não foi executada sem confirmação segura. **Capturas autenticadas 1920×1080/largura estreita das 10 propostas F1 permanecem pendentes.**
+- **Timeout**: não reproduzido no build local; `provar` e requisições separadas retornaram `200`. Não substitui conferência visual autenticada.
+
+### Pendências reais
+
+1. Capturas autenticadas 1920×1080 e largura estreita das 10 propostas F1 no endereço oficial ou ambiente local autenticado.
+2. Conferência humana das diferenças visuais vs PNGs aprovados.
+3. Decisão coordenada sobre flag 0144/exceção em publicação oficial; 0145 já canônica — não reaplicar.
+4. Atualizar/corrigir asserção `fallback admin marca cancelada` em `scripts/fases.test.mjs` conforme contrato atual, com autorização.
+5. Push, merge na branch oficial, deploy e aprovação final dependem de autorização expressa.

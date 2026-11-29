@@ -269,11 +269,22 @@ t("motivos têm rótulo", entrega.MOTIVO_ATRASO.every((m) => Boolean(entrega.MOT
   const f23 = readFileSync("drizzle/migrations/0023_base_operacional.sql", "utf8");
   const adminSrc = readFileSync("src/routes/admin.tsx", "utf8");
   const contaSrc = readFileSync("src/routes/pedido.$id.tsx", "utf8");
+  const pedidosH02Src = readFileSync("src/components/admin/pedidos-h02.tsx", "utf8");
+  const reservaIntegracaoSrc = readFileSync("src/lib/reserva-integracao.ts", "utf8");
   // Invariantes estáticas (detectam drift entre SQL e código):
   t("0068 libera só ativa", /WHERE pedido_id = p_pedido_id AND status = 'ativa'/i.test(f61));
   t("0068 marca liberada", /SET status = 'liberada' WHERE id = r\.id/i.test(f61));
   t("0068 idempotente por SUM ativa", /AND status = 'ativa'/i.test(f61) && /v_falta := p_qtd - v_ja_reservado/i.test(f61));
-  t("fallback admin marca cancelada", /reservas_estoque"\).update\(\{ status: "cancelada" \}\)/.test(adminSrc));
+  // Contrato canônico (H02/0093): admin cancela via decidirCancelamentoAtomico ->
+  // cancelar_pedido_atomico, que libera reservas atomicamente. O fallback legado
+  // (UPDATE direto em reservas_estoque para 'cancelada', sem devolver estoque)
+  // não deve existir no admin nem ser restaurado.
+  t(
+    "admin usa cancelamento atomico H02",
+    /decidirCancelamentoAtomico\(supabase,\s*p\.id,\s*motivo\.trim\(\)\)/.test(pedidosH02Src) &&
+      /cancelar_pedido_atomico/.test(reservaIntegracaoSrc) &&
+      !/reservas_estoque"\)\.update\(\{\s*status:\s*"cancelada"\s*\}\)/.test(adminSrc),
+  );
   t("fallback cliente marca cancelada", /reservas_estoque"\).update\(\{ status: "cancelada" \}\)/.test(contaSrc));
   t("CHECK aceita os 4 estados", /CHECK \(status IN \('ativa','liberada','consumida','cancelada'\)\)/.test(f23));
   t("0069 filtra processada_em NULL", /AND processada_em IS NULL/i.test(f62));

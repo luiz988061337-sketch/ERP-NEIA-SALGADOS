@@ -15,6 +15,7 @@ import {
   QrCode,
   ReceiptText,
   Search,
+  ShoppingBag,
   Settings,
   Package,
   Snowflake,
@@ -22,6 +23,7 @@ import {
   Trash2,
   Truck,
   UtensilsCrossed,
+  Wallet,
   ChartColumn,
   ClipboardList,
 } from "lucide-react";
@@ -29,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { brl, dataHora } from "@/lib/format";
+import { brl, dataHora, PAGAMENTO_LABEL } from "@/lib/format";
 import { useRoles, useSession } from "@/lib/session";
 import {
   precoFinal,
@@ -56,6 +58,7 @@ import {
 } from "@/lib/pdv-recebimento";
 import { logAdmin } from "@/lib/operacao";
 import { executarAceiteAtendente } from "@/lib/atendente-aceite";
+import { RecebimentoPdvVisualV01 } from "@/components/admin/recebimento-visual-v01";
 
 export const Route = createFileRoute("/pdv")({
   head: () => ({ meta: [{ title: "PDV Balcão — Néia Salgados" }] }),
@@ -350,6 +353,27 @@ export function PDV({
       ? Math.max(0, Math.round(((Number(p.entregue) || 0) - (Number(p.valor) || 0)) * 100) / 100)
       : 0;
   const trocoTotal = pagtos.reduce((soma, p) => soma + trocoLinha(p), 0);
+  // Título apenas apresentacional: segue o estado real do recebimento e não
+  // altera nenhuma regra de pagamento.
+  const tituloRecebimento =
+    modoRecebimento === "retirada"
+      ? "Receber na retirada"
+      : pagtos.length > 1
+        ? "Pagamentos múltiplos"
+        : pagtos.some((p) => p.meio === "dinheiro")
+          ? "Recebimento em dinheiro"
+          : avaliacaoPagamento.saldoRestanteCentavos > 0 && avaliacaoPagamento.valorRecebidoCentavos > 0
+            ? "Pagamento parcial"
+            : "Receber no balcão";
+  const quantidadeItens = itens.reduce((soma, item) => soma + item.quantidade, 0);
+  const situacaoLinhaPagamento = (p: PagamentoPdv) =>
+    p.confirmado
+      ? p.meio === "dinheiro" || modoRecebimento === "retirada"
+        ? "Recebi agora"
+        : "Confirmado"
+      : BUILD_PDV_CONTRATO_0144
+        ? "Aguardando confirmação"
+        : "Informado";
 
   function presetPagamento(meio: string) {
     if (modoRecebimento === "retirada") {
@@ -978,15 +1002,64 @@ export function PDV({
           )}
         </main>
 
-        {/* Comanda */}
-        <aside className="rounded-2xl border border-[#D4A94A] bg-[#121110] p-4 text-foreground shadow-card">
+        {/* Comanda e recebimento — F1-05 a F1-08 */}
+        <aside className="min-w-0">
+          <RecebimentoPdvVisualV01
+            compacto
+            indicadores={[
+              {
+                titulo: "Total da comanda",
+                valor: brl(calc.total),
+                detalhe:
+                  quantidadeItens > 0
+                    ? `${quantidadeItens} ${quantidadeItens === 1 ? "item" : "itens"} · ${modoRecebimento === "retirada" ? "retirada no balcão" : "recebimento imediato"}`
+                    : "Comanda vazia",
+                icone: ShoppingBag,
+              },
+              {
+                titulo: "Já recebido",
+                valor: brl(avaliacaoPagamento.valorRecebidoCentavos / 100),
+                detalhe: "Somente pagamentos confirmados",
+                icone: Wallet,
+              },
+              {
+                titulo: "Saldo a receber",
+                valor: brl(avaliacaoPagamento.saldoRestanteCentavos / 100),
+                detalhe:
+                  modoRecebimento === "retirada"
+                    ? `Forma prevista: ${formaPrevista}`
+                    : "Pagamento no balcão",
+                icone: CreditCard,
+              },
+              {
+                titulo: "Caixa físico",
+                valor: preview ? "Prévia" : sessaoCaixaPdv ? "Aberto" : "Fechado",
+                detalhe: sessaoCaixaPdv
+                  ? `Aberto desde ${dataHora(sessaoCaixaPdv.aberta_em)}`
+                  : "Sem sessão de caixa",
+                icone: Banknote,
+              },
+              ...(trocoTotal > 0
+                ? [
+                    {
+                      titulo: "Troco a devolver",
+                      valor: brl(trocoTotal),
+                      detalhe: "Não entra no valor do pedido",
+                      icone: Wallet,
+                    },
+                  ]
+                : []),
+            ]}
+            tituloItens={`Comanda #${comandaN}`}
+            tituloConferencia={tituloRecebimento}
+            itens={
+              <>
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold uppercase tracking-wide text-foreground">
-              Pedido{" "}
-              <span className="ml-1 rounded-full border border-[#D4A94A]/60 bg-[#F2CE6B]/15 px-2 py-0.5 text-xs font-bold text-[#F2CE6B]">
-                #{comandaN}
-              </span>
-            </h2>
+            <p className="text-sm text-muted-foreground">
+              {itens.length === 0
+                ? "Toque em + para montar o pedido."
+                : "Confira os itens e o total antes de receber."}
+            </p>
             <button
               type="button"
               onClick={() => {
@@ -1122,7 +1195,11 @@ export function PDV({
               ) : null}
             </div>
           </details>
-          <div className="mt-2 rounded-lg border border-[#2A2721] bg-[#121110] p-2 text-[11px] leading-relaxed text-[#C9C2B8]">
+              </>
+            }
+            conferencia={
+              <>
+          <div className="rounded-lg border border-border bg-muted/20 p-2 text-[11px] leading-relaxed text-muted-foreground">
             <p>
               Caixa:{" "}
               <strong className={sessaoCaixaPdv ? "text-[#21835D]" : "text-[#DC2626]"}>
@@ -1340,6 +1417,42 @@ export function PDV({
             <p className="text-[11px] text-[#A09A8E]">
               Total {brl(calc.total)} · Já recebido {brl(avaliacaoPagamento.valorRecebidoCentavos / 100)} · Troco {brl(trocoTotal)}
             </p>
+            {pagtos.length > 0 ? (
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="visual-v01-tabela">
+                  <thead>
+                    <tr>
+                      <th>Forma efetiva</th>
+                      <th className="text-right">Valor</th>
+                      <th className="text-right">Entregue</th>
+                      <th className="text-right">Troco</th>
+                      <th>Situação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagtos.map((p) => (
+                      <tr key={`resumo-${p.id}`}>
+                        <td>{PAGAMENTO_LABEL[p.meio] ?? p.meio}</td>
+                        <td className="text-right">{brl(Number(p.valor) || 0)}</td>
+                        <td className="text-right">
+                          {p.meio === "dinheiro" ? brl(Number(p.entregue) || 0) : "—"}
+                        </td>
+                        <td className="text-right">
+                          {p.meio === "dinheiro" ? brl(trocoLinha(p)) : "—"}
+                        </td>
+                        <td>{situacaoLinhaPagamento(p)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            {trocoTotal > 0 ? (
+              <div className="flex items-center justify-between rounded-xl border border-[#35C97C]/45 bg-[#35C97C]/12 px-3 py-2">
+                <span className="text-sm font-semibold text-[#C9C2B8]">Troco a devolver</span>
+                <b className="text-2xl text-[#35C97C]">{brl(trocoTotal)}</b>
+              </div>
+            ) : null}
             {modoRecebimento === "retirada" ? (
               <p className="text-[11px] text-[#A09A8E]">
                 Saldo restante {brl(avaliacaoPagamento.saldoRestanteCentavos / 100)} · Previsto: {formaPrevista}
@@ -1391,6 +1504,9 @@ export function PDV({
               Pix imprime após confirmação do pagamento.
             </p>
           )}
+              </>
+            }
+          />
         </aside>
       </div>
       </div>

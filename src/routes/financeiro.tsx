@@ -784,6 +784,25 @@ function Financeiro() {
     const f = new FormData(e.currentTarget);
     const informado = Number(f.get("saldo_informado") ?? 0);
     const dif = diferencaCaixa(informado, esperado);
+    // F1-03: diferença de caixa exige justificativa auditável. A coluna
+    // `observacao` já existe na sessão (0072); a nota de abertura é preservada
+    // e a justificativa é anexada com data, sem sobrescrever o histórico.
+    const justificativa = String(f.get("justificativa") ?? "").trim();
+    if (dif !== 0 && !justificativa) {
+      toast.error("Informe a justificativa da falta ou sobra antes de fechar.");
+      return;
+    }
+    const notaFechamento =
+      dif !== 0
+        ? [
+            String(caixaAberto.observacao ?? "").trim(),
+            `[Fechamento ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}] ${
+              dif < 0 ? "Falta" : "Sobra"
+            } de ${brl(Math.abs(dif))}: ${justificativa}`,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : null;
     const { error } = await supabase
       .from("caixa_sessoes")
       .update({
@@ -791,6 +810,7 @@ function Financeiro() {
         fechada_em: new Date().toISOString(),
         saldo_informado: informado,
         diferenca: dif,
+        ...(notaFechamento ? { observacao: notaFechamento } : {}),
       })
       .eq("id", caixaAberto.id)
       .eq("status", "aberta");
@@ -1794,6 +1814,22 @@ function Financeiro() {
                   {diferencaVisual === 0 ? "Valor contado confere com o saldo esperado." : (
                     <strong>{diferencaVisual < 0 ? "Falta de caixa" : "Sobra de caixa"} · {brl(Math.abs(diferencaVisual))}</strong>
                   )}
+                </div>
+              )}
+              {diferencaVisual !== null && diferencaVisual !== 0 && (
+                <div className="space-y-1">
+                  <Label htmlFor="caixa-justificativa-v01">Justificativa da diferença</Label>
+                  <textarea
+                    id="caixa-justificativa-v01"
+                    name="justificativa"
+                    rows={2}
+                    required
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                    placeholder="Descreva a causa da falta ou sobra. Fica registrada na sessão de caixa."
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    A justificativa é anexada à observação da sessão, preservando a nota de abertura.
+                  </p>
                 </div>
               )}
             </form>

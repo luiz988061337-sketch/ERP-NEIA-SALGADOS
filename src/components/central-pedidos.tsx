@@ -12,6 +12,7 @@ import {
   Eye,
   Package,
   Search,
+  ShoppingBag,
   Store,
   Truck,
   UserRound,
@@ -20,6 +21,8 @@ import {
 } from "lucide-react";
 
 import { AtalhosEntrega } from "@/components/entregas/atalhos-entrega";
+import { RetiradaAtendenteVisualV01 } from "@/components/admin/recebimento-visual-v01";
+import { PainelVisual, BlocoVisual } from "@/components/admin/visual-v01";
 import { EditarObservacoesPedido } from "@/components/editar-observacoes-pedido";
 import { useRecebimentosPedido } from "@/components/recebimentos-pedido";
 import { podeOperarEntregas } from "@/lib/central-atribuicao";
@@ -862,7 +865,6 @@ export function CentralPedidos({
               />
               <LinhaDetalhe rotulo="Valor" valor={valorPedido(detalhe)} />
               <LinhaDetalhe rotulo="Pagamento" valor={pagamento(detalhe)} />
-              <ResumoPagamentoCanonico pedido={detalhe} preview={preview} />
               <LinhaDetalhe
                 rotulo="Aceite registrado em"
                 valor={dataCentral(detalhe.aceito_em_atendente ?? detalhe.aceito_em)}
@@ -887,6 +889,11 @@ export function CentralPedidos({
                 />
               )}
             </dl>
+            <BlocoVisual className="visual-v01-embutido">
+              <PainelVisual titulo="Detalhes financeiros" icone={Wallet}>
+                <ResumoPagamentoCanonico pedido={detalhe} preview={preview} />
+              </PainelVisual>
+            </BlocoVisual>
             {!preview && autorizado && (
               <EditarObservacoesPedido
                 pedidoId={detalhe.id}
@@ -940,6 +947,70 @@ export function CentralPedidos({
                 Confirme depois que o pedido for entregue ao cliente no balcão.
               </DialogDescription>
             </DialogHeader>
+            <RetiradaAtendenteVisualV01
+              indicadores={[
+                {
+                  titulo: "Total do pedido",
+                  valor: valorPedido(retirada),
+                  detalhe: modalidadeTexto(retirada),
+                  icone: ShoppingBag,
+                },
+                {
+                  titulo: "Já recebido",
+                  valor: brl((pendente?.pago_centavos ?? 0) / 100),
+                  detalhe: "Somente lançamentos confirmados",
+                  icone: CheckCircle2,
+                },
+                {
+                  titulo: "Saldo restante",
+                  valor: brl((pendente?.saldo_centavos ?? 0) / 100),
+                  detalhe:
+                    financeiro?.status === "quitado"
+                      ? "Pagamento quitado"
+                      : "Recebimento no balcão",
+                  icone: Wallet,
+                },
+                {
+                  titulo: "Situação",
+                  valor: pagamentoRetirada.isFetching
+                    ? "Consultando"
+                    : pagamentoRetirada.isError
+                      ? "Verificar"
+                      : financeiro?.status === "quitado"
+                        ? "Quitado"
+                        : pendente
+                          ? "Pendente"
+                          : "Verificar",
+                  detalhe: "Antes da entrega ao cliente",
+                  icone: Clock,
+                },
+              ]}
+              tituloItens={`Pedido #${retirada.numero}`}
+              iconeItens={ClipboardList}
+              tituloConferencia="Conferência de pagamento"
+              itens={
+                retirada.pedido_itens?.length ? (
+                  <ul className="ca-produtos">
+                    {retirada.pedido_itens.map((item, i) => (
+                      <li key={i}>
+                        {item.quantidade} × {item.nome}
+                        {retirada.itens_catalogados?.[i]?.pedido_item_componentes?.map(
+                          (componente, indice) => (
+                            <div key={indice} className="ca-nota">
+                              {componente.quantidade} ×{" "}
+                              {componente.produtos?.nome ?? "Sabor não identificado"}
+                            </div>
+                          ),
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="ca-nota">Produtos não informados.</p>
+                )
+              }
+              conferencia={
+                <>
             {pagamentoRetirada.isFetching && <p role="status">Consultando pagamento…</p>}
             {pagamentoRetirada.isError && <Button variant="outline" onClick={() => void pagamentoRetirada.refetch()}>Tentar consultar pagamento novamente</Button>}
             {!pagamentoRetirada.isFetching && financeiro?.status === "quitado" && <p>Pagamento confirmado.</p>}
@@ -956,6 +1027,9 @@ export function CentralPedidos({
                 {campoFormaEfetiva(retirando)}
               </> : <p>Solicite o recebimento a um operador autorizado com capacidade financeira.</p>}
             </div>}
+                </>
+              }
+            />
             <div className="ca-acoes">
               <Button
                 type="button"

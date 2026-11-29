@@ -12,6 +12,14 @@ Atualização de 29/11/2026. Consulte a [matriz individual das 28 propostas](mat
 
 A documentação da aprovação foi reaplicada sobre a base oficial na worktree visual. Os 28 PNGs originais conferem com a tag. Os checkpoints abaixo são locais e registram a implementação disponível, com a conformidade e a comprovação descritas por módulo.
 
+## Continuidade local — 29/11/2026 (após `45bec98`)
+
+- **F1-01..F1-10 integrados localmente** nas rotas existentes, preservando contratos financeiros/operacionais. F1-03 agora exige justificativa quando há falta/sobra e anexa a `caixa_sessoes.observacao` sem apagar nota de abertura.
+- **Validação**: `grupo1-integracao-visual.test.mjs` 4/4, `tsc` limpo, suítes PDV/Central/recebimento/aceite/correções/0144/atomico OK, `verificar:flags/auth`, `teste:seguranca` OK, `teste:fases` 133 OK + 1 falha preexistente (`fallback admin marca cancelada`, asserção desatualizada desde `968664d`).
+- **Build/barreiras**: build protegido com env temporária 0144-off aprovado; `verificar-publicacao-homolog.mjs` aprovou destino, flags, `/auth/v1/settings` HTTP 200 e bundle (399 arquivos, 12 refs homolog, 0 prod, hash `1f2315807669`). `provar` retornou 200 nas rotas principais.
+- **0145/0144**: 0145 canônica `20261128071003`/`pdv_pagamento_posterior_0145` não reaplicada; 0144 on no preview real, bloqueada fora da exceção autorizada. Build local usou cópia temporária off.
+- **Capturas autenticadas**: pendentes por ausência de sessão confirmada; cópia isolada de perfil Chrome criada em `C:\Users\User\AppData\Local\Temp\opencode\ca-chrome-auth-20261129` apenas para apoio, sem uso automático.
+
 ## Progresso e diferenças em relação à referência
 
 | Módulo | Referência | Implementação local e diferenças | Checkpoint |
