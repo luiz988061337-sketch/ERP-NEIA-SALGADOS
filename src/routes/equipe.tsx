@@ -9,8 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
 import { EmptyState, PageHeader } from "@/components/admin/ui-admin";
-import { CabecalhoVisual, IndicadorVisual } from "@/components/admin/visual-v01";
-import { Clock3, UsersRound } from "lucide-react";
+import { CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
+import { Clock3, ShieldCheck, UsersRound } from "lucide-react";
 import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
 import { brl } from "@/lib/format";
 import { faixaCompetencia, hojeSP } from "@/lib/competencia";
@@ -35,6 +35,10 @@ function Equipe() {
   const [acertoIni, setAcertoIni] = useState(() => hojeSP());
   const [acertoFim, setAcertoFim] = useState(() => hojeSP());
   const [acertoMoto, setAcertoMoto] = useState("");
+  const [funcionarioSelecionado, setFuncionarioSelecionado] = useState<string>();
+  const [buscaEquipe, setBuscaEquipe] = useState("");
+  const [funcaoEquipe, setFuncaoEquipe] = useState("");
+  const [statusEquipe, setStatusEquipe] = useState("");
 
   useEffect(() => {
     if (!loading && !user)
@@ -374,6 +378,19 @@ function Equipe() {
     (e: any) => meuFunc && e.funcionario_id === meuFunc.id,
   );
   const meusVales = (vales ?? []).filter((v: any) => meuFunc && v.funcionario_id === meuFunc.id);
+  const funcoesEquipe = [...new Set((funcs ?? []).map((f) => String(f.funcao ?? "").trim()).filter(Boolean))];
+  const termoEquipe = buscaEquipe.trim().toLocaleLowerCase("pt-BR");
+  const equipeVisivel = (funcs ?? []).filter((f) =>
+    f.nome.toLocaleLowerCase("pt-BR").includes(termoEquipe) &&
+    (!funcaoEquipe || String(f.funcao ?? "").trim() === funcaoEquipe) &&
+    (!statusEquipe || Boolean(f.ativo) === (statusEquipe === "ativo")),
+  );
+  const funcionarioEmDetalhe = equipeVisivel.find((f) => f.id === funcionarioSelecionado) ?? equipeVisivel[0];
+  const hoje = hojeSP();
+  const hojeNaCompetencia = hoje.startsWith(mes);
+  const comPontoAberto = new Set((pontos ?? [])
+    .filter((p) => p.data === hoje && p.entrada && !p.saida)
+    .map((p) => p.funcionario_id));
 
   return (
     <>
@@ -385,23 +402,26 @@ function Equipe() {
           navigate({ to: "/auth", replace: true });
         }}
       />
-      <div className={staff ? "visual-v01 w-full space-y-4" : "mx-auto max-w-6xl space-y-4 px-4 py-8"}>
+      <div className={staff ? "visual-v01 flex w-full flex-col gap-4" : "mx-auto max-w-6xl space-y-4 px-4 py-8"}>
         {staff ? (
           <>
             <CabecalhoVisual titulo="Funcionários, Permissões e Auditoria" descricao="Equipe, escalas, turnos e histórico operacional." />
             <nav className="visual-v01-abas" aria-label="Gestão da equipe">
               <button type="button" aria-current="page">Funcionários</button>
               {isAdmin && <Button asChild variant="ghost"><Link to="/admin" hash="usuarios">Funções e permissões</Link></Button>}
+              <Button asChild variant="ghost"><a href="#escalas-equipe">Turnos</a></Button>
               {isAdmin && <Button asChild variant="ghost"><Link to="/admin" hash="logs">Auditoria</Link></Button>}
             </nav>
             <div className="visual-v01-cards">
-              <IndicadorVisual titulo="Funcionários cadastrados" icone={UsersRound} valor={funcs?.length ?? "—"} />
+              <IndicadorVisual titulo="Funcionários ativos" icone={UsersRound} valor={funcs?.filter((f) => f.ativo).length ?? "—"} />
+              <IndicadorVisual titulo="Com ponto aberto hoje" icone={Clock3} valor={hojeNaCompetencia && pontos ? comPontoAberto.size : "—"} />
               <IndicadorVisual titulo="Escalas registradas" icone={Clock3} valor={escalas?.length ?? "—"} />
+              <IndicadorVisual titulo="Logins vinculados" icone={ShieldCheck} valor={funcs?.filter((f) => f.user_id).length ?? "—"} />
             </div>
           </>
         ) : <PageHeader titulo="Equipe" descricao="Cadastro, escala, ponto, vales e acertos." />}
 
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section className={`rounded-xl border border-border bg-card p-4 ${staff ? "order-last" : ""}`}>
           <h2 className="font-display text-xl">Meu ponto</h2>
           {meuFunc ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -444,12 +464,22 @@ function Equipe() {
 
         {staff ? (
           <>
-            <section className="rounded-xl border border-border bg-card p-4">
+            <div className="visual-v01-grade">
+              <PainelVisual titulo="Equipe cadastrada" icone={UsersRound}>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl">Funcionários</h2>
-                <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold">
-                  {(funcs ?? []).length} registro(s)
-                </span>
+                <Input aria-label="Buscar funcionário pelo nome" placeholder="Buscar por nome" value={buscaEquipe}
+                  className="w-full sm:w-52" onChange={(e) => setBuscaEquipe(e.target.value)} />
+                <select aria-label="Filtrar por função" className="rounded-md border border-input bg-background px-3" value={funcaoEquipe}
+                  onChange={(e) => setFuncaoEquipe(e.target.value)}>
+                  <option value="">Todas as funções</option>
+                  {funcoesEquipe.map((funcao) => <option key={funcao}>{funcao}</option>)}
+                </select>
+                <select aria-label="Filtrar por situação do cadastro" className="rounded-md border border-input bg-background px-3" value={statusEquipe}
+                  onChange={(e) => setStatusEquipe(e.target.value)}>
+                  <option value="">Todos os status</option>
+                  <option value="ativo">Ativos</option>
+                  <option value="inativo">Inativos</option>
+                </select>
               </div>
               <DarkTable
                 className="mt-2"
@@ -461,11 +491,16 @@ function Equipe() {
                   "Status",
                   "Ações",
                 ]}
-                vazio={(funcs ?? []).length === 0 ? "Nenhum funcionário." : undefined}
+                vazio={equipeVisivel.length === 0 ? "Nenhum funcionário encontrado." : undefined}
               >
-                {(funcs ?? []).map((f: any) => (
+                {equipeVisivel.map((f) => (
                   <DarkTableRow key={f.id}>
-                    <td className="px-2.5 py-2 font-semibold">{f.nome}</td>
+                    <td className="px-2.5 py-2 font-semibold">
+                      <button type="button" className="text-left underline-offset-4 hover:underline aria-pressed:text-[var(--visual-ouro)]"
+                        aria-pressed={funcionarioEmDetalhe?.id === f.id} onClick={() => setFuncionarioSelecionado(f.id)}>
+                        {f.nome}
+                      </button>
+                    </td>
                     <td className="px-2.5 py-2">{f.funcao || "—"}</td>
                     <td className="px-2.5 py-2 whitespace-nowrap">
                       {f.tipo_remuneracao} {brl(f.valor)}
@@ -499,6 +534,26 @@ function Equipe() {
                   </DarkTableRow>
                 ))}
               </DarkTable>
+              </PainelVisual>
+              <PainelVisual titulo="Acesso individual" icone={ShieldCheck}>
+                {funcionarioEmDetalhe ? (
+                  <>
+                    <p className="text-lg font-semibold">{funcionarioEmDetalhe.nome}</p>
+                    <dl className="visual-v01-detalhes">
+                      <div><dt>Função cadastrada</dt><dd>{funcionarioEmDetalhe.funcao || "—"}</dd></div>
+                      <div><dt>Cadastro</dt><dd>{funcionarioEmDetalhe.ativo ? "Ativo" : "Inativo"}</dd></div>
+                      <div><dt>Login</dt><dd>{funcionarioEmDetalhe.user_id ? "Vinculado" : "Sem vínculo"}</dd></div>
+                      <div><dt>Ponto hoje</dt><dd>{hojeNaCompetencia && pontos
+                        ? comPontoAberto.has(funcionarioEmDetalhe.id) ? "Em aberto" : "Sem ponto em aberto"
+                        : "—"}</dd></div>
+                    </dl>
+                  </>
+                ) : <p className="text-sm text-muted-foreground">Selecione um funcionário para ver o cadastro.</p>}
+                {isAdmin && <Button asChild className="visual-v01-acao"><Link to="/admin" hash="logs">Ver auditoria</Link></Button>}
+              </PainelVisual>
+            </div>
+            <section className="visual-v01-card">
+              <h2 className="font-display text-xl">Cadastrar funcionário</h2>
               <form onSubmit={salvarFunc} className="mt-3 grid gap-2 text-sm sm:grid-cols-4">
                 <div className="space-y-1">
                   <Label>Nome *</Label>
@@ -544,7 +599,7 @@ function Equipe() {
             </section>
 
             <section className="rounded-xl border border-border bg-card p-4">
-              <h2 className="font-display text-xl">Escalas da semana</h2>
+              <h2 id="escalas-equipe" className="font-display text-xl">Escalas da semana</h2>
               {(funcs ?? [])
                 .filter((f: any) => f.ativo)
                 .map((f: any) => (
