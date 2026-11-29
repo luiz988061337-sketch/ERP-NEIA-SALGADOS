@@ -281,13 +281,15 @@ function RootComponent() {
   const semChromePublico = ehStaff || rotaR2BPublica;
   // Checkout usa a folha de finalização; o carrinho flutuante atrapalha os campos no celular.
   const esconderCartDock = semChromePublico || pathname === "/checkout";
+  // O PDV usa toda a altura útil: catálogo e comanda rolam internamente.
+  const molduraPdv = pathname === "/pdv" || pathname === "/preview-l2-pdv";
 
   return (
     <QueryClientProvider client={queryClient}>
       <GuardaVersao>
         <CartProvider>
           <AlertasOperacionais ativo={!modoDemo && !rotaDemonstrativaSemBanco && pathname !== "/auth"}>
-          <div className="flex min-h-screen flex-col">
+          <div className={`flex min-h-screen flex-col${molduraPdv ? " pdv-app-frame" : ""}`}>
             {bannerDemoVisivel ? (
               <div className="pointer-events-none fixed inset-x-0 top-0 z-[9999] flex justify-center px-2">
                 <span className="rounded-b-md border border-amber-400/60 bg-amber-950/95 px-3 py-1 text-center text-[11px] font-semibold tracking-wide text-amber-100 shadow-lg">

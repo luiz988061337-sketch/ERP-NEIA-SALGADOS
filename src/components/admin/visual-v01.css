@@ -148,6 +148,56 @@
 }
 .visual-v01-resumo-compacto small { display: block; color: var(--visual-suave); font-size: 12px; }
 
+/* PDV — cada coluna usa a própria altura útil; a página inteira não rola. */
+.admin-pdv-l1 .pdv-grade { align-items: stretch; }
+.pdv-catalogo-coluna,
+.pdv-comanda-coluna {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pdv-catalogo-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.pdv-comanda-coluna {
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.pdv-comanda-coluna .visual-v01-grade { min-height: 0; }
+.pdv-linha-pagamento input,
+.pdv-linha-pagamento select { min-height: 44px; }
+.pdv-acoes-fixas {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  padding-top: 8px;
+  background: #131b22;
+}
+@media (min-width: 1024px) {
+  body.erp-admin .pdv-app-frame { height: 100dvh; min-height: 0; overflow: hidden; }
+  body.erp-admin .pdv-app-frame > main { min-height: 0; overflow: hidden; }
+  .l1-pdv-preview {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .l1-pdv-preview > .sticky { flex: none; }
+  .l1-pdv-preview > div:last-child { flex: 1 1 auto; min-height: 0; }
+  .admin-pdv-l1 { height: 100%; overflow: hidden; }
+  .admin-pdv-l1 .pdv-grade { min-height: 0; overflow: hidden; }
+}
+@media (max-width: 1023px) {
+  .admin-pdv-l1 .pdv-catalogo-lista { max-height: 46vh; }
+}
+
 /* F1-04 — entrada e retirada com significado visual distinto. */
 .visual-v01 .caixa-movimento {
   min-width: 240px;

@@ -5,17 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Banknote,
-  CreditCard,
   Droplet,
   Flame,
   LayoutGrid,
   Minus,
   Plus,
-  QrCode,
   ReceiptText,
   Search,
-  ShoppingBag,
   Settings,
   Package,
   Snowflake,
@@ -23,7 +19,6 @@ import {
   Trash2,
   Truck,
   UtensilsCrossed,
-  Wallet,
   ChartColumn,
   ClipboardList,
 } from "lucide-react";
@@ -364,19 +359,6 @@ export function PDV({
   const temRecebimentoConfirmado = pagtos.some(
     (p) => p.confirmado && (Number(p.valor) || 0) > 0,
   );
-  // Título apenas apresentacional: segue o estado real do recebimento e não
-  // altera nenhuma regra de pagamento.
-  const tituloRecebimento =
-    modoRecebimento === "retirada"
-      ? "Receber na retirada"
-      : pagtos.length > 1
-        ? "Pagamentos múltiplos"
-        : pagtos.some((p) => p.meio === "dinheiro")
-          ? "Recebimento em dinheiro"
-          : avaliacaoPagamento.saldoRestanteCentavos > 0 && avaliacaoPagamento.valorRecebidoCentavos > 0
-            ? "Pagamento parcial"
-            : "Receber no balcão";
-  const quantidadeItens = itens.reduce((soma, item) => soma + item.quantidade, 0);
   const situacaoLinhaPagamento = (p: PagamentoPdv) =>
     p.confirmado
       ? p.meio === "dinheiro" || modoRecebimento === "retirada"
@@ -385,30 +367,6 @@ export function PDV({
       : BUILD_PDV_CONTRATO_0144
         ? "Aguardando confirmação"
         : "Informado";
-
-  function presetPagamento(meio: string) {
-    if (modoRecebimento === "retirada") {
-      // A big button de meio só escolhe a forma prevista: nenhum valor é
-      // preenchido como recebido e nenhum adiantamento é presumido.
-      setFormaPrevista(meio);
-      return;
-    }
-    const valor = calc.total > 0 ? String(Math.round(calc.total * 100) / 100) : "";
-    setPagtos((prev) => {
-      // Uma confirmação já dada nunca é descartada ao escolher outra forma.
-      const preservados = prev.filter(
-        (p) => p.confirmado || (!p.valorAutomatico && (Number(p.valor) || 0) > 0),
-      );
-      if (preservados.length === 0) return [novoPagto(meio, valor, true)];
-      const sugestao = prev.find((p) => p.valorAutomatico && !p.confirmado);
-      if (sugestao) {
-        return prev.map((p) =>
-          p.id === sugestao.id ? { ...novoPagto(meio, valor, true), id: p.id } : p,
-        );
-      }
-      return [...prev, novoPagto(meio, "", false)];
-    });
-  }
 
   function dividirPagamento() {
     const falta = Math.max(0, Math.round((calc.total - somaPagtos) * 100) / 100);
@@ -824,9 +782,9 @@ export function PDV({
       onSair={sair}
     >
       <div className="admin-pdv-l1 l1-pdv-preview flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="grid flex-1 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="pdv-grade grid flex-1 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_400px]">
         {/* Catálogo */}
-        <main className="min-w-0 space-y-3">
+        <main className="pdv-catalogo-coluna min-w-0 space-y-3">
           {/* Cabeçalho do módulo (como na referência) */}
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4A94A] bg-[#121110] px-4 py-3 shadow-card">
             <div className="flex items-center gap-3">
@@ -900,7 +858,7 @@ export function PDV({
                     }}
                     className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                       ativo
-                        ? "erp-btn-gold border-[#D4A94A] bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] text-[#14120C]"
+                        ? "erp-btn-gold border-[#ffd252] bg-[#ffd252] text-[#17110a]"
                         : "border-[#2A2721] bg-[#17150F] text-[#C9C2B8] hover:border-[#D4A94A]/60 hover:text-[#F2CE6B]"
                     }`}
                   >
@@ -913,18 +871,7 @@ export function PDV({
           </section>
           {painel === "venda" && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#D4A94A] bg-gradient-to-br from-[#241E12] to-[#141310] px-4 py-2.5 shadow-card">
-                  <p className="font-display text-base font-bold leading-tight text-[#F2CE6B]">
-                    Salgados sempre fresquinhos e deliciosos!
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#D4A94A] bg-[#121110] px-4 py-2.5 shadow-card">
-                  <p className="font-display text-base font-bold text-[#F2CE6B]">COMBOS ESPECIAIS</p>
-                  <p className="text-[11px] text-[#A09A8E]">Mais sabor, mais economia!</p>
-                </div>
-              </div>
-              <div className="mt-3 grid max-h-[calc(100vh-320px)] min-h-[320px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label="Catálogo de produtos">
+              <div className="pdv-catalogo-lista grid min-h-0 grid-cols-2 gap-3 pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label="Catálogo de produtos">
                 {grade.map((p: any) => {
                   const slug = slugPorCategoria.get(p.categoria_id) ?? "";
                   return (
@@ -946,7 +893,7 @@ export function PDV({
                           <p className="break-words text-sm font-semibold text-foreground">{p.nome}</p>
                           <p className="text-sm font-bold text-[#F2CE6B]">{brl(precoFinal(p))}</p>
                         </div>
-                        <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#D4A94A] bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] text-[#14120C] transition-transform group-hover:scale-105">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#ffd252] bg-[#ffd252] text-[#17110a] transition-transform group-hover:scale-105">
                           <Plus className="size-4" />
                         </span>
                       </div>
@@ -1035,55 +982,12 @@ export function PDV({
         </main>
 
         {/* Comanda e recebimento — F1-05 a F1-08 */}
-        <aside className="min-w-0">
+        <aside className="pdv-comanda-coluna min-w-0">
           <RecebimentoPdvVisualV01
             compacto
-            indicadores={[
-              {
-                titulo: "Total da comanda",
-                valor: brl(calc.total),
-                detalhe:
-                  quantidadeItens > 0
-                    ? `${quantidadeItens} ${quantidadeItens === 1 ? "item" : "itens"} · ${modoRecebimento === "retirada" ? "retirada no balcão" : "recebimento imediato"}`
-                    : "Comanda vazia",
-                icone: ShoppingBag,
-              },
-              {
-                titulo: "Recebido confirmado",
-                valor: brl(avaliacaoPagamento.valorRecebidoCentavos / 100),
-                detalhe: "Somente pagamentos confirmados",
-                icone: Wallet,
-              },
-              {
-                titulo: "Saldo a receber",
-                valor: brl(avaliacaoPagamento.saldoRestanteCentavos / 100),
-                detalhe:
-                  modoRecebimento === "retirada"
-                    ? `Forma prevista: ${formaPrevista}`
-                    : "Pagamento no balcão",
-                icone: CreditCard,
-              },
-              {
-                titulo: "Caixa físico",
-                valor: preview ? "Prévia" : sessaoCaixaPdv ? "Aberto" : "Fechado",
-                detalhe: sessaoCaixaPdv
-                  ? `Aberto desde ${dataHora(sessaoCaixaPdv.aberta_em)}`
-                  : "Sem sessão de caixa",
-                icone: Banknote,
-              },
-              ...(trocoTotal > 0
-                ? [
-                    {
-                      titulo: "Troco a devolver",
-                      valor: brl(trocoTotal),
-                      detalhe: "Não entra no valor do pedido",
-                      icone: Wallet,
-                    },
-                  ]
-                : []),
-            ]}
+            indicadores={[]}
             tituloItens={`Comanda #${comandaN}`}
-            tituloConferencia={tituloRecebimento}
+            tituloConferencia="Pagamento"
             itens={
               <>
           <div className="flex items-center justify-between">
@@ -1167,9 +1071,9 @@ export function PDV({
               )}
             </p>
           </div>
-          <div className="erp-btn-gold mt-2 flex items-center justify-between rounded-xl px-4 py-3 text-[#14120C]">
-            <b className="uppercase tracking-wide">Total</b>
-            <b className="font-display text-xl">{brl(calc.total)}</b>
+          <div className="mt-2 flex items-center justify-between rounded-xl border border-[#4e5861] bg-[#10171d] px-4 py-2.5">
+            <b className="uppercase tracking-wide text-[#bac5cc]">Total do pedido</b>
+            <b className="font-display text-xl text-[#ffd252]">{brl(calc.total)}</b>
           </div>
           <details className="mt-2 rounded-xl border border-[#2A2721] bg-[#17150F] text-sm">
             <summary className="cursor-pointer px-3 py-2 font-semibold text-[#C9C2B8]">
@@ -1231,22 +1135,15 @@ export function PDV({
             }
             conferencia={
               <>
-          <div className="rounded-lg border border-border bg-muted/20 p-2 text-[11px] leading-relaxed text-muted-foreground">
-            <p>
-              Caixa:{" "}
-              <strong className={sessaoCaixaPdv ? "text-[#21835D]" : "text-[#DC2626]"}>
-                {preview
-                  ? "prévia visual"
-                  : sessaoCaixaPdv
-                    ? `aberto desde ${dataHora(sessaoCaixaPdv.aberta_em)}`
-                    : "fechado"}
-              </strong>
-            </p>
-            <p className="mt-1">
-              Valor informado não é recebimento. Só a confirmação explícita na finalização
-              registra o pagamento no ledger. Pagar na retirada mantém o pedido pendente,
-              sem evento financeiro nem movimentação de caixa.
-            </p>
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">
+              Caixa {preview ? "em prévia" : sessaoCaixaPdv ? "aberto" : "fechado"}
+            </span>
+            {sessaoCaixaPdv && !preview ? (
+              <span className="text-xs text-muted-foreground">
+                desde {dataHora(sessaoCaixaPdv.aberta_em)}
+              </span>
+            ) : null}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Momento do pagamento">
             {(
@@ -1333,88 +1230,114 @@ export function PDV({
           ) : null}
           {camposPagamentoVisiveis ? (
             <>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {(
-              [
-                { id: "dinheiro", label: "Dinheiro", icon: Banknote },
-                { id: "pix", label: "PIX", icon: QrCode },
-                { id: "credito", label: "Cartão", icon: CreditCard },
-              ] as const
-            ).map((m) => {
-              const selecionado = pagtos.length === 1 && pagtos[0]?.meio === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => presetPagamento(m.id)}
-                  className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl border py-2.5 text-xs font-bold transition-colors ${
-                    selecionado
-                      ? "erp-btn-gold border-[#D4A94A] bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] text-[#14120C]"
-                      : "border-[#2A2721] bg-[#17150F] text-[#C9C2B8] hover:border-[#D4A94A]/60 hover:text-[#F2CE6B]"
-                  }`}
-                >
-                  <m.icon
-                    className={`size-5 ${selecionado ? "text-[#14120C]" : "text-[#C9A24B]"}`}
-                  />
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-2 space-y-1.5 text-sm">
-            <p className="text-[11px] font-semibold text-[#C9C2B8]">
-              {modoRecebimento === "retirada"
-                ? "Pagamentos já recebidos (opcional) — valores em reais"
-                : "Pagamentos recebidos agora — valores em reais"}
+          <div className="mt-2 space-y-2 text-sm">
+            <p className="text-[13px] font-semibold text-[#C9C2B8]">Forma de pagamento</p>
+            <p className="text-xs text-muted-foreground">
+              Valor informado não é recebimento: confirme cada linha.
             </p>
             {pagtos.map((p) => (
-              <div key={p.id} className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={p.meio}
-                  onChange={(e) => {
-                    const meio = e.target.value;
-                    setPagtos((prev) =>
-                      prev.map((x) =>
-                        x.id === p.id
-                          ? { ...x, meio, entregue: "", confirmado: false }
-                          : x,
-                      ),
-                    );
-                  }}
-                  className="rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                  aria-label="Meio de pagamento"
-                >
-                  <option value="pix">Pix</option>
-                  <option value="credito">Crédito</option>
-                  <option value="debito">Débito</option>
-                  <option value="dinheiro">Dinheiro</option>
-                </select>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={p.valor}
-                  onChange={(e) =>
-                    setPagtos((prev) =>
-                      prev.map((x) =>
-                        x.id === p.id
-                          ? {
-                              ...x,
-                              valor: e.target.value,
-                              confirmado: false,
-                              valorAutomatico: false,
-                            }
-                          : x,
-                      ),
-                    )
-                  }
-                  placeholder="0,00"
-                  className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                  aria-label="Valor líquido do pagamento em reais"
-                  title="Valor líquido do pagamento — não é o dinheiro entregue"
-                />
+              <div key={p.id} className="pdv-linha-pagamento grid gap-2 rounded-lg border border-border bg-muted/20 p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <select
+                    value={p.meio}
+                    onChange={(e) => {
+                      const meio = e.target.value;
+                      setPagtos((prev) =>
+                        prev.map((x) =>
+                          x.id === p.id
+                            ? { ...x, meio, entregue: "", confirmado: false }
+                            : x,
+                        ),
+                      );
+                    }}
+                    className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-2 text-sm"
+                    aria-label={`Forma de pagamento: ${PAGAMENTO_LABEL[p.meio] ?? p.meio}`}
+                  >
+                    <option value="pix">Pix</option>
+                    <option value="credito">Crédito</option>
+                    <option value="debito">Débito</option>
+                    <option value="dinheiro">Dinheiro</option>
+                  </select>
+                  {pagtos.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPagtos((prev) =>
+                          prev.length > 1 ? prev.filter((x) => x.id !== p.id) : prev,
+                        )
+                      }
+                      className="grid size-9 shrink-0 place-items-center rounded-md border border-input text-sm"
+                      aria-label={`Remover pagamento ${PAGAMENTO_LABEL[p.meio] ?? p.meio}`}
+                    >
+                      ✕
+                    </button>
+                  ) : null}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="grid gap-1 text-xs text-muted-foreground">
+                    Valor do pagamento
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={p.valor}
+                      onChange={(e) =>
+                        setPagtos((prev) =>
+                          prev.map((x) =>
+                            x.id === p.id
+                              ? {
+                                  ...x,
+                                  valor: e.target.value,
+                                  confirmado: false,
+                                  valorAutomatico: false,
+                                }
+                              : x,
+                          ),
+                        )
+                      }
+                      placeholder="0,00"
+                      className="min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm"
+                      aria-label="Valor líquido do pagamento em reais"
+                      title="Valor líquido do pagamento — não é o dinheiro entregue"
+                    />
+                  </label>
+                  {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
+                    <label className="grid gap-1 text-xs text-muted-foreground">
+                      Dinheiro entregue
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={p.entregue}
+                        onChange={(e) =>
+                          setPagtos((prev) =>
+                            prev.map((x) =>
+                              x.id === p.id
+                                ? {
+                                    ...x,
+                                    entregue: e.target.value,
+                                    confirmado: false,
+                                    valorAutomatico: false,
+                                  }
+                                : x,
+                            ),
+                          )
+                        }
+                        placeholder="0,00"
+                        className="min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm"
+                        aria-label="Valor entregue pelo cliente em reais"
+                      />
+                    </label>
+                  ) : null}
+                </div>
+                {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-[#ffd252]/50 bg-[#ffd252]/10 px-2 py-1.5 text-sm">
+                    <span>Troco a devolver</span>
+                    <b className="text-[#ffd252]">{brl(trocoLinha(p))}</b>
+                  </div>
+                ) : null}
                 {BUILD_PDV_CONTRATO_0144 ? (
-                  <label className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
+                  <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#f5f7fa]">
                     <input
                       type="checkbox"
                       checked={p.confirmado}
@@ -1431,117 +1354,41 @@ export function PDV({
                           ),
                         )
                       }
+                      className="size-4"
                       aria-label={
                         p.meio === "dinheiro" || modoRecebimento === "retirada"
                           ? "Recebi agora"
                           : "Pagamento confirmado"
                       }
                     />
-                    {p.meio === "dinheiro" || modoRecebimento === "retirada"
-                      ? "Recebi agora"
-                      : "Confirmado"}
+                    {situacaoLinhaPagamento(p)}
                   </label>
-                ) : null}
-                {BUILD_PDV_CONTRATO_0144 && p.meio === "dinheiro" ? (
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={p.entregue}
-                    onChange={(e) =>
-                      setPagtos((prev) =>
-                        prev.map((x) =>
-                          x.id === p.id
-                            ? {
-                                ...x,
-                                entregue: e.target.value,
-                                confirmado: false,
-                                valorAutomatico: false,
-                              }
-                            : x,
-                        ),
-                      )
-                    }
-                    placeholder="Entregue R$"
-                    className="w-24 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-                    aria-label="Valor entregue pelo cliente em reais"
-                  />
-                ) : null}
-                <p className="w-full pl-1 text-[11px] text-[#A09A8E]">
-                  Pagamento {brl(Number(p.valor) || 0)}
-                  {p.meio === "dinheiro"
-                    ? ` · Entregue ${brl(Number(p.entregue) || 0)} · Troco ${brl(trocoLinha(p))}`
-                    : ""}
-                </p>
-                {pagtos.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPagtos((prev) =>
-                        prev.length > 1 ? prev.filter((x) => x.id !== p.id) : prev,
-                      )
-                    }
-                    className="rounded-md border border-input px-2 py-1.5 text-sm"
-                    aria-label="Remover pagamento"
-                  >
-                    ✕
-                  </button>
                 ) : null}
               </div>
             ))}
-            <div className="mt-2 grid gap-1 rounded-lg border border-border bg-muted/20 p-2 text-sm" aria-live="polite">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground">Total da comanda</span>
-                <strong>{brl(calc.total)}</strong>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground">Valor informado</span>
-                <strong>{brl(valorInformadoCentavos / 100)}</strong>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="pdv-resumo-financeiro mt-1 grid gap-1 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm" aria-live="polite">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Recebido confirmado</span>
                 <strong className="text-[#63eb9e]">{brl(avaliacaoPagamento.valorRecebidoCentavos / 100)}</strong>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground">Troco previsto</span>
-                <strong>{brl(trocoTotal)}</strong>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Saldo restante</span>
+                <strong className={
+                  avaliacaoPagamento.saldoRestanteCentavos > 0
+                    ? "text-[#ffd252]"
+                    : "text-[#63eb9e]"
+                }>{brl(avaliacaoPagamento.saldoRestanteCentavos / 100)}</strong>
               </div>
+              {trocoTotal > 0 ? (
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-1">
+                  <span className="text-muted-foreground">Troco a devolver</span>
+                  <strong className="text-[#ffd252]">{brl(trocoTotal)}</strong>
+                </div>
+              ) : null}
             </div>
             {acimaDoTotal ? (
               <p role="alert" className="mt-2 rounded-lg border border-[#ff8790]/60 bg-[#ff8790]/10 px-2 py-1.5 text-sm font-semibold text-[#ff8790]">
                 Valor informado acima do total da comanda. Ajuste antes de finalizar.
-              </p>
-            ) : null}
-            {pagtos.length > 0 ? (
-              <div className="mt-2 grid gap-1.5">
-                {pagtos.map((p) => (
-                  <div
-                    key={`resumo-${p.id}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/10 px-2 py-1.5 text-sm"
-                  >
-                    <span className="font-semibold">{PAGAMENTO_LABEL[p.meio] ?? p.meio}</span>
-                    <span>
-                      {brl(Number(p.valor) || 0)}
-                      {p.meio === "dinheiro"
-                        ? ` · entregue ${brl(Number(p.entregue) || 0)} · troco ${brl(trocoLinha(p))}`
-                        : ""}
-                    </span>
-                    <span className={p.confirmado ? "text-[#63eb9e]" : "text-[#ffd252]"}>
-                      {situacaoLinhaPagamento(p)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {trocoTotal > 0 ? (
-              <div className="flex items-center justify-between rounded-xl border border-[#35C97C]/45 bg-[#35C97C]/12 px-3 py-2">
-                <span className="text-sm font-semibold text-[#C9C2B8]">Troco a devolver</span>
-                <b className="text-2xl text-[#35C97C]">{brl(trocoTotal)}</b>
-              </div>
-            ) : null}
-            {modoRecebimento === "retirada" ? (
-              <p className="text-[11px] text-[#A09A8E]">
-                Saldo restante {brl(avaliacaoPagamento.saldoRestanteCentavos / 100)} · Previsto: {formaPrevista}
               </p>
             ) : null}
             <div className="flex items-center justify-between">
@@ -1581,29 +1428,26 @@ export function PDV({
           </div>
             </>
           ) : null}
-          <Button
-            onClick={finalizar}
-            disabled={enviando || itens.length === 0}
-            className="erp-btn-gold mt-3 w-full min-h-[56px] rounded-xl border border-[#D4A94A] bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] text-base font-bold uppercase tracking-wide text-[#14120C] hover:brightness-105"
-          >
-            Registrar pedido
-          </Button>
-          {inconcluso ? (
+          <div className="pdv-acoes-fixas">
             <Button
-              type="button"
-              variant="outline"
-              onClick={consultarInconcluso}
-              disabled={enviando}
-              className="mt-2 w-full text-xs"
+              onClick={finalizar}
+              disabled={enviando || itens.length === 0}
+              className="erp-btn-gold w-full min-h-[56px] rounded-xl border border-[#ffd252] bg-[#ffd252] text-base font-bold uppercase tracking-wide text-[#17110a] hover:brightness-105"
             >
-              Consultar chaves sem registrar nova cobrança
+              Registrar pedido
             </Button>
-          ) : null}
-          {pagtos.some((p) => p.meio === "pix" && (Number(p.valor) || 0) > 0) && (
-            <p className="mt-1 text-center text-[11px] text-[#A09A8E]">
-              Pix imprime após confirmação do pagamento.
-            </p>
-          )}
+            {inconcluso ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={consultarInconcluso}
+                disabled={enviando}
+                className="mt-2 w-full text-xs"
+              >
+                Consultar chaves sem registrar nova cobrança
+              </Button>
+            ) : null}
+          </div>
               </>
             }
           />

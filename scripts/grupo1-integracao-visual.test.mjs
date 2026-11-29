@@ -69,6 +69,15 @@ test("Conferência manual — ajustes visuais e operacionais da Fase 1", () => {
   const css = readFileSync("src/components/admin/visual-v01.css", "utf8");
   assert.match(css, /\.admin-pdv-l1/);
   assert.match(css, /visual-v01-resumo-compacto/);
+  // Compactação definitiva: painel único, colunas com rolagem própria e sem banners.
+  assert.match(pdv, /pdv-grade/);
+  assert.match(pdv, /pdv-catalogo-lista/);
+  assert.match(pdv, /pdv-acoes-fixas/);
+  assert.doesNotMatch(pdv, /Salgados sempre fresquinhos/);
+  assert.doesNotMatch(pdv, /COMBOS ESPECIAIS/);
+  assert.doesNotMatch(pdv, /bg-gradient/);
+  assert.match(css, /pdv-app-frame/);
+  assert.match(css, /overscroll-behavior: contain/);
 
   // F1-02/F1-03/F1-04: estado do caixa, diferença destacada e confirmação
   // explícita nas movimentações internas.
