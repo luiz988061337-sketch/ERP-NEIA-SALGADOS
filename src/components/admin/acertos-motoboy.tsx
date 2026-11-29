@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { reaisParaCentavos } from "@/lib/financeiro-pagamentos";
 import { brl } from "@/lib/format";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { ClipboardCheck, Clock, Truck } from "lucide-react";
+import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 
 type Conferencia = {
   base_erp: {
@@ -83,6 +85,7 @@ function PainelAcertos({ usuario, admin, financeiro }: { usuario: string; admin:
   const trava = useRef(false);
   const tentativas = useRef(new Map<string, string>());
   const [retorno, setRetorno] = useState("");
+  const [selecionado, setSelecionado] = useState("");
   const query = useQuery({
     queryKey: ["fin-acertos-motoboy", usuario, pagina],
     queryFn: async () => {
@@ -162,14 +165,73 @@ function PainelAcertos({ usuario, admin, financeiro }: { usuario: string; admin:
     }, "p_chave");
   }
 
+  const acertos = query.data?.acertos ?? [];
+  const turnos = query.data?.turnos ?? [];
+  const acertoAtual = acertos.find((item) => selecionado === "rota-" + item.id);
+  const turnoAtual = turnos.find((item) => selecionado === "turno-" + item.id);
+  const selecaoVisivel = acertoAtual || turnoAtual ? selecionado
+    : turnos[0] ? "turno-" + turnos[0].id
+    : acertos[0] ? "rota-" + acertos[0].id : "";
+
   return (
     <div className="mt-4 space-y-4">
       <Button variant="outline" disabled={processando || query.isFetching} onClick={() => void query.refetch()}>Atualizar lista</Button>
       {query.isPending && <p role="status">Carregando acertos e turnos…</p>}
       {query.isError && <p role="alert">A consulta de acertos está indisponível neste ambiente.</p>}
       {retorno && <p role="status" className="rounded-lg border p-3">{retorno}</p>}
-      {query.data?.acertos.map((a) => (
-        <section key={a.id} className="space-y-3 rounded-lg border p-3">
+      {query.data && (
+        <div className="visual-v01-cards">
+          <IndicadorVisual icone={Clock} titulo="Turnos nesta página" valor={turnos.length} />
+          <IndicadorVisual icone={Truck} titulo="Acertos de rota nesta página" valor={acertos.length} />
+          <IndicadorVisual icone={ClipboardCheck} titulo="Aguardando registro de pagamento"
+            valor={turnos.filter((turno) => turno.status === "pagamento_solicitado").length} />
+        </div>
+      )}
+      <div className="visual-v01-grade">
+        <div className="min-w-0 space-y-3">
+          <PainelVisual icone={Clock} titulo="Turnos para conferência">
+            {turnos.length ? (
+              <div className="overflow-x-auto">
+                <table className="visual-v01-tabela min-w-[420px]">
+                  <thead><tr><th>Motoboy</th><th>Data</th><th>Valor devido</th><th>Situação</th></tr></thead>
+                  <tbody>{turnos.map((turno) => (
+                    <tr key={turno.id}>
+                      <td><button type="button" className="text-left font-semibold aria-pressed:text-[var(--visual-ouro)]"
+                        aria-pressed={selecaoVisivel === "turno-" + turno.id} onClick={() => setSelecionado("turno-" + turno.id)}>
+                        {query.data?.nomes.get(turno.motoboy_id) ?? "Motoboy não identificado"}
+                      </button></td>
+                      <td>{turno.data_turno}</td>
+                      <td>{brl(turno.valor_devido_motoboy)}</td>
+                      <td>{turno.status === "aberto" ? "Aguardando autorização" : "Aguardando pagamento"}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="text-sm text-muted-foreground">{query.isSuccess ? "Nenhum turno nesta página." : "—"}</p>}
+          </PainelVisual>
+          <PainelVisual icone={Truck} titulo="Acertos de rota">
+            {acertos.length ? (
+              <div className="overflow-x-auto">
+                <table className="visual-v01-tabela min-w-[360px]">
+                  <thead><tr><th>Rota</th><th>Motoboy</th><th>Situação</th></tr></thead>
+                  <tbody>{acertos.map((acerto) => (
+                    <tr key={acerto.id}>
+                      <td><button type="button" className="text-left font-semibold aria-pressed:text-[var(--visual-ouro)]"
+                        aria-pressed={selecaoVisivel === "rota-" + acerto.id} onClick={() => setSelecionado("rota-" + acerto.id)}>
+                        {acerto.numero || acerto.rota_id}
+                      </button></td>
+                      <td>{query.data?.nomes.get(acerto.motoboy_id) ?? "Motoboy não identificado"}</td>
+                      <td>{acerto.status.replaceAll("_", " ")}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="text-sm text-muted-foreground">{query.isSuccess ? "Nenhum acerto nesta página." : "—"}</p>}
+          </PainelVisual>
+        </div>
+        <PainelVisual icone={ClipboardCheck} titulo="Conferência">
+      {acertos.map((a) => (
+        <section key={a.id} hidden={selecaoVisivel !== "rota-" + a.id} className="space-y-3 rounded-lg border p-3">
           <h3 className="break-all font-semibold">Acerto da rota {a.numero || a.rota_id}</h3>
           <p>{query.data?.nomes.get(a.motoboy_id) ?? "Motoboy não identificado"} · {a.status.replaceAll("_", " ")}</p>
           {a.conferencia && (
@@ -218,8 +280,8 @@ function PainelAcertos({ usuario, admin, financeiro }: { usuario: string; admin:
           )}
         </section>
       ))}
-      {query.data?.turnos.map((t) => (
-        <section key={t.id} className="space-y-3 rounded-lg border p-3">
+      {turnos.map((t) => (
+        <section key={t.id} hidden={selecaoVisivel !== "turno-" + t.id} className="space-y-3 rounded-lg border p-3">
           <h3 className="font-semibold">Turno de {t.data_turno} · {brl(t.valor_devido_motoboy)}</h3>
           <p>Beneficiário: {query.data?.nomes.get(t.motoboy_id) ?? "Motoboy não identificado"}</p>
           <p className="break-all">Protocolo {t.id} · {t.status === "aberto" ? "Aguardando autorização" : "Aguardando registro do pagamento"}</p>
@@ -252,7 +314,9 @@ function PainelAcertos({ usuario, admin, financeiro }: { usuario: string; admin:
           )}
         </section>
       ))}
-      {query.data && query.data.acertos.length + query.data.turnos.length === 0 && <p>Nenhuma pendência nesta página.</p>}
+          {!selecaoVisivel && <p className="text-sm text-muted-foreground">Selecione um turno ou um acerto para conferir.</p>}
+        </PainelVisual>
+      </div>
       {query.data && (pagina > 0 || query.data.acertos.length === 20 || query.data.turnos.length === 20) && (
         <nav aria-label="Páginas de acertos e turnos" className="flex gap-2">
           <Button variant="outline" disabled={pagina === 0 || processando} onClick={() => setPagina(pagina - 1)}>Anterior</Button>
