@@ -43,6 +43,7 @@ import {
 } from "@/lib/situacao-salgados";
 import { EstoqueCategorias, FotoSabor, formatarQuantidade } from "./salgados-categorias";
 import { HistoricoSalgados } from "./salgados-historico";
+import { EstoqueVisualV01, visoesEstoque, type VisaoEstoque } from "./salgados-visual-v01";
 import { OrganizadorSabores } from "./salgados-organizador";
 import "./salgados-admin.css";
 
@@ -265,6 +266,7 @@ type Janela =
   | "foto";
 
 export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => void }) {
+  const [visao, setVisao] = useState<VisaoEstoque>("Visão geral");
   const [janela, setJanela] = useState<Janela>();
   const [organizando, setOrganizando] = useState(false);
   const [chave, setChave] = useState("");
@@ -514,14 +516,14 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
   }
 
   return (
-    <div data-testid="estoque-salgados" className="neia-a01 est-salgados-painel">
+    <div data-testid="estoque-salgados" className={visao === "Visão geral" ? "neia-a01 est-salgados-painel" : "neia-a01 est-salgados-painel visual-v01"}>
       <header className="neia-a01-cabecalho">
         <div className="est-salgados-titulo">
           <span>
             <Snowflake size={26} aria-hidden />
           </span>
           <div>
-            <h1>Estoque de Salgados</h1>
+            <h1>{visao === "Visão geral" ? "Estoque de Salgados" : "Estoque de Salgados — " + visao}</h1>
             <p>Controle por sabor, lotes, reservas e movimentações.</p>
           </div>
         </div>
@@ -545,6 +547,13 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
           )}
         </div>
       </header>
+      {!ehModoDemo() && (
+        <nav className="visual-v01 visual-v01-abas est-salgados-abas-v01" aria-label="Visões do estoque">
+          {visoesEstoque.map((item) => (
+            <button key={item} type="button" aria-current={item === visao ? "page" : undefined} onClick={() => setVisao(item)}>{item}</button>
+          ))}
+        </nav>
+      )}
       {isPending && <p role="status">Carregando estoque e reservas…</p>}
       {isError && (
         <p role="alert">
@@ -552,7 +561,24 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
           <button onClick={() => void refetch()}>Tentar novamente</button>
         </p>
       )}
-      {!isPending && !isError && (
+      {!isPending && !isError && visao !== "Visão geral" && (
+        <EstoqueVisualV01
+          key={visao}
+          visao={visao}
+          linhas={linhas}
+          hoje={hoje}
+          confirmado={(sabor) => !!sabor.produto && idsConfirmados.get(sabor.chave) === sabor.produto.id}
+          podeMovimentar={podeMovimentar}
+          abrirPerda={() => abrir("perda")}
+          abrirInventario={() => abrir("ajuste")}
+          abrirMovimentos={() => setVisao("Movimentações")}
+          abrirProduto={(sabor) => abrir("detalhes", sabor)}
+          pedidoLabel={pedidoLabel}
+          historicoProdutos={historicoProdutos}
+          formatoData={formatarData}
+        />
+      )}
+      {!isPending && !isError && visao === "Visão geral" && (
         <>
           <EstoqueCategorias
             sabores={linhas}

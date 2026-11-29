@@ -3,12 +3,14 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { CalendarDays, ClipboardList, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRoles, useSession } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { CrmResumo, PaginacaoClientes } from "@/components/admin/crm-resumo";
+import { PaginacaoClientes } from "@/components/admin/crm-resumo";
+import { CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import "@/components/comercial-preview/comercial.css";
 import { DarkTable, DarkTableRow, SectionCard } from "@/components/admin/erp-ui";
 import { brl, dataHora } from "@/lib/format";
@@ -67,6 +69,7 @@ function Clientes() {
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [pagina, setPagina] = useState(1);
   const [detalhe, setDetalhe] = useState<CustomerStats | null>(null);
+  const [clienteEmFoco, setClienteEmFoco] = useState<string>();
 
   const { data: nascMap } = useQuery({
     queryKey: ["crm-aniversarios"],
@@ -131,8 +134,13 @@ function Clientes() {
   const porPagina = 10;
   const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(filtrados.length / porPagina)));
   const visiveis = filtrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
-  const vip = settings && clientes?.filter((c) => isVipCfg(c.total_gasto, c.total_pedidos, settings)).length;
-  const novos = clientes?.filter((c) => c.segmento === "novo").length;
+  const clienteResumo = visiveis.find((cliente) => cliente.telefone_norm === clienteEmFoco) ?? visiveis[0];
+  const faixas = [
+    { titulo: "Clientes ativos", minimo: 0, maximo: 29 },
+    { titulo: "30–59 dias", minimo: 30, maximo: 59 },
+    { titulo: "60–89 dias", minimo: 60, maximo: 89 },
+    { titulo: "90 dias ou mais", minimo: 90, maximo: Infinity },
+  ];
   const inativos30 = (clientes ?? []).filter((c) => (c.dias_sem_comprar ?? 0) >= 30).length;
 
   function toggleTodos() {
@@ -160,14 +168,11 @@ function Clientes() {
 
   return (
     <>
-      <div className="comercial-preview">
-      <div className="com-content">
-        <CrmResumo
-          descricao="Acompanhe o histórico de compras e organize a reativação."
-          total={clientes?.length ?? "—"}
-          inativos={clientes ? inativos30 : "—"}
-          vip={vip ?? "—"}
-          novos={novos ?? "—"}
+      <div className="comercial-preview min-w-0 visual-v01">
+      <div className="com-content space-y-4">
+        <CabecalhoVisual
+          titulo="Clientes e Comercial"
+          descricao="Consulte pedidos, frequência de compra e oportunidades de reativação"
           acoes={
             <div className="flex flex-wrap gap-2">
               <Button
@@ -198,11 +203,25 @@ function Clientes() {
                 <Link to="/admin" hash="pedidos">Pedidos</Link>
               </Button>
               <Button asChild>
-                <Link to="/campanhas">📣 Campanhas</Link>
+                <Link to="/campanhas">Campanhas</Link>
               </Button>
             </div>
           }
         />
+        <nav className="visual-v01-abas" aria-label="Clientes e Comercial">
+          <button type="button" aria-current="page">Clientes</button>
+          <a className="inline-flex min-h-[38px] items-center px-3" href="#crm-segmento">Segmentos</a>
+          <Button asChild variant="ghost"><Link to="/campanhas" hash="campanhas">Campanhas</Link></Button>
+          <Button asChild variant="ghost"><Link to="/admin" hash="avaliacoes">Avaliações</Link></Button>
+        </nav>
+        <div className="visual-v01-cards">
+          {faixas.map(({ titulo, minimo, maximo }) => (
+            <IndicadorVisual key={titulo} icone={minimo === 0 ? Users : CalendarDays} titulo={titulo}
+              detalhe={minimo === 0 ? "Última compra nos últimos 29 dias" : "Tempo desde a última compra"}
+              valor={erroClientes || !clientes ? "—" : clientes.filter(({ dias_sem_comprar: dias }) =>
+                dias != null && dias >= minimo && dias <= maximo).length} />
+          ))}
+        </div>
 
         {inativos30 > 0 ? (
           <p className="mt-3 rounded-xl border border-amber-300 bg-amber-950/30 p-3 text-sm text-amber-200">
@@ -219,7 +238,8 @@ function Clientes() {
           </p>
         ) : null}
 
-        <SectionCard titulo="Lista de clientes e segmentação" bodyClassName="p-0">
+        <div className="visual-v01-grade">
+        <PainelVisual titulo="Carteira de clientes" icone={Users}>
         <div className="com-filtros grid gap-3 p-4 md:grid-cols-3 xl:grid-cols-6">
           <div className="space-y-1.5">
             <Label htmlFor="crm-busca">Buscar cliente</Label>
@@ -331,6 +351,7 @@ function Clientes() {
             "Segmento",
             "Produtos favoritos",
             "Pedidos",
+            "Ticket médio",
             "Total",
             "Detalhes",
           ]}
@@ -361,7 +382,11 @@ function Clientes() {
                 <td className={cn("px-2.5 py-2", c.opt_out && "opacity-70")}>
                   <div className="com-cliente">
                     <span className="com-iniciais" aria-hidden>{(c.nome_fantasia || c.nome).trim().split(/\s+/).slice(0, 2).map((parte) => parte[0]).join("").toUpperCase()}</span>
-                    <span><b>{c.nome_fantasia || c.nome}</b><small>{c.telefone_display}</small></span>
+                    <span>
+                      <button type="button" className="text-left font-bold" aria-pressed={clienteResumo?.telefone_norm === c.telefone_norm}
+                        onClick={() => setClienteEmFoco(c.telefone_norm)}>{c.nome_fantasia || c.nome}</button>
+                      <small>{c.telefone_display}</small>
+                    </span>
                   </div>
                 </td>
                 <td className="px-2.5 py-2 text-sm text-muted-foreground">
@@ -383,6 +408,7 @@ function Clientes() {
                 </td>
                 <td className="px-2.5 py-2 text-sm">{c.produtos_top.length ? c.produtos_top.join(", ") : "—"}</td>
                 <td className="px-2.5 py-2">{c.total_pedidos}</td>
+                <td className="px-2.5 py-2">{brl(c.ticket_medio)}</td>
                 <td className="px-2.5 py-2 font-semibold">{brl(c.total_gasto)}</td>
                 <td className="px-2.5 py-2">
                   <Button size="sm" variant="outline" onClick={() => setDetalhe(c)}>
@@ -397,7 +423,20 @@ function Clientes() {
           <p className="com-vazio">Nenhum cliente neste filtro.</p>
         ) : null}
         <PaginacaoClientes total={filtrados.length} pagina={paginaAtual} porPagina={porPagina} onPagina={setPagina} />
-        </SectionCard>
+        </PainelVisual>
+        <aside className="space-y-3">
+          {clienteResumo && <PainelVisual icone={ClipboardList} titulo={clienteResumo.nome_fantasia || clienteResumo.nome}>
+            <dl className="visual-v01-detalhes">
+              <div><dt>Última compra</dt><dd>{clienteResumo.ultimo_pedido ? dataHora(clienteResumo.ultimo_pedido) : "—"}</dd></div>
+              <div><dt>Compras no histórico</dt><dd>{clienteResumo.total_pedidos}</dd></div>
+              <div><dt>Ticket médio</dt><dd>{brl(clienteResumo.ticket_medio)}</dd></div>
+              <div><dt>Segmento</dt><dd>{SEGMENTO_LABEL[clienteResumo.segmento]}</dd></div>
+              <div><dt>Preferência de contato</dt><dd>{clienteResumo.opt_out ? "Não enviar campanhas" : "Sem bloqueio registrado"}</dd></div>
+            </dl>
+            <Button type="button" variant="outline" onClick={() => setDetalhe(clienteResumo)}>Ver histórico do cliente</Button>
+          </PainelVisual>}
+        </aside>
+        </div>
         <RankingClientes nomes={nomesMap} />
         {detalhe ? (
           <DetalheCliente

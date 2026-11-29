@@ -1,5 +1,7 @@
 # RELATÓRIO — Etapa PDV / Balcão (réplica visual preto/dourado)
 
+> Em 28/11/2026 o proprietário aprovou as referências v01 F1-05 a F1-08. A [ficha de PDV e pagamentos](../projeto-diretor/aprovacao-visual-v01/pdv-pagamentos.md) registra o escopo de recebimento, troco, pagamentos múltiplos e pagamento parcial.
+
 Data: 2026-11-12 · Branch: `homologacao-finalizacao` · SHA: `d43d074`
 
 ---

@@ -3,6 +3,7 @@ import { CalendarDays, Star, UserRoundPlus, Users } from "lucide-react";
 import { MetricCard } from "./erp-ui";
 
 export function CrmResumo({
+  titulo = "Clientes — Segmentação e Reativação",
   descricao,
   total,
   inativos,
@@ -11,6 +12,7 @@ export function CrmResumo({
   rotuloVip = "Clientes VIP",
   acoes,
 }: {
+  titulo?: string;
   descricao: string;
   total: ReactNode;
   inativos: ReactNode;
@@ -24,7 +26,7 @@ export function CrmResumo({
       <header className="com-cabecalho flex-wrap">
         <span className="com-cabecalho-icone"><Users size={22} aria-hidden /></span>
         <div className="min-w-0 flex-1">
-          <h1>Clientes — Segmentação e Reativação</h1>
+          <h1>{titulo}</h1>
           <p>{descricao}</p>
         </div>
         {acoes}

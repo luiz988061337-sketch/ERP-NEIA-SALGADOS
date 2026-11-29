@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
-import { Clock, Link2, MapPin, Phone, Store } from "lucide-react";
+import { Clock, Link2, MapPin, Phone, Printer, Store, Truck } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +9,55 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MapView } from "@/components/map-view";
 import { mascararCep } from "@/lib/cep";
-import { enderecoLoja, type LojaConfig } from "@/lib/loja";
+import { enderecoLoja, prazosAtendimento, type LojaConfig } from "@/lib/loja";
+import { modoPorKm, useConfigEntrega } from "@/lib/config-entrega";
+import { brl } from "@/lib/format";
+import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
+
+export function ResumoLojaV01({ loja, abrirPrazos }: {
+  loja: LojaConfig;
+  abrirPrazos: () => void;
+}) {
+  const entrega = useConfigEntrega();
+  const prazos = prazosAtendimento(loja);
+  const taxaPorKm = entrega.data?.aceitar_entregas && modoPorKm(entrega.data)
+    ? `${brl(entrega.data.valor_por_km)}/km` : "—";
+  return (
+    <>
+      <div className="visual-v01-cards">
+        <IndicadorVisual titulo="Loja" icone={Store} valor={loja.nome || "—"} />
+        <IndicadorVisual titulo="Prazo de retirada" icone={Clock} valor={`${prazos.retiradaMin}–${prazos.retiradaMax} min`} />
+        <IndicadorVisual titulo="Prazo de entrega" icone={Truck} valor={`${prazos.entregaMin}–${prazos.entregaMax} min`} />
+        <IndicadorVisual titulo="Taxa por quilômetro" icone={MapPin} valor={taxaPorKm} />
+      </div>
+      <div className="visual-v01-grade">
+        <div className="min-w-0 space-y-3">
+          <PainelVisual titulo="Parâmetros da loja" icone={Store}>
+            <dl className="visual-v01-detalhes">
+              <div><dt>Endereço de retirada</dt><dd>{enderecoLoja(loja) || "—"}</dd></div>
+              <div><dt>Telefone</dt><dd>{loja.telefone || "—"}</dd></div>
+              <div><dt>Entrega</dt><dd>{entrega.data ? entrega.data.aceitar_entregas ? "Disponível" : "Desativada" : "—"}</dd></div>
+              <div><dt>Taxa mínima de entrega</dt><dd>{entrega.data?.taxa_minima_ativa ? brl(entrega.data.taxa_minima) : "—"}</dd></div>
+            </dl>
+            <Button type="button" variant="outline" onClick={abrirPrazos}>Conferir prazos e taxas</Button>
+          </PainelVisual>
+          <PainelVisual titulo="Canais da loja" icone={Link2}>
+            <dl className="visual-v01-detalhes">
+              <div><dt>Instagram</dt><dd>{loja.instagram ? "Cadastrado" : "—"}</dd></div>
+              <div><dt>Facebook</dt><dd>{loja.facebook ? "Cadastrado" : "—"}</dd></div>
+              <div><dt>Site</dt><dd>{loja.site ? "Cadastrado" : "—"}</dd></div>
+              <div><dt>Avaliações no Google</dt><dd>{loja.google_avaliacao ? "Link cadastrado" : "—"}</dd></div>
+            </dl>
+          </PainelVisual>
+        </div>
+        <PainelVisual titulo="Impressão" icone={Printer}>
+          <p className="text-muted-foreground">Consulte os trabalhos e as ações disponíveis na fila de impressão.</p>
+          <Button asChild className="visual-v01-acao"><Link to="/impressao">Ver fila de impressão</Link></Button>
+        </PainelVisual>
+      </div>
+    </>
+  );
+}
 
 /**
  * Aba Loja. Mantem os mesmos campos, ids, placeholders, textos de ajuda e

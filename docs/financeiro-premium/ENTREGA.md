@@ -1,5 +1,7 @@
 # Financeiro Premium — referências integradas
 
+> Em 28/11/2026 o proprietário aprovou as referências F1-01 a F1-04 da v01. A [ficha de Financeiro Premium e Caixa](../projeto-diretor/aprovacao-visual-v01/financeiro-premium-caixa.md) registra falta e sobra no fechamento, com justificativa obrigatória em caso de divergência.
+
 ## Estado e segurança
 
 - Branch `homologacao-finalizacao`, HEAD `53c173f72b832c937b459f1ec829b638d53f7b99`.

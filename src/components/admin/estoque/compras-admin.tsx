@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlertTriangle, ArrowRight, CircleDollarSign, ClipboardList, PackagePlus, Plus, Search, ShoppingCart, Truck } from "lucide-react";
-import { ERP_COLORS, PremiumKpi, PremiumPageHeader, PremiumSection, StatusBadge } from "@/components/admin/erp-ui";
+import { AlertTriangle, ArrowRight, CircleDollarSign, ClipboardList, PackagePlus, Plus, Search, Truck } from "lucide-react";
+import { ERP_COLORS, PremiumSection, StatusBadge } from "@/components/admin/erp-ui";
+import { CabecalhoVisual, IndicadorVisual } from "@/components/admin/visual-v01";
 import { brl } from "@/lib/format";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
@@ -204,10 +205,13 @@ export function ComprasAdmin() {
 
   return (
     <div className="min-w-0 space-y-5 pb-28">
-      <PremiumPageHeader icone={ShoppingCart} titulo="Compras Premium" subtitulo="Pedidos de compra e recebimentos de insumos" />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metricas.map((k) => <PremiumKpi key={k.rotulo} {...k} valor={k.icone === AlertTriangle || (compras && !isError) ? k.valor : "—"} />)}
+      <CabecalhoVisual titulo="Compras, Fornecedores e Insumos" descricao="Pedidos de compra, recebimentos e disponibilidade de insumos" />
+      <div className="visual-v01-cards">
+        {metricas.map((k) => <IndicadorVisual key={k.rotulo} icone={k.icone} titulo={k.rotulo} detalhe={k.detalhe}
+          valor={k.icone === AlertTriangle || (compras && !isError) ? k.valor : "—"} />)}
       </div>
+      <div className="visual-v01-grade">
+        <div className="space-y-3">
       <PremiumSection icone={ClipboardList} titulo="Pedidos de compra" subtitulo={compras && !isError ? filtradas.length + " pedidos na consulta" : undefined}
         acoes={<div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -222,11 +226,11 @@ export function ComprasAdmin() {
         {isError ? <p role="alert" className="flex flex-wrap items-center gap-2">Falha ao carregar as compras. <Button variant="outline" size="sm" onClick={() => void refetch()}>Tentar novamente</Button></p>
           : isPending ? <p role="status">Carregando compras…</p>
           : <div className="overflow-x-auto">
-            <table className="w-full min-w-[740px] border-collapse text-sm">
-              <thead><tr className="border-b border-[#D4A94A] bg-[#1B1811] text-left text-xs uppercase tracking-wide text-[#C9C2B8]">
+            <table className="visual-v01-tabela min-w-[590px]">
+              <thead><tr>
                 {["Pedido", "Fornecedor", "Recebimento", "Status", "Total", "Ação"].map((titulo) => <th key={titulo} scope="col" className="px-3 py-2.5">{titulo}</th>)}
               </tr></thead>
-              <tbody className="divide-y divide-[#2A2721]">{filtradas.map((c) => <tr key={c.id} className={focoId === c.id ? "bg-[#F2CE6B]/10" : "hover:bg-[#211F18]"}>
+              <tbody>{filtradas.map((c) => <tr key={c.id} className={focoId === c.id ? "bg-primary/10" : "hover:bg-accent/50"}>
                 <td className="px-3 py-3"><strong className="text-[#F2CE6B]">#{c.id.slice(0, 8)}</strong><small className="block text-muted-foreground">Criado em {new Date(c.created_at).toLocaleDateString("pt-BR")}</small></td>
                 <td className="px-3 py-3">{c.fornecedores?.nome ?? "—"}</td>
                 <td className="px-3 py-3">{c.recebida_em ? new Date(c.recebida_em).toLocaleDateString("pt-BR") : "—"}</td>
@@ -252,6 +256,8 @@ export function ComprasAdmin() {
         </form>
       </PremiumSection>
 
+        </div>
+        <div className="min-w-0 space-y-3">
       {foco && (
         <PremiumSection icone={PackagePlus} titulo="Recebimento e acompanhamento">
           <div id="compra-detalhes" className="flex flex-wrap items-center gap-2">
@@ -320,6 +326,8 @@ export function ComprasAdmin() {
             </li>)}
           </ul> : <p className="text-sm text-muted-foreground">Nenhum insumo abaixo do mínimo cadastrado.</p>}
       </PremiumSection>
+        </div>
+      </div>
     </div>
   );
 }

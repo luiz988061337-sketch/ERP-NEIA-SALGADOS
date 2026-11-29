@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -20,6 +21,7 @@ import { logAdmin } from "@/lib/operacao";
 import { converterUnidade } from "@/lib/insumos";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { ERP_COLORS, ModuleHeader, SectionCard } from "@/components/admin/erp-ui";
+import { PainelVisual } from "@/components/admin/visual-v01";
 import {
   custoDireto,
   rateioFixoPorUnidade,
@@ -185,7 +187,7 @@ function TituloSecao({ icone: Icone, children }: { icone: typeof Package; childr
 }
 
 /** Aba Precificação: custo real, margem, preço sugerido, simulador e kits. */
-export function PrecificacaoAdmin() {
+export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) {
   const queryClient = useQueryClient();
   const modoDemo = ehModoDemo();
   const [canal, setCanal] = useState("pix");
@@ -195,6 +197,9 @@ export function PrecificacaoAdmin() {
   const [kitPreco, setKitPreco] = useState("");
   /** Simulação local do volume: nunca grava no Financeiro nem nos parâmetros. */
   const [volumeSim, setVolumeSim] = useState("");
+  const [buscaCusto, setBuscaCusto] = useState("");
+  const [situacaoCusto, setSituacaoCusto] = useState("");
+  const [produtoEmSimulacao, setProdutoEmSimulacao] = useState<string>();
 
   const configQuery = useQuery({
     queryKey: ["precificacao-config"],
@@ -310,6 +315,13 @@ export function PrecificacaoAdmin() {
     });
   }, [config, produtos, fichas, taxaCanal, margemSim, rateio, fixosDisponiveis]);
 
+  const termoCusto = buscaCusto.trim().toLocaleLowerCase("pt-BR");
+  const linhasVisiveis = linhas.filter((linha) =>
+    String(linha.p.nome).toLocaleLowerCase("pt-BR").includes(termoCusto) &&
+    (!situacaoCusto || linha.custoCompleto === (situacaoCusto === "completo")),
+  );
+  const simulacao = linhasVisiveis.find((linha) => linha.p.id === produtoEmSimulacao) ?? linhasVisiveis[0];
+
   const kitInfo = useMemo(() => {
     const itens = linhas.filter((l) => kitIds.includes(l.p.id));
     if (itens.length === 0) return null;
@@ -391,7 +403,7 @@ export function PrecificacaoAdmin() {
     <div className="space-y-5 pb-28 [&_h1]:!text-[26px] [&_h1+p]:!text-[14px] [&_h1+p]:whitespace-normal">
       <ModuleHeader
         icone={Calculator}
-        titulo="Precificação Inteligente"
+        titulo={modoDemo ? "Precificação Inteligente" : "Precificação, Cupons e Orçamentos"}
         subtitulo={
           modoDemo
             ? "Homologação visual • dados fictícios identificados • nenhuma alteração em banco real"
@@ -431,6 +443,77 @@ export function PrecificacaoAdmin() {
           alerta={totalPendencias > 0}
         />
       </div>
+
+      {!modoDemo && (
+        <div className="visual-v01-grade">
+          <div className="min-w-0 space-y-3">
+            <PainelVisual titulo="Custo e preço por produto" icone={Package}>
+              <div className="flex flex-wrap gap-2">
+                <Input aria-label="Buscar produto" placeholder="Buscar produto" value={buscaCusto}
+                  className="w-full sm:w-52" onChange={(e) => setBuscaCusto(e.target.value)} />
+                <select aria-label="Filtrar pela situação do custo" className="rounded-md border border-input bg-background px-3"
+                  value={situacaoCusto} onChange={(e) => setSituacaoCusto(e.target.value)}>
+                  <option value="">Todos os custos</option>
+                  <option value="completo">Completos</option>
+                  <option value="pendente">Pendentes</option>
+                </select>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="visual-v01-tabela min-w-[510px]">
+                  <thead><tr><th>Produto</th><th>Insumos (un.)</th><th>Embalagem (un.)</th><th>Custo (un.)</th><th>Preço (un.)</th><th>Margem</th></tr></thead>
+                  <tbody>
+                    {linhasVisiveis.map((linha) => (
+                      <tr key={linha.p.id}>
+                        <td>
+                          <button type="button" className="text-left font-semibold aria-pressed:text-[var(--visual-ouro)]"
+                            aria-pressed={linha.p.id === simulacao?.p.id} onClick={() => setProdutoEmSimulacao(linha.p.id)}>
+                            {linha.p.nome}
+                          </button>
+                        </td>
+                        <td>{linha.temFicha ? dinheiro(linha.custoInsumos) : "—"}</td>
+                        <td>{linha.embalagem > 0 ? dinheiro(linha.embalagem) : "—"}</td>
+                        <td>{linha.custoCompleto ? dinheiro(linha.total) : "A conferir"}</td>
+                        <td>{dinheiro(linha.precoAtual)}</td>
+                        <td>{linha.custoCompleto && linha.margem != null ? percentual(linha.margem * 100) : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!linhasVisiveis.length && <p className="text-sm text-muted-foreground">Nenhum produto nesta seleção.</p>}
+            </PainelVisual>
+            <PainelVisual titulo="Orçamentos e cupons" icone={Layers3}>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline"><Link to="/orcamentos">Ver orçamentos</Link></Button>
+                <Button type="button" variant="outline" onClick={abrirCupons}>Ver cupons cadastrados</Button>
+              </div>
+            </PainelVisual>
+          </div>
+          <PainelVisual titulo="Simulador de preço" icone={Calculator}>
+            {simulacao ? (
+              <>
+                <p className="font-semibold">{simulacao.p.nome}</p>
+                <dl className="visual-v01-detalhes">
+                  <div><dt>Canal</dt><dd>{CANAIS[canal] ?? canal}</dd></div>
+                  <div><dt>Preço atual (un.)</dt><dd>{dinheiro(simulacao.precoAtual)}</dd></div>
+                  <div><dt>Preço sugerido (un.)</dt><dd>{simulacao.sugerido == null ? "A conferir" : dinheiro(simulacao.sugerido)}</dd></div>
+                </dl>
+                <div className="space-y-1">
+                  <Label htmlFor="margem-simulador-v01">Margem simulada (%)</Label>
+                  <Input id="margem-simulador-v01" type="number" step="any"
+                    value={margemSim[simulacao.p.id] ?? ""} placeholder={String(config.margem_desejada_pct)}
+                    onChange={(e) => setMargemSim({ ...margemSim, [simulacao.p.id]: e.target.value })} />
+                </div>
+                {!simulacao.custoCompleto && <p className="visual-v01-aviso">Confira os custos cadastrados para validar o preço sugerido.</p>}
+                <Button type="button" className="visual-v01-acao"
+                  onClick={() => document.getElementById(`custo-produto-${simulacao.p.id}`)?.focus()}>
+                  Revisar custos
+                </Button>
+              </>
+            ) : <p className="text-sm text-muted-foreground">Selecione um produto para simular o preço.</p>}
+          </PainelVisual>
+        </div>
+      )}
 
       <SectionCard
         titulo={<TituloSecao icone={Wallet}>Sincronização de custos fixos — Financeiro Premium</TituloSecao>}
@@ -560,6 +643,8 @@ export function PrecificacaoAdmin() {
           {linhas.map((l) => (
             <article
               key={l.p.id}
+              id={`custo-produto-${l.p.id}`}
+              tabIndex={-1}
               className={`rounded-xl border bg-[#121110] p-4 shadow-card sm:p-5 ${
                 l.custoCompleto ? "border-[#D4A94A]/45" : "border-[#F16A6A]/55"
               }`}

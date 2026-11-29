@@ -186,7 +186,7 @@ function Campanhas() {
     <>
       <link rel="stylesheet" href={comercialCss} />
       <link rel="stylesheet" href={padraoCss} />
-      <div className="comercial-preview min-w-0">
+      <div className="comercial-preview min-w-0 visual-v01">
         <div className="com-content">
           <nav aria-label="Comercial" className="mb-4 flex flex-wrap gap-1 border-b border-border pb-2">
             <Button type="button" size="sm" variant={aba === "painel" ? "outline" : "ghost"} aria-current={aba === "painel" ? "page" : undefined} onClick={() => abrir("painel")}>Painel</Button>

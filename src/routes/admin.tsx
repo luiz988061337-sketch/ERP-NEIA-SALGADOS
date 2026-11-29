@@ -82,8 +82,9 @@ import { agruparPorBairro } from "@/lib/inteligencia";
 import { extensaoValida, redimensionarImagem, tamanhoLegivel } from "@/lib/upload-imagem";
 import { SlideAdmin } from "@/components/hero-slide-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { BlocoVisual, CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import { abaAdministrativa, ehAbaAdministrativa } from "@/lib/paineis-staff";
-import { LojaPanel } from "@/components/admin/loja-panel";
+import { LojaPanel, ResumoLojaV01 } from "@/components/admin/loja-panel";
 import { EntregasConfigPanel } from "@/components/admin/entregas-config-panel";
 import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
 import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
@@ -95,7 +96,7 @@ import { ComprasPremium } from "@/components/admin/compras-premium";
 import { PrecificacaoAdmin } from "@/components/admin/precificacao-admin";
 import { CuponsPremium } from "@/components/admin/cupons-premium";
 import { CalculadoraPremium } from "@/components/admin/calculadora-premium";
-import { ActionButton, MetricCard, PremiumDemoBadge, PremiumPageHeader, PremiumSection } from "@/components/admin/erp-ui";
+import { MetricCard, PremiumDemoBadge, PremiumPageHeader, PremiumSection } from "@/components/admin/erp-ui";
 import { DonoPremium } from "@/components/admin/dono-premium";
 import { MetasPremium } from "@/components/admin/metas-premium";
 import { ContadorPremium } from "@/components/admin/contador-premium";
@@ -904,7 +905,7 @@ function Admin() {
           )}
         </TabsContent>
 
-        <TabsContent value="produtos" className="mt-4 space-y-6">
+        <TabsContent value="produtos" className="mt-0">
           <ProdutosAdmin
             produtos={produtos ?? []}
             categorias={categorias ?? []}
@@ -914,8 +915,9 @@ function Admin() {
             foco={produtoFoco}
             onLimparFoco={() => setProdutoFoco("")}
             onEstoque={() => navegarAba("estoque-salgados")}
+            onEmbalagens={() => navegarAba("embalagens")}
+            painelCategorias={<CategoriasAdmin categorias={categorias ?? []} onChange={refreshAll} />}
           />
-          <CategoriasAdmin categorias={categorias ?? []} onChange={refreshAll} />
         </TabsContent>
 
         <TabsContent value="clientes" className="mt-4">
@@ -927,7 +929,9 @@ function Admin() {
           />
         </TabsContent>
 
-        <TabsContent value="motoboys" className="mt-4 space-y-4">
+        <TabsContent value="motoboys" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          <CabecalhoVisual titulo="Motoboys, Turnos e Acertos" descricao="Cadastro de entregadores e conferência de valores no Financeiro."
+            acoes={<Button asChild variant="outline"><Link to="/financeiro" hash="caixa">Consultar acertos no Financeiro</Link></Button>} />
           <section className="rounded-xl border border-border bg-card p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-xl">Motoboys cadastrados</h2>
@@ -1066,7 +1070,7 @@ function Admin() {
           </section>
         </TabsContent>
 
-        <TabsContent value="cupons" className="mt-4">
+        <TabsContent value="cupons" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <CuponsPremium cupons={cupons ?? []} produtos={produtos ?? []} onChange={refreshAll} />
         </TabsContent>
 
@@ -1086,7 +1090,7 @@ function Admin() {
           <ImpressaoAdmin />
         </TabsContent>
 
-        <TabsContent value="comercial" className="mt-4">
+        <TabsContent value="comercial" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <ComercialAdmin pedidos={pedidos ?? []} clientes={clientesStats ?? []} />
         </TabsContent>
 
@@ -1097,31 +1101,46 @@ function Admin() {
           }} />
         </TabsContent>
 
-        <TabsContent value="insumos" className="mt-4">
+        <TabsContent value="insumos" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <InsumosAdmin />
         </TabsContent>
 
-        <TabsContent value="embalagens" className="mt-4">
+        <TabsContent value="embalagens" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <InsumosAdmin embalagens />
         </TabsContent>
 
-        <TabsContent value="fichas" className="mt-4">
+        <TabsContent value="fichas" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <FichasAdmin />
         </TabsContent>
 
-        <TabsContent value="fornecedores" className="mt-4">
+        <TabsContent value="fornecedores" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           {modoDemo ? <FornecedoresPremium /> : <FornecedoresAdmin />}
         </TabsContent>
 
-        <TabsContent value="compras" className="mt-4">
+        <TabsContent value="compras" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          {!modoDemo && (
+            <nav className="visual-v01-abas" aria-label="Gestão de compras">
+              <button type="button" aria-current="page">Compras</button>
+              <button type="button" onClick={() => navegarAba("fornecedores")}>Fornecedores</button>
+              <button type="button" onClick={() => navegarAba("insumos")}>Insumos</button>
+            </nav>
+          )}
           {modoDemo ? <ComprasPremium /> : <ComprasAdmin />}
         </TabsContent>
 
-        <TabsContent value="precificacao" className="mt-4">
-          <PrecificacaoAdmin />
+        <TabsContent value="precificacao" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          {!modoDemo && (
+            <nav className="visual-v01-abas" aria-label="Preço e orçamento">
+              <button type="button" aria-current="page">Precificação</button>
+              <button type="button" onClick={() => navegarAba("fichas")}>Fichas técnicas</button>
+              <button type="button" onClick={() => navegarAba("cupons")}>Cupons</button>
+              <Button asChild variant="ghost"><Link to="/orcamentos">Orçamentos</Link></Button>
+            </nav>
+          )}
+          <PrecificacaoAdmin abrirCupons={() => navegarAba("cupons")} />
         </TabsContent>
 
-        <TabsContent value="usuarios" className="mt-4">
+        <TabsContent value="usuarios" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <UsuariosAdmin
             profiles={profiles ?? []}
             roles={todasRoles ?? []}
@@ -1130,7 +1149,7 @@ function Admin() {
           />
         </TabsContent>
 
-        <TabsContent value="logs" className="mt-4">
+        <TabsContent value="logs" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <LogsAdmin profiles={profiles ?? []} />
         </TabsContent>
 
@@ -1371,7 +1390,14 @@ function Admin() {
           <CalculadoraPremium config={calcConfig} />
         </TabsContent>
 
-        <TabsContent value="loja">
+        <TabsContent value="loja" className={modoDemo ? undefined : "mt-0 visual-v01 space-y-4"}>
+          <CabecalhoVisual titulo="Configurações, Impressão e Loja" descricao="Dados da loja, entrega e fila de impressão" />
+          <nav className="visual-v01-abas" aria-label="Configurações">
+            <button type="button" aria-current="page">Loja</button>
+            <button type="button" onClick={() => navegarAba("entregas")}>Prazos e taxas</button>
+            <Button asChild variant="ghost"><Link to="/impressao">Impressão</Link></Button>
+          </nav>
+          {!modoDemo && <ResumoLojaV01 loja={lojaAtual} abrirPrazos={() => navegarAba("entregas")} />}
           <LojaPanel
             lojaAtual={lojaAtual}
             podeSalvar={!!lojaForm}
@@ -1385,10 +1411,10 @@ function Admin() {
             salvarLoja={salvarLoja}
           />
         </TabsContent>
-        <TabsContent value="entregas" className="mt-4">
+        <TabsContent value="entregas" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <EntregasConfigPanel />
         </TabsContent>
-        <TabsContent value="avaliacoes" className="mt-4">
+        <TabsContent value="avaliacoes" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="font-display text-xl">Avaliações (qualidade • prazo • atendimento)</h2>
             <AvaliacoesResumo avaliacoes={avaliacoes ?? []} />
@@ -1468,6 +1494,8 @@ function ProdutosAdmin({
   foco,
   onLimparFoco,
   onEstoque,
+  onEmbalagens,
+  painelCategorias,
 }: {
   produtos: any[];
   categorias: any[];
@@ -1477,6 +1505,8 @@ function ProdutosAdmin({
   foco?: string;
   onLimparFoco?: () => void;
   onEstoque: () => void;
+  onEmbalagens: () => void;
+  painelCategorias: React.ReactNode;
 }) {
   const [editando, setEditando] = useState<any | null>(null);
   const [novo, setNovo] = useState(false);
@@ -1485,19 +1515,29 @@ function ProdutosAdmin({
   const [busca, setBusca] = useState("");
   const [situacao, setSituacao] = useState("todas");
   const [categoria, setCategoria] = useState("todas");
+  const [abaCatalogo, setAbaCatalogo] = useState("Produtos");
+  const [modalidade, setModalidade] = useState("todas");
+  const [produtoSelecionado, setProdutoSelecionado] = useState<string>();
+  const [fotosIndisponiveis, setFotosIndisponiveis] = useState<string[]>([]);
   const termo = (foco || busca).trim().toLowerCase();
+  const emMultiplos = (produto: { tipo_venda?: string | null }) =>
+    (produto.tipo_venda ?? "combo_50") === "combo_50";
+  const nomeModalidade = (produto: { tipo_venda?: string | null }) =>
+    emMultiplos(produto) ? "Múltiplos de 50" : produto.tipo_venda === "unidade" ? "Unidade" : "—";
   const visiveis = produtos.filter((p) =>
     String(p.nome ?? "").toLowerCase().includes(termo) &&
     (situacao === "todas" || !!p.disponivel === (situacao === "ativo")) &&
-    (categoria === "todas" || p.categoria_id === categoria),
+    (categoria === "todas" || p.categoria_id === categoria) &&
+    (modalidade === "todas" || (p.tipo_venda ?? "combo_50") === modalidade) &&
+    (abaCatalogo !== "Combos" || emMultiplos(p)),
   );
+  const detalhe = visiveis.find((p) => p.id === produtoSelecionado) ?? visiveis[0];
   const ativos = produtos.filter((p) => p.disponivel).length;
   const metricas = [
     { icone: Package, label: "Produtos cadastrados", valor: produtos.length },
-    { icone: CheckCircle2, label: "Ativos", valor: ativos },
-    { icone: TriangleAlert, label: "Inativos", valor: produtos.length - ativos },
-    { icone: ChefHat, label: "Fritos", valor: produtos.filter((p) => /^frit/i.test(p.categorias?.nome ?? "")).length },
-    { icone: ChefHat, label: "Assados", valor: produtos.filter((p) => /^assad/i.test(p.categorias?.nome ?? "")).length },
+    { icone: ClipboardList, label: "Cadastrados em múltiplos de 50", valor: produtos.filter(emMultiplos).length },
+    { icone: CheckCircle2, label: "Disponíveis", valor: ativos },
+    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos },
   ];
 
   async function salvar(e: React.FormEvent<HTMLFormElement>, id?: string) {
@@ -1633,27 +1673,44 @@ function ProdutosAdmin({
   }
 
   return (
-    <div className="min-w-0 space-y-5">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <span aria-current="page" className="inline-flex items-center gap-2 rounded-md bg-gradient-to-b from-[#F2CE6B] to-[#D4A94A] px-3 py-2 text-sm font-semibold text-[#14120C]">
-          <ClipboardList size={17} aria-hidden /> Cadastro de Produtos
-        </span>
-        <ActionButton variant="ghost" onClick={onEstoque}>
-          <Snowflake size={17} aria-hidden /> Estoque de Salgados
-        </ActionButton>
+    <BlocoVisual className="space-y-4">
+      <CabecalhoVisual titulo="Cadastro de Produtos e Combos" descricao="Catálogo comercial, composição e vínculo com o estoque por sabor"
+        acoes={<Button type="button" className="visual-v01-acao" onClick={() => {
+          setAbaCatalogo("Produtos"); setNovo(true); setEditando(null);
+        }}><Plus size={16} aria-hidden />Cadastrar produto</Button>} />
+      <nav className="visual-v01-abas" aria-label="Seções do catálogo">
+        {["Produtos", "Combos", "Sabores e categorias", "Modalidades"].map((aba) => (
+          <button key={aba} type="button" aria-current={abaCatalogo === aba ? "page" : undefined} onClick={() => {
+            setAbaCatalogo(aba);
+            setModalidade("todas");
+          }}>{aba}</button>
+        ))}
+        <button type="button" onClick={onEmbalagens}>Embalagens</button>
+      </nav>
+      <div className="visual-v01-cards">
+        {metricas.map((m) => <IndicadorVisual key={m.label} icone={m.icone} titulo={m.label} valor={carregando || erro ? "—" : m.valor} />)}
       </div>
-      <PremiumPageHeader icone={Package} titulo="Cadastro de Produtos" subtitulo="Catálogo, sabores, preços e situação de venda."
-        acoes={<Button type="button" className="erp-btn-gold" onClick={() => { setNovo(true); setEditando(null); }}><Plus size={16} aria-hidden />Cadastrar produto</Button>} />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {metricas.map((m) => <MetricCard key={m.label} {...m} valor={carregando || erro ? "—" : m.valor} />)}
-      </div>
-      <PremiumSection icone={ClipboardList} titulo={"Produtos (" + visiveis.length + ")"}>
+      {abaCatalogo === "Sabores e categorias" ? (
+        <PainelVisual titulo="Sabores e categorias" icone={ClipboardList}>
+          <Button variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Estoque de Salgados</Button>
+          {painelCategorias}
+        </PainelVisual>
+      ) : (
+        <div className="visual-v01-grade">
+      <PainelVisual icone={ClipboardList} titulo={abaCatalogo === "Combos" ? "Venda em múltiplos de 50" : abaCatalogo === "Modalidades" ? "Modalidades comerciais" : "Produtos e combos"}>
       <div className="flex flex-wrap items-center gap-2">
         <Input placeholder="Buscar produto" aria-label="Pesquisar produtos" value={busca} onChange={(e) => { onLimparFoco?.(); setBusca(e.target.value); }} className="sm:w-52" />
         <select aria-label="Categoria dos produtos" value={categoria} onChange={(e) => setCategoria(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
           <option value="todas">Todas as categorias</option>
           {categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
+        {abaCatalogo !== "Combos" && (
+          <select aria-label="Modalidade dos produtos" value={modalidade} onChange={(e) => setModalidade(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2">
+            <option value="todas">Todas as modalidades</option>
+            <option value="unidade">Unidade</option>
+            <option value="combo_50">Múltiplos de 50</option>
+          </select>
+        )}
         <select aria-label="Situação dos produtos" value={situacao} onChange={(e) => setSituacao(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
           <option value="todas">Todas as situações</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option>
         </select>
@@ -1902,22 +1959,27 @@ function ProdutosAdmin({
       {erro ? <p role="alert" className="mt-4">Falha ao consultar os produtos. <Button type="button" size="sm" variant="outline" onClick={onChange}>Tentar novamente</Button></p>
         : carregando ? <p role="status" className="mt-4">Carregando produtos…</p>
         : <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[740px] border-collapse text-sm">
-            <thead><tr className="border-b border-[#D4A94A] bg-[#1B1811] text-left text-xs uppercase tracking-wide text-[#C9C2B8]">
-              {["Produto / identificador", "Categoria", "Preparo", "Modalidade comercial", "Preço", "Situação", "Ações"].map((h) => <th key={h} scope="col" className="px-3 py-2.5">{h}</th>)}
+          <table className="visual-v01-tabela min-w-[660px]">
+            <thead><tr>
+              {["Nome", "Categoria", "Modalidade", "Preço", "Disponibilidade", "Ações"].map((h) => <th key={h} scope="col">{h}</th>)}
             </tr></thead>
-            <tbody className="divide-y divide-[#2A2721]">{visiveis.map((p) => {
+            <tbody>{visiveis.map((p) => {
               const baixo = Number(p.estoque_minimo ?? 0) > 0 && Number(p.estoque ?? 0) < Number(p.estoque_minimo);
               return <Fragment key={p.id}>
-                <tr className="hover:bg-[#211F18]">
+                <tr className="hover:bg-accent/50">
                   <td className="px-3 py-3">
-                    <strong className="text-[#F2CE6B]">{p.nome}</strong>
+                    <button type="button" className="flex items-center gap-2 text-left font-bold" aria-pressed={detalhe?.id === p.id} onClick={() => setProdutoSelecionado(p.id)}>
+                      {p.imagem_url && !fotosIndisponiveis.includes(p.imagem_url) && (
+                        <img src={p.imagem_url} alt="" loading="lazy" className="h-11 w-12 shrink-0 rounded-md border border-border object-cover"
+                          onError={() => setFotosIndisponiveis((atuais) => [...atuais, p.imagem_url])} />
+                      )}
+                      {p.nome}
+                    </button>
                     <small className="block text-muted-foreground">{baixo ? `Estoque ${p.estoque} · abaixo do mínimo` : `Estoque ${p.estoque}`}</small>
                     {!p.ncm && <small className="block text-muted-foreground">Sem NCM</small>}
                   </td>
                   <td className="px-3 py-3">{p.categorias?.nome ?? "—"}</td>
-                  <td className="px-3 py-3">{/^frit/i.test(p.categorias?.nome ?? "") ? "Frito" : /^assad/i.test(p.categorias?.nome ?? "") ? "Assado" : "Outro"}</td>
-                  <td className="px-3 py-3">{p.tipo_venda === "unidade" ? "Unidade" : "Múltiplos de 50"}</td>
+                  <td className="px-3 py-3">{nomeModalidade(p)}</td>
                   <td className="px-3 py-3">
                     <b>{brl(p.preco_promocional ?? p.preco)} / un. avulsa</b>
                     {p.preco_promocional && <small className="block text-muted-foreground">Promoção</small>}
@@ -1928,7 +1990,7 @@ function ProdutosAdmin({
                       if (error) toast.error("Não foi possível atualizar a disponibilidade.");
                       else onChange();
                     }} />
-                    <span className="text-xs text-muted-foreground">{p.disponivel ? "Ativo" : "Inativo"}</span>
+                    <span className={p.disponivel ? "text-[var(--visual-sucesso)]" : "text-muted-foreground"}>{p.disponivel ? "Disponível" : "Indisponível"}</span>
                   </div></td>
                   <td className="px-3 py-3"><div className="flex items-center gap-2">
                     <Button type="button" size="sm" variant="outline" aria-expanded={movDe === p.id} onClick={() => setMovDe(movDe === p.id ? null : p.id)}>Estoque</Button>
@@ -1936,14 +1998,33 @@ function ProdutosAdmin({
                     <Button type="button" size="icon" variant="ghost" aria-label={"Excluir " + p.nome} onClick={() => excluir(p.id, p.nome)}><Trash2 size={16} aria-hidden /></Button>
                   </div></td>
                 </tr>
-                {movDe === p.id && <tr><td colSpan={7} className="px-3"><MovEstoque produto={p} onChange={() => { setMovDe(null); onChange(); }} /></td></tr>}
+                {movDe === p.id && <tr><td colSpan={6} className="px-3"><MovEstoque produto={p} onChange={() => { setMovDe(null); onChange(); }} /></td></tr>}
               </Fragment>;
             })}</tbody>
           </table>
           {visiveis.length === 0 && <p className="p-4 text-center text-muted-foreground">Nenhum produto encontrado.</p>}
         </div>}
-      </PremiumSection>
-    </div>
+      </PainelVisual>
+          {!carregando && !erro && detalhe && (
+            <aside className="space-y-3">
+              <PainelVisual titulo={detalhe.nome} icone={ClipboardList}>
+                <dl className="visual-v01-detalhes">
+                  <div><dt>Categoria</dt><dd>{detalhe.categorias?.nome ?? "—"}</dd></div>
+                  <div><dt>Modalidade</dt><dd>{nomeModalidade(detalhe)}</dd></div>
+                  <div><dt>Embalagem</dt><dd>Vínculo indisponível no cadastro</dd></div>
+                  <div><dt>Custo cadastrado</dt><dd>{detalhe.custo == null ? "—" : brl(detalhe.custo)}</dd></div>
+                </dl>
+                {emMultiplos(detalhe) && <p className="visual-v01-aviso">A composição por sabor não está disponível neste cadastro.</p>}
+                <Button type="button" className="visual-v01-acao" onClick={() => { setEditando(detalhe); setNovo(false); }}>Revisar cadastro</Button>
+              </PainelVisual>
+              <PainelVisual titulo="Composição personalizada" icone={Package}>
+                <Button type="button" variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Consultar estoque por sabor</Button>
+              </PainelVisual>
+            </aside>
+          )}
+        </div>
+      )}
+    </BlocoVisual>
   );
 }
 

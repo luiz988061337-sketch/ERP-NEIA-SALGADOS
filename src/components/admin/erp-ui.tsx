@@ -306,7 +306,7 @@ export function DarkTable({
 }) {
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full border-collapse text-[11px]">
+      <table data-erp-tabela className="w-full border-collapse text-[11px]">
         <thead>
           <tr className="border-b border-[#D4A94A] bg-[#1A1712]">
             {colunas.map((c, i) => (
@@ -634,7 +634,7 @@ export function PremiumSection({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-xl border border-[#D4A94A] bg-[#17150F] shadow-card",
+        "erp-secao-premium overflow-hidden rounded-xl border border-[#D4A94A] bg-[#17150F] shadow-card",
         className,
       )}
     >

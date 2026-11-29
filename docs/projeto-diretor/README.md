@@ -50,6 +50,12 @@ depende de autorização expressa do proprietário.
    na documentação, em um commit e em um checkpoint versionado. Registre os
    testes, as referências aprovadas e as pendências reais da etapa.
 
+## Padrão visual definitivo v01
+
+O proprietário aprovou as 28 propostas da galeria em 28/11/2026, com o Dashboard A01 como referência principal de identidade visual. O registro inclui falta e sobra de caixa com justificativa obrigatória em caso de divergência. A implementação visual segue a ordem aprovada após a conclusão operacional da Fase 1 pelo OpenCode e a autorização por módulo.
+
+[Registro da aprovação visual e plano de implementação](aprovacao-visual-v01/README.md) · [Índice das 28 propostas](../referencias-visuais/indice-propostas.md)
+
 ## Histórico do Projeto Diretor
 
 - [Segurança dos ambientes — norma permanente](seguranca-ambientes/README.md)

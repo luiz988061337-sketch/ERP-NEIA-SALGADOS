@@ -1,5 +1,7 @@
 # Central da Atendente
 
+> Em 28/11/2026 o proprietário aprovou visualmente a referência v01 F1-09 para confirmar retirada. A [ficha de Atendente e Pedidos](../aprovacao-visual-v01/atendente-pedidos.md) registra a dependência da correção operacional do OpenCode.
+
 **Status em 26/11/2026 — implementação na branch `central-atendente-codex`, aguardando integração e conferência visual.**
 
 [Endereço oficial de homologação](https://erp-neia-salgados-git-resga-dcaca5-luiz988061337-3147s-projects.vercel.app/admin#central-atendente)

@@ -1,5 +1,7 @@
 # A01 — Estado da implementação
 
+> Em 28/11/2026, o proprietário reafirmou o Dashboard A01 como referência principal do [padrão visual geral v01](../aprovacao-visual-v01/README.md).
+
 | Item | Estado |
 | --- | --- |
 | Base da implementação | Checkpoint local 617d96fb35687b302f114f1e2b991e98f6f47201, com arquivos conferidos contra a publicação já em uso. |

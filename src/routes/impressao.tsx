@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
-import { PageHeader } from "@/components/admin/ui-admin";
+import { CabecalhoVisual } from "@/components/admin/visual-v01";
 import { textoTeste, textoCupom } from "@/lib/impressao";
 import { useRoles, useSession } from "@/lib/session";
 
@@ -147,11 +147,8 @@ function Fila() {
           navigate({ to: "/auth", replace: true });
         }}
       />
-      <div className="mx-auto max-w-3xl px-4 py-8">
-        <PageHeader
-          titulo="Fila de Impressão"
-          descricao="Tanca TP-550 via agente Windows. Anti-duplicidade por uuid."
-        />
+      <div className="visual-v01 w-full space-y-4">
+        <CabecalhoVisual titulo="Fila de Impressão" descricao="Comandas e trabalhos do agente de impressão." />
         {pendentes.length > 0 && idadeMin >= 3 ? (
           <p className="mt-2 rounded-lg bg-destructive/10 p-2.5 text-sm text-destructive">
             ⚠️ {pendentes.length} trabalho(s) parado(s) há {idadeMin} min. O agente pode estar
