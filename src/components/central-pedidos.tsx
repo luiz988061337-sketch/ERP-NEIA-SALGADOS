@@ -47,7 +47,6 @@ import {
   filtrarPedidos,
   formatarMinutos,
   metricasCentral,
-  minutosDesde,
   ordenarPorPrioridade,
   pedidosNaoReconhecidos,
   prazoRegistrado,
@@ -634,7 +633,11 @@ export function CentralPedidos({
     [pedidos, busca, status, modalidade, soAgendados],
   );
   const colunas = useMemo(() => colunasCentral(filtrados), [filtrados]);
-  const metricas = useMemo(() => metricasCentral(pedidos, agora), [pedidos, agora]);
+  // Indicadores seguem o mesmo conjunto de pedidos das colunas: quando há
+  // filtro ativo, os números apresentados são os do filtro, nunca globais.
+  const metricas = useMemo(() => metricasCentral(filtrados, agora), [filtrados, agora]);
+  const filtroAtivo =
+    busca.trim().length > 0 || status !== "todos" || modalidade !== "todas" || soAgendados;
   const idsPendentes = useMemo(() => new Set(naoReconhecidos.map((p) => p.id)), [naoReconhecidos]);
   const filaDisponivel = preview || (!pedidosErro && !pedidosPendentes);
   const valor = (n: number) => (filaDisponivel ? n : "—");
@@ -659,7 +662,10 @@ export function CentralPedidos({
         <p>Recebimento, produção e liberação dos pedidos.</p>
       </header>
 
-      <section className="ca-indicadores" aria-label="Indicadores da fila">
+      <section
+        className="ca-indicadores"
+        aria-label={filtroAtivo ? "Indicadores do filtro ativo" : "Indicadores gerais da fila"}
+      >
         <MetricaCard
           icone={ClipboardList}
           label="Em análise"
@@ -685,6 +691,11 @@ export function CentralPedidos({
           tipo="atraso"
         />
       </section>
+      <p className="ca-nota">
+        {filtroAtivo
+          ? "Indicadores e colunas refletem o filtro ativo."
+          : "Indicadores gerais de todos os pedidos da fila."}
+      </p>
       {filaDisponivel && metricas.prazosSemDados > 0 && (
         <p className="ca-nota">
           {metricas.prazosSemDados}{" "}
@@ -743,7 +754,14 @@ export function CentralPedidos({
         />
       </section>
 
-      <ControlesAlertas config={config} salvar={salvarConfig} testar={preview ? undefined : alertas?.testar} />
+      <details className="ca-audio-painel">
+        <summary>
+          <Bell size={18} aria-hidden />
+          Alertas sonoros
+          <span>{config.ativo ? `Ativo · ${Math.round(config.volume * 100)}% · ${config.intervaloSegundos}s` : "Desativado"}</span>
+        </summary>
+        <ControlesAlertas config={config} salvar={salvarConfig} testar={preview ? undefined : alertas?.testar} />
+      </details>
 
       {audioBloqueado && (
         <p role="status" className="ca-alerta">
@@ -869,6 +887,7 @@ export function CentralPedidos({
                 rotulo="Aceite registrado em"
                 valor={dataCentral(detalhe.aceito_em_atendente ?? detalhe.aceito_em)}
               />
+              <LinhaDetalhe rotulo="Pronto em" valor={dataCentral(detalhe.pronto_em)} />
               <LinhaDetalhe
                 rotulo="Endereço"
                 valor={
@@ -889,6 +908,7 @@ export function CentralPedidos({
                 />
               )}
             </dl>
+            <p className="ca-nota">{resumoComposicaoPedido(detalhe)}</p>
             <BlocoVisual className="visual-v01-embutido">
               <PainelVisual titulo="Detalhes financeiros" icone={Wallet}>
                 <ResumoPagamentoCanonico pedido={detalhe} preview={preview} />
@@ -1205,6 +1225,27 @@ function valorPedido(p: PedidoCentral) {
     : "Valor não informado";
 }
 
+/** Detalhe operacional movido do cartão compacto para o diálogo do pedido. */
+function resumoComposicaoPedido(p: PedidoCentral) {
+  const itens = p.itens_catalogados ?? [];
+  const produtos = new Map(
+    itens.flatMap((i) => (i.produtos ? [[i.produtos.id, i.produtos] as const] : [])),
+  );
+  const unidades = unidadesSalgadosH02(itens, produtos);
+  const semComposicao = composicaoOperacionalPendenteH02(itens, produtos);
+  const combos =
+    p.producao_remessas?.length ||
+    (unidades && unidades % MINIMO_COMBO === 0 ? unidades / MINIMO_COMBO : null);
+  return [
+    semComposicao ? "Composição operacional não cadastrada." : "",
+    combos
+      ? `${combos} ${combos === 1 ? "combo" : "combos"} na produção.`
+      : semComposicao
+        ? "Combos não registrados na produção."
+        : "Combos não informados.",
+  ].filter(Boolean).join(" ");
+}
+
 /**
  * Apresentação canônica do pagamento: preferência original (pedido) x forma
  * efetiva, recebido, troco previsto/registrado e pendente, todos pelo ledger.
@@ -1233,24 +1274,51 @@ function ResumoPagamentoCanonico({ pedido, preview }: { pedido: PedidoCentral; p
     0,
   );
   return (
-    <div className="ca-nota">
-      <p>
-        Preferência: {rotuloFormaOriginal(pedido.forma_pagamento ?? null)} · Forma efetiva:{" "}
-        {ultimo ? rotuloFormaEfetiva(ultimo) : "sem recebimento registrado"}
-      </p>
-      <p>
-        Recebido líquido: <strong>{brl(resumo.pagoCentavos / 100)}</strong> · Estornos:{" "}
-        {brl(resumo.estornadoCentavos / 100)}
-      </p>
-      <p>
-        Troco previsto: {brl(trocoPrevistoCentavos / 100)} · Troco registrado:{" "}
-        {brl(resumo.trocoRegistradoCentavos / 100)}
-      </p>
-      <p>
-        Saldo pendente: <strong>{brl(resumo.saldoCentavos / 100)}</strong> · Situação:{" "}
-        {resumo.quitado ? "quitado" : (PAGAMENTO_STATUS_LABEL[pedido.pagamento_status ?? ""] ?? "pendente")}
-      </p>
-      <p>Aceitar ou encaminhar à produção não registra pagamento.</p>
+    <div className="ca-financeiro">
+      <div className="ca-financeiro-totais" aria-label="Resumo financeiro canônico">
+        <div>
+          <span>Total do pedido</span>
+          <strong>{brl(totalCentavos / 100)}</strong>
+        </div>
+        <div>
+          <span>Recebido líquido</span>
+          <strong className="text-[var(--ca-verde)]">{brl(resumo.pagoCentavos / 100)}</strong>
+        </div>
+        <div>
+          <span>Saldo pendente</span>
+          <strong className={resumo.saldoCentavos > 0 ? "text-[var(--ca-amarelo)]" : ""}>
+            {brl(resumo.saldoCentavos / 100)}
+          </strong>
+        </div>
+      </div>
+      <dl className="ca-detalhes ca-financeiro-detalhes">
+        <div><dt>Situação financeira</dt><dd>{resumo.quitado ? "quitado" : (PAGAMENTO_STATUS_LABEL[pedido.pagamento_status ?? ""] ?? "pendente")}</dd></div>
+        <div><dt>Forma prevista</dt><dd>{rotuloFormaOriginal(pedido.forma_pagamento ?? null)}</dd></div>
+        <div><dt>Forma efetiva</dt><dd>{ultimo ? rotuloFormaEfetiva(ultimo) : "sem recebimento registrado"}</dd></div>
+        <div><dt>Troco previsto / registrado</dt><dd>{brl(trocoPrevistoCentavos / 100)} / {brl(resumo.trocoRegistradoCentavos / 100)}</dd></div>
+        <div><dt>Estornos</dt><dd>{brl(resumo.estornadoCentavos / 100)}</dd></div>
+        <div><dt>Operação</dt><dd>{pedido.tipo_entrega === "retirada" ? "Retirada no balcão" : "Entrega"}</dd></div>
+      </dl>
+      <div className="ca-financeiro-historico">
+        <h4>Histórico individual dos recebimentos</h4>
+        {resumo.eventos.length === 0 ? (
+          <p className="ca-nota">Nenhum recebimento registrado no ledger para este pedido.</p>
+        ) : (
+          <ul>
+            {resumo.eventos.map((evento) => (
+              <li key={evento.id}>
+                <strong>{brl(Number(evento.valor_centavos ?? 0) / 100)}</strong>
+                <span>{rotuloFormaEfetiva(evento)}</span>
+                <span>{dataCentral(evento.created_at)}</span>
+                <span>{evento.autorNome || "Sem identificação registrada"}</span>
+                <span>Troco {evento.troco_centavos == null ? "não registrado" : brl(Number(evento.troco_centavos) / 100)}</span>
+                {evento.tipo === "estorno" && <span className="text-[var(--ca-vermelho)]">Estorno</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="ca-nota">Aceitar ou encaminhar à produção não registra pagamento.</p>
     </div>
   );
 }
@@ -1290,10 +1358,6 @@ function CardPedido({
   onRetirada: (() => void) | undefined;
   onRecebimento?: (() => void) | undefined;
 }) {
-  const resumoPagamentoCartao = useRecebimentosPedido(
-    preview ? "" : pedido.id,
-    Math.max(0, Math.round(Number(pedido.total ?? 0) * 100)),
-  );
   const retirada = pedido.tipo_entrega === "retirada";
   const entrega = pedido.tipo_entrega === "entrega";
   const ModalidadeIcone = retirada ? Store : Truck;
@@ -1326,15 +1390,23 @@ function CardPedido({
     itens.flatMap((i) => (i.produtos ? [[i.produtos.id, i.produtos] as const] : [])),
   );
   const unidades = unidadesSalgadosH02(itens, produtos);
-  const semComposicao = composicaoOperacionalPendenteH02(itens, produtos);
-  const combos =
-    pedido.producao_remessas?.length ||
-    (unidades && unidades % MINIMO_COMBO === 0 ? unidades / MINIMO_COMBO : null);
   const aceite = elegivelAceiteLocal({
     status: pedido.status,
     aceito_em_atendente: pedido.aceito_em_atendente ?? pedido.aceito_em ?? null,
     pagamento_status: pedido.pagamento_status ?? "",
   });
+  const proximaAcao =
+    coluna === "analise"
+      ? aceite.elegivel ? "Aceitar pedido" : "Aguardando aceite"
+      : coluna === "producao"
+        ? emPreparo ? "Acompanhar preparo" : "Iniciar preparo"
+        : onRecebimento
+          ? "Receber na retirada"
+          : onRetirada
+            ? "Confirmar retirada"
+            : podeDespachar
+              ? "Atribuir motoboy / montar rota"
+              : "Ver detalhes";
 
   return (
     <article className="ca-pedido" data-atrasado={atrasado} data-pendente={pendente}>
@@ -1358,57 +1430,27 @@ function CardPedido({
         </span>
       </div>
       <p className="ca-fase">{fase}</p>
-      <div className="ca-linha">
+      <div className="ca-linha ca-resumo">
         <span>
           <strong>{valorPedido(pedido)}</strong> · {pagamento(pedido)}
         </span>
-      </div>
-      {!preview && resumoPagamentoCartao.data?.disponivel && (
-        <p className="ca-nota">
-          Troco previsto: {brl(resumoPagamentoCartao.data.eventos
-            .filter((evento) => evento.tipo === "pagamento")
-            .reduce((soma, evento) => soma + Math.max(
-              0,
-              Number(evento.valor_entregue_centavos ?? 0) - Number(evento.valor_centavos ?? 0),
-            ), 0) / 100)} · Troco registrado:{" "}
-          {brl(resumoPagamentoCartao.data.trocoRegistradoCentavos / 100)}
-        </p>
-      )}
-      <p className="ca-meta">
-        <Package size={16} aria-hidden />
-        {rotuloQuantidadePedido(pedido.pedido_itens ?? [], unidades)}
-        {semComposicao && " · composição operacional não cadastrada"}
         <span>
-          · {combos
-            ? combos + (combos === 1 ? " combo" : " combos")
-            : semComposicao
-              ? "combos não registrados na produção"
-              : "combos não informados"}
+          <Package size={15} aria-hidden />
+          {rotuloQuantidadePedido(pedido.pedido_itens ?? [], unidades)}
         </span>
-      </p>
-      {pedido.pedido_itens?.length ? (
-        <p className="ca-nota">
-          {pedido.pedido_itens.map((i) => i.quantidade + " × " + i.nome).join(" · ")}
-        </p>
-      ) : null}
-      <p className="ca-meta">
-        <Clock size={16} aria-hidden /> Pedido às {dataCentral(pedido.created_at) ?? "—"}
-        {coluna === "analise" && dataCentral(pedido.created_at) && (
-          <span>· há {formatarMinutos(minutosDesde(pedido.created_at, agora))}</span>
-        )}
-      </p>
-      <p className="ca-meta">
-        <CalendarClock size={16} aria-hidden /> Prazo prometido{" "}
+      </div>
+      <p className={`ca-meta ${pedido.agendado_para ? "ca-agendado" : ""}`}>
+        <CalendarClock size={16} aria-hidden /> Prometido{" "}
         <strong>{dataCentral(prazo) ?? "Não registrado"}</strong>
       </p>
+      <p className="ca-proxima">
+        <span>Próxima ação</span>
+        <strong>{proximaAcao}</strong>
+      </p>
       {janela !== null && janela > agora && (
-        <p className="ca-nota">Entrada na fila da cozinha {dataCentral(janela)}</p>
-      )}
-      {pedido.pronto_em && coluna === "pronto" && (
-        <p className="ca-nota">Pronto desde {dataCentral(pedido.pronto_em)}</p>
+        <p className="ca-nota">Entrada na cozinha {dataCentral(janela)}</p>
       )}
       {pedido.atraso_descricao && <p className="ca-atraso">{pedido.atraso_descricao}</p>}
-      {pedido.observacoes && <p className="ca-observacoes">{pedido.observacoes}</p>}
       {aviso && (
         <div className="ca-aviso">
           <strong>{aviso.titulo}</strong>

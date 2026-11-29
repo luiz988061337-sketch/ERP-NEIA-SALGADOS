@@ -751,6 +751,12 @@ function Financeiro() {
   const diferencaVisual = fechamentoDisponivel && saldoContadoVisual !== ""
     ? diferencaCaixa(Number(saldoContadoVisual), esperado) : null;
   const movimentosInternosCaixa = linhasExtratoSessao.filter((linha) => linha.tipo === "suprimento" || linha.tipo === "sangria");
+  const totalSuprimentosCaixa = movimentosInternosCaixa
+    .filter((linha) => linha.tipo === "suprimento" && linha.sinal > 0)
+    .reduce((soma, linha) => soma + linha.valorCentavos, 0);
+  const totalSangriasCaixa = movimentosInternosCaixa
+    .filter((linha) => linha.tipo === "sangria" && linha.sinal < 0)
+    .reduce((soma, linha) => soma + linha.valorCentavos, 0);
   const linhasCaixaVisiveis = visaoCaixa === "Suprimentos e sangrias" ? movimentosInternosCaixa : linhasExtratoSessao;
 
   async function abrirCaixa(e: React.FormEvent<HTMLFormElement>) {
@@ -940,6 +946,18 @@ function Financeiro() {
   }
 
   /** Sangria/suprimento: movimento de caixa via conta em dinheiro paga na hora. */
+  /** Confirmação explícita antes de qualquer entrada ou saída de caixa. */
+  function confirmarMovimentoCaixa(kind: "sangria" | "suprimento", valor: number) {
+    if (!Number.isFinite(valor) || valor <= 0) {
+      toast.error("Informe um valor maior que zero.");
+      return false;
+    }
+    const mensagem = kind === "sangria"
+      ? `Confirmar sangria de ${brl(valor)}? O valor será retirado do caixa.`
+      : `Confirmar suprimento de ${brl(valor)}? O valor será adicionado ao caixa.`;
+    return window.confirm(mensagem);
+  }
+
   async function movimentoCaixa(kind: "sangria" | "suprimento", valor: number) {
     const valorCentavos = reaisParaCentavos(valor);
     if (valorCentavos == null || valorCentavos <= 0) {
@@ -1630,6 +1648,12 @@ function Financeiro() {
             <IndicadorVisual icone={Wallet} titulo="Situação" valor={carregandoCaixaAberto ? "Consultando" : erroCaixaAberto ? "Indisponível" : caixaAberto ? "Aberto" : "Fechado"} />
             <IndicadorVisual icone={Wallet} titulo="Saldo inicial da sessão" valor={caixaAberto ? brl(caixaAberto.saldo_inicial) : "—"} />
           </div>
+        ) : visaoCaixa === "Suprimentos e sangrias" ? (
+          <div className="visual-v01-cards">
+            <IndicadorVisual icone={ArrowUpCircle} titulo="Suprimentos" valor={brl(totalSuprimentosCaixa / 100)} detalhe="Reforços registrados na sessão" />
+            <IndicadorVisual icone={ArrowDownCircle} titulo="Sangrias" valor={brl(totalSangriasCaixa / 100)} detalhe="Retiradas registradas na sessão" />
+            <IndicadorVisual icone={Wallet} titulo="Saldo esperado" valor={caixaAberto && fechamentoDisponivel ? brl(esperado) : "—"} />
+          </div>
         ) : <div className="visual-v01-cards">
           <IndicadorVisual icone={Wallet} titulo="Saldo inicial" valor={caixaAberto ? brl(caixaAberto.saldo_inicial) : "—"} />
           <IndicadorVisual icone={ArrowUpCircle} titulo="Entradas brutas"
@@ -1648,8 +1672,15 @@ function Financeiro() {
               <dl className="visual-v01-detalhes">
                 <div><dt>Responsável pela sessão</dt><dd>{caixaAberto ? responsavelCaixaRotulo : "—"}</dd></div>
                 <div><dt>Horário da abertura</dt><dd>{caixaAberto ? dataHora(caixaAberto.aberta_em) : "—"}</dd></div>
+                <div><dt>Saldo inicial</dt><dd>{caixaAberto ? brl(caixaAberto.saldo_inicial) : "—"}</dd></div>
               </dl>
-              <p className="text-muted-foreground">Abra uma sessão antes de registrar recebimentos em dinheiro.</p>
+              {caixaAberto ? (
+                <p className="font-semibold text-[var(--visual-sucesso)]">
+                  Caixa aberto — {responsavelCaixaRotulo}, às {dataHora(caixaAberto.aberta_em)}, com saldo inicial {brl(caixaAberto.saldo_inicial)}.
+                </p>
+              ) : (
+                <p className="text-muted-foreground">Abra uma sessão antes de registrar recebimentos em dinheiro.</p>
+              )}
             </PainelVisual>
           )}
           {visaoCaixa !== "Abertura" && caixaAberto && fechamentoDisponivel && (
@@ -1680,8 +1711,20 @@ function Financeiro() {
                             ? linha.pedidoNumero ? `Pedido #${linha.pedidoNumero}` : "Pedido"
                             : "Movimentação de caixa"}
                         </td>
-                        <td className="px-3 py-2 capitalize">
-                          {linha.tipo === "recebimento" ? "Recebimento em dinheiro" : linha.tipo}
+                        <td className={`px-3 py-2 capitalize ${
+                          linha.tipo === "suprimento"
+                            ? "text-[var(--visual-sucesso)]"
+                            : linha.tipo === "sangria"
+                              ? "text-[var(--visual-erro)]"
+                              : ""
+                        }`}>
+                          {linha.tipo === "recebimento"
+                            ? "Recebimento em dinheiro"
+                            : linha.tipo === "suprimento"
+                              ? "Suprimento (entrada)"
+                              : linha.tipo === "sangria"
+                                ? "Sangria (saída)"
+                                : linha.tipo}
                         </td>
                         <td className="px-3 py-2 text-right">
                           {linha.valorEntregueCentavos == null
@@ -1714,16 +1757,15 @@ function Financeiro() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  movimentoCaixa(
-                    "sangria",
-                    Number(new FormData(e.currentTarget).get("valor") ?? 0),
-                  );
+                  const valor = Number(new FormData(e.currentTarget).get("valor") ?? 0);
+                  if (!confirmarMovimentoCaixa("sangria", valor)) return;
+                  void movimentoCaixa("sangria", valor);
                   (e.target as HTMLFormElement).reset();
                 }}
-                className="flex items-end gap-2 rounded-lg border border-border p-2"
+                className="caixa-movimento caixa-movimento-sangria flex items-end gap-2 rounded-lg border border-border p-3"
               >
                 <div className="space-y-1">
-                  <Label>Sangria (retirada)</Label>
+                  <Label className="text-[var(--visual-erro)]">Sangria (retirada)</Label>
                   <Input name="valor" type="number" min={0} step="0.01" required className="w-32" />
                 </div>
                 <Button type="submit" size="sm" variant="outline">
@@ -1733,16 +1775,15 @@ function Financeiro() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  movimentoCaixa(
-                    "suprimento",
-                    Number(new FormData(e.currentTarget).get("valor") ?? 0),
-                  );
+                  const valor = Number(new FormData(e.currentTarget).get("valor") ?? 0);
+                  if (!confirmarMovimentoCaixa("suprimento", valor)) return;
+                  void movimentoCaixa("suprimento", valor);
                   (e.target as HTMLFormElement).reset();
                 }}
-                className="flex items-end gap-2 rounded-lg border border-border p-2"
+                className="caixa-movimento caixa-movimento-suprimento flex items-end gap-2 rounded-lg border border-border p-3"
               >
                 <div className="space-y-1">
-                  <Label>Suprimento (reforço)</Label>
+                  <Label className="text-[var(--visual-sucesso)]">Suprimento (reforço)</Label>
                   <Input name="valor" type="number" min={0} step="0.01" required className="w-32" />
                 </div>
                 <Button type="submit" size="sm" variant="outline">
@@ -1804,21 +1845,31 @@ function Financeiro() {
                     min={0}
                     step="0.01"
                     required
-                    className="w-44"
+                    className="w-56 text-lg font-bold"
                   />
                 </div>
-                <Button type="submit" className="visual-v01-acao" disabled={!fechamentoDisponivel}>Fechar caixa</Button>
               </div>
               {diferencaVisual !== null && (
-                <div className={diferencaVisual === 0 ? "text-[var(--visual-sucesso)]" : "visual-v01-aviso"} aria-live="polite">
-                  {diferencaVisual === 0 ? "Valor contado confere com o saldo esperado." : (
-                    <strong>{diferencaVisual < 0 ? "Falta de caixa" : "Sobra de caixa"} · {brl(Math.abs(diferencaVisual))}</strong>
-                  )}
+                <div
+                  className={`rounded-lg border px-3 py-2 text-lg font-bold ${
+                    diferencaVisual === 0
+                      ? "border-[var(--visual-sucesso)]/50 bg-[var(--visual-sucesso)]/10 text-[var(--visual-sucesso)]"
+                      : diferencaVisual < 0
+                        ? "border-[var(--visual-erro)]/60 bg-[var(--visual-erro)]/12 text-[var(--visual-erro)]"
+                        : "border-[var(--visual-ouro)]/60 bg-[var(--visual-ouro)]/12 text-[var(--visual-ouro)]"
+                  }`}
+                  aria-live="polite"
+                >
+                  {diferencaVisual === 0
+                    ? "Conferência correta — valor contado confere com o saldo esperado."
+                    : `${diferencaVisual < 0 ? "Falta de caixa" : "Sobra de caixa"} · ${brl(Math.abs(diferencaVisual))}`}
                 </div>
               )}
               {diferencaVisual !== null && diferencaVisual !== 0 && (
                 <div className="space-y-1">
-                  <Label htmlFor="caixa-justificativa-v01">Justificativa da diferença</Label>
+                  <Label htmlFor="caixa-justificativa-v01">
+                    Justificativa obrigatória da diferença <span className="text-[var(--visual-erro)]">*</span>
+                  </Label>
                   <textarea
                     id="caixa-justificativa-v01"
                     name="justificativa"
@@ -1832,6 +1883,9 @@ function Financeiro() {
                   </p>
                 </div>
               )}
+              <Button type="submit" className="visual-v01-acao w-full" disabled={!fechamentoDisponivel}>
+                Fechar caixa
+              </Button>
             </form>
           ) : !caixaAberto && visaoCaixa === "Abertura" ? (
             <form onSubmit={abrirCaixa} className="mt-3 flex flex-wrap items-end gap-2 text-sm">

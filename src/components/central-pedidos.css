@@ -330,3 +330,127 @@ main:has(.central-atendente) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Compactação aprovada em 29/11: cada coluna rola por conta própria e os
+   cabeçalhos/indicadores permanecem visíveis. Nenhuma ação foi removida. */
+.ca-indicadores {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ca-fundo) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+.ca-coluna {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 250px);
+  min-height: 260px;
+}
+.ca-coluna header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+}
+.ca-cartoes {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ca-pedido {
+  gap: 5px;
+  padding: 9px;
+  font-size: 15px;
+}
+.ca-pedido h3 { font-size: 1.15rem; }
+.ca-resumo,
+.ca-proxima {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ca-resumo > span,
+.ca-proxima > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ca-proxima {
+  padding-top: 5px;
+  border-top: 1px solid var(--ca-borda);
+}
+.ca-proxima > span { color: var(--ca-suave); }
+.ca-proxima > strong { color: var(--ca-amarelo); text-align: right; }
+.ca-agendado {
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ca-amarelo) 12%, var(--ca-superficie));
+}
+.ca-agendado strong { color: var(--ca-amarelo); }
+.ca-audio-painel {
+  border: 1px solid var(--ca-borda);
+  border-radius: 10px;
+  background: var(--ca-painel);
+}
+.ca-audio-painel > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.ca-audio-painel > summary svg { color: var(--ca-amarelo); }
+.ca-audio-painel > summary span {
+  color: var(--ca-suave);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ca-audio-painel[open] > summary { border-bottom: 1px solid var(--ca-borda); }
+.ca-audio-painel .ca-audio { border: 0; background: transparent; }
+
+/* F1-10 — resumo financeiro legível dentro do diálogo, sem duplicar o ledger. */
+.ca-financeiro { display: grid; gap: 10px; }
+.ca-financeiro-totais {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ca-financeiro-totais > div {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ca-borda);
+  border-radius: 8px;
+  background: var(--ca-superficie);
+}
+.ca-financeiro-totais span { display: block; color: var(--ca-suave); font-size: 13px; }
+.ca-financeiro-totais strong {
+  display: block;
+  font-size: clamp(18px, 2vw, 24px);
+  font-variant-numeric: tabular-nums;
+}
+.ca-financeiro-detalhes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ca-financeiro-historico h4 { margin-bottom: 6px; font-size: 1rem; }
+.ca-financeiro-historico ul { display: grid; gap: 6px; }
+.ca-financeiro-historico li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--ca-borda);
+  border-radius: 8px;
+  background: var(--ca-superficie);
+  font-size: 14px;
+}
+.ca-financeiro-historico li > span { color: var(--ca-suave); }
+@media (max-width: 620px) {
+  .ca-financeiro-totais,
+  .ca-financeiro-detalhes { grid-template-columns: 1fr; }
+}

@@ -52,6 +52,10 @@ Os 12 checkpoints iniciais permanecem nos commits originais. A consolidação lo
 | Merge local | `4a34123` — sem conflitos |
 | Worktree isolada | `C:\workspace\neia-consolidacao-visual-funcional-v01` |
 | Checkpoint | `checkpoint-consolidacao-grupo1-2026-11-29` |
+| Checkpoint F1 integrado | `checkpoint-grupo1-integracao-visual-f1-2026-11-29` (`fc29bf8`) |
+| Checkpoint P0 financeiro | `checkpoint-fase1-correcoes-p0-2026-11-29` (`4898df0`) |
+
+A rodada de 29/11 após a conferência manual corrigiu o P0 financeiro do PDV e aplicou os ajustes visuais/operacionais aprovados para F1-01..F1-10, sem publicar. O detalhamento está em [correcoes-fase1-2026-11-29.md](correcoes-fase1-2026-11-29.md). As capturas autenticadas em 1920 × 1080 e largura estreita seguem pendentes: o build local foi refeito com a configuração oficial de homologação, mas a conferência no navegador depende de login do proprietário. F1-09 continua dependente de cenário controlado autorizado. |
 
 As duas frentes não alteraram os mesmos arquivos: o merge preservou integralmente `src/routes/pdv.tsx` e `src/lib/pdv-recebimento.ts` da correção funcional (`36cc5a0`) e trouxe as alterações visuais dos demais módulos, inclusive o Caixa (F1-01 a F1-04). As branches originais e as tags permanecem intactas. O relatório da etapa está em [consolidacao-grupo1-2026-11-29.md](consolidacao-grupo1-2026-11-29.md).
 

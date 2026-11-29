@@ -182,6 +182,8 @@ export function PDV({
   const [itens, setItens] = useState<Item[]>([]);
   const [pagtos, setPagtos] = useState<PagamentoPdv[]>([novoPagto("pix", "", true)]);
   const [modoRecebimento, setModoRecebimento] = useState<ModoRecebimentoPdv>("agora");
+  /** Na retirada os campos de pagamento só aparecem quando há adiantamento. */
+  const [adiantamentoAberto, setAdiantamentoAberto] = useState(false);
   const [formaPrevista, setFormaPrevista] = useState("dinheiro");
   const [inconcluso, setInconcluso] = useState<InconclusoPdv | null>(null);
   const [nomeCli, setNomeCli] = useState("");
@@ -358,6 +360,7 @@ export function PDV({
     0,
   );
   const acimaDoTotal = valorInformadoCentavos > Math.round(calc.total * 100) + 0;
+  const camposPagamentoVisiveis = modoRecebimento === "agora" || adiantamentoAberto;
   // Título apenas apresentacional: segue o estado real do recebimento e não
   // altera nenhuma regra de pagamento.
   const tituloRecebimento =
@@ -401,6 +404,7 @@ export function PDV({
 
   function alternarModo(destino: ModoRecebimentoPdv) {
     setModoRecebimento(destino);
+    setAdiantamentoAberto(destino === "agora");
     setPagtos((prev) => {
       const preservados = pagamentosAoAlternarModo(prev, destino);
       if (destino === "agora" && preservados.length === 0) {
@@ -904,7 +908,7 @@ export function PDV({
                   <p className="text-[11px] text-[#A09A8E]">Mais sabor, mais economia!</p>
                 </div>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <div className="mt-3 grid max-h-[calc(100vh-320px)] min-h-[320px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label="Catálogo de produtos">
                 {grade.map((p: any) => {
                   const slug = slugPorCategoria.get(p.categoria_id) ?? "";
                   return (
@@ -1029,7 +1033,7 @@ export function PDV({
                 icone: ShoppingBag,
               },
               {
-                titulo: "Já recebido",
+                titulo: "Recebido confirmado",
                 valor: brl(avaliacaoPagamento.valorRecebidoCentavos / 100),
                 detalhe: "Somente pagamentos confirmados",
                 icone: Wallet,
@@ -1280,6 +1284,32 @@ export function PDV({
               </select>
             </label>
           ) : null}
+          {modoRecebimento === "retirada" && !adiantamentoAberto ? (
+            <div className="mt-2 grid gap-2 rounded-lg border border-border bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="text-muted-foreground">Saldo pendente</span>
+                <strong>{brl(calc.total)}</strong>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Nenhum pagamento será registrado agora. O recebimento ocorre na retirada.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                onClick={() => {
+                  setAdiantamentoAberto(true);
+                  setPagtos((prev) =>
+                    prev.length ? prev : [novoPagto(formaPrevista, "")],
+                  );
+                }}
+              >
+                Registrar adiantamento
+              </Button>
+            </div>
+          ) : null}
+          {camposPagamentoVisiveis ? (
+            <>
           <div className="mt-2 grid grid-cols-3 gap-2">
             {(
               [
@@ -1504,6 +1534,8 @@ export function PDV({
               </span>
             </div>
           </div>
+            </>
+          ) : null}
           <Button
             onClick={finalizar}
             disabled={enviando || itens.length === 0}

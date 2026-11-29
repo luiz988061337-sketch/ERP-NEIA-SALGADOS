@@ -53,3 +53,45 @@ test("F1-03 — justificativa de falta/sobra é exigida e persistida na observa�
   assert.match(financeiro, /caixaAberto\.observacao/);
   assert.match(financeiro, /\[Fechamento \$/);
 });
+
+test("Conferência manual — ajustes visuais e operacionais da Fase 1", () => {
+  // PDV: identidade A01, resumo compacto, catálogo com rolagem própria e
+  // campos de pagamento recolhíveis na retirada.
+  assert.match(pdv, /adiantamentoAberto/);
+  assert.match(pdv, /Registrar adiantamento/);
+  assert.match(pdv, /camposPagamentoVisiveis/);
+  assert.match(pdv, /aria-label="Catálogo de produtos"/);
+  assert.match(pdv, /menuCentralAtendente/);
+  assert.doesNotMatch(pdv, /Já recebido/);
+  assert.match(pdv, /Recebido confirmado/);
+  const componenteFonte = readFileSync("src/components/admin/recebimento-visual-v01.tsx", "utf8");
+  assert.match(componenteFonte, /visual-v01-resumo-compacto/);
+  const css = readFileSync("src/components/admin/visual-v01.css", "utf8");
+  assert.match(css, /\.admin-pdv-l1/);
+  assert.match(css, /visual-v01-resumo-compacto/);
+
+  // F1-02/F1-03/F1-04: estado do caixa, diferença destacada e confirmação
+  // explícita nas movimentações internas.
+  assert.match(financeiro, /Caixa aberto — \{responsavelCaixaRotulo\}/);
+  assert.match(financeiro, /Conferência correta/);
+  assert.match(financeiro, /Falta de caixa/);
+  assert.match(financeiro, /Sobra de caixa/);
+  assert.match(financeiro, /confirmarMovimentoCaixa/);
+  assert.match(financeiro, /Suprimento \(entrada\)/);
+  assert.match(financeiro, /Sangria \(saída\)/);
+  assert.match(financeiro, /totalSuprimentosCaixa/);
+  assert.match(financeiro, /totalSangriasCaixa/);
+
+  // Central: indicadores seguem o filtro e alertas sonoros são recolhíveis.
+  assert.match(central, /metricasCentral\(filtrados, agora\)/);
+  assert.match(central, /ca-audio-painel/);
+  assert.match(central, /Indicadores e colunas refletem o filtro ativo/);
+  const cssCentral = readFileSync("src/components/central-pedidos.css", "utf8");
+  assert.match(cssCentral, /overscroll-behavior: contain/);
+  assert.match(cssCentral, /\.ca-proxima/);
+
+  // F1-10: histórico individual sem duplicar o ledger.
+  assert.match(central, /ca-financeiro-historico/);
+  assert.match(central, /evento\.autorNome/);
+  assert.match(central, /ResumoPagamentoCanonico/);
+});

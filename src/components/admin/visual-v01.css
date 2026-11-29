@@ -81,3 +81,79 @@
 .visual-v01 .erp-secao-premium > header p { font-size: 14px; color: var(--visual-suave); }
 .visual-v01 .erp-btn-gold { background: var(--visual-ouro); color: #17110a; }
 .visual-v01.comercial-preview, .visual-v01 .com-content { background: var(--visual-fundo); color: var(--visual-texto); width: 100%; max-width: none; }
+
+/* Identidade A01 aplicada ao PDV operacional (simplificação aprovada em 29/11).
+   Escopo restrito ao módulo: o menu lateral aprovado não é alterado. */
+.admin-pdv-l1,
+.admin-pdv-l1 .visual-v01 {
+  --background: #0a1015;
+  --card: #131b22;
+  --popover: #10171d;
+  --foreground: #f5f7fa;
+  --muted-foreground: #bac5cc;
+  --border: #4e5861;
+  --input: #4e5861;
+  --primary: #ffd252;
+  --primary-foreground: #17110a;
+  background: #0a1015;
+  color: #f5f7fa;
+}
+.admin-pdv-l1 [class~="border-[#D4A94A]"],
+.admin-pdv-l1 [class~="border-[#D4A94A]/40"],
+.admin-pdv-l1 [class~="border-[#D4A94A]/60"] { border-color: #4e5861 !important; }
+.admin-pdv-l1 [class~="bg-[#121110]"],
+.admin-pdv-l1 [class~="bg-[#17150F]"],
+.admin-pdv-l1 [class~="bg-[#1A1712]"] { background: #131b22 !important; }
+.admin-pdv-l1 [class~="bg-gradient-to-b"] { background: #ffd252 !important; }
+.admin-pdv-l1 [class~="text-[#14120C]"],
+.admin-pdv-l1 [class~="text-[#3B3218]"] { color: #17110a !important; }
+.admin-pdv-l1 [class~="text-[#F2CE6B]"],
+.admin-pdv-l1 [class~="text-[#C9A24B]"],
+.admin-pdv-l1 [class~="text-[#D4A94A]"],
+.admin-pdv-l1 [class~="hover:text-[#F2CE6B]"] { color: #ffd252 !important; }
+.admin-pdv-l1 [class~="text-[#C9C2B8]"] { color: #f5f7fa !important; }
+.admin-pdv-l1 [class~="text-[#A09A8E]"],
+.admin-pdv-l1 [class~="text-[#8A8278]"] { color: #bac5cc !important; }
+.admin-pdv-l1 [class~="text-[#21835D]"],
+.admin-pdv-l1 [class~="text-[#35C97C]"] { color: #63eb9e !important; }
+.admin-pdv-l1 [class~="text-[#DC2626]"],
+.admin-pdv-l1 [class~="text-[#F16A6A]"],
+.admin-pdv-l1 [class~="hover:text-[#F16A6A]"],
+.admin-pdv-l1 [class~="text-[#2563EB]"] { color: #ff8790 !important; }
+.admin-pdv-l1 button,
+.admin-pdv-l1 select,
+.admin-pdv-l1 input { font-size: 15px; }
+.admin-pdv-l1 button { min-height: 44px; }
+.admin-pdv-l1 summary { min-height: 44px; display: flex; align-items: center; }
+
+.visual-v01-resumo-compacto {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.visual-v01-resumo-compacto > div {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--visual-divisoria);
+  border-radius: 8px;
+  background: var(--visual-painel);
+}
+.visual-v01-resumo-compacto dt { color: var(--visual-suave); font-size: 13px; }
+.visual-v01-resumo-compacto dd {
+  margin: 0;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.visual-v01-resumo-compacto small { display: block; color: var(--visual-suave); font-size: 12px; }
+
+/* F1-04 — entrada e retirada com significado visual distinto. */
+.visual-v01 .caixa-movimento {
+  min-width: 240px;
+  border-color: var(--visual-linha);
+}
+.visual-v01 .caixa-movimento-suprimento { border-inline-start: 4px solid var(--visual-sucesso); }
+.visual-v01 .caixa-movimento-sangria { border-inline-start: 4px solid var(--visual-erro); }
+.visual-v01 .caixa-movimento label { font-weight: 700; }
+.visual-v01 .caixa-movimento input { min-height: 46px; font-size: 17px; }

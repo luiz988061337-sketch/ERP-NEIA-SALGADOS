@@ -53,17 +53,29 @@ function ConferenciaOperacional({
       {titulo ? (
         <CabecalhoVisual titulo={titulo} {...(descricao ? { descricao } : {})} />
       ) : null}
-      <div className="visual-v01-cards">
-        {indicadores.map((indicador) => (
-          <IndicadorVisual
-            key={indicador.titulo}
-            titulo={indicador.titulo}
-            valor={indicador.valor}
-            detalhe={indicador.detalhe}
-            icone={indicador.icone}
-          />
-        ))}
-      </div>
+      {compacto ? (
+        <dl className="visual-v01-resumo-compacto">
+          {indicadores.map((indicador) => (
+            <div key={indicador.titulo}>
+              <dt>{indicador.titulo}</dt>
+              <dd>{indicador.valor}</dd>
+              {indicador.detalhe ? <small>{indicador.detalhe}</small> : null}
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <div className="visual-v01-cards">
+          {indicadores.map((indicador) => (
+            <IndicadorVisual
+              key={indicador.titulo}
+              titulo={indicador.titulo}
+              valor={indicador.valor}
+              detalhe={indicador.detalhe}
+              icone={indicador.icone}
+            />
+          ))}
+        </div>
+      )}
       <div className="visual-v01-grade">
         <PainelVisual titulo={tituloItens} icone={iconeItens}>
           {itens}
