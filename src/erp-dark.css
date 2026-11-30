@@ -270,6 +270,138 @@ html.erp-admin .text-purple-800 { color: var(--erp-purple); }
 html.erp-admin .text-gray-800 { color: var(--neia-suave); }
 
 /* ---------------------------------------------------------------------------
+   2.2 E01.1 — REMAPEAMENTO OPERACIONAL DE RESÍDUOS A01
+   Converte apenas classes utilitárias legadas (âmbar/marrom/cinza quente) para
+   os tokens aprovados. Não altera dados, rótulos, cálculos, permissões nem o
+   menu lateral. Áreas públicas continuam fora de html.erp-admin.
+   ------------------------------------------------------------------------- */
+
+/* Âncoras internas não ficam atrás do cabeçalho sticky. */
+html.erp-admin { scroll-padding-top: 104px; }
+html.erp-admin :is(
+  #documentos-fiscais, #dados-empresa-fiscal, #provedor-fiscal,
+  #detalhes-documentos-fiscais, #escalas-equipe, #secao-mapa
+) { scroll-margin-top: 104px; }
+
+/* Dourado/âmbar legado → amarelo principal A01. */
+html.erp-admin [class~="text-[#D4A94A]"],
+html.erp-admin [class~="text-[#F2CE6B]"],
+html.erp-admin [class~="text-[#C49A43]"],
+html.erp-admin [class~="text-[#A9813A]"],
+html.erp-admin [class~="text-[#C9A24B]"],
+html.erp-admin [class~="hover:text-[#F2CE6B]"]:hover,
+html.erp-admin [class~="hover:text-[#A9813A]"]:hover { color: var(--neia-ouro); }
+html.erp-admin [class~="text-[#F2CE6B]/70"] { color: rgba(255, 210, 82, 0.7); }
+
+/* Texto claro/cinza quente → texto e secundário A01. */
+html.erp-admin [class~="text-[#F4F1EA]"],
+html.erp-admin [class~="text-[#C9C2B8]"] { color: var(--neia-texto); }
+html.erp-admin [class~="text-[#A09A8E]"],
+html.erp-admin [class~="text-[#8A8278]"] { color: var(--neia-suave); }
+
+/* Tinta escura sobre destaque dourado. */
+html.erp-admin [class~="text-[#14120C]"],
+html.erp-admin [class~="text-[#17150F]"],
+html.erp-admin [class~="text-[#2D1B00]"],
+html.erp-admin [class~="bg-[#D4A94A]"][class~="text-[#202B3A]"],
+html.erp-admin [class~="bg-[#F2CE6B]"][class~="text-[#202B3A]"] { color: #17110a; }
+
+/* Laranja de atenção mantém a semântica, com o token A01. */
+html.erp-admin [class~="text-[#F5B301]"] { color: var(--erp-orange); }
+
+/* Superfícies amarronzadas → painel/fundo A01, sem degradê âmbar. */
+html.erp-admin [class~="bg-[#121110]"],
+html.erp-admin [class~="bg-[#1A1712]"],
+html.erp-admin [class~="bg-[#17150F]"],
+html.erp-admin [class~="bg-[#1B1811]"],
+html.erp-admin [class~="bg-[#2A2721]"],
+html.erp-admin [class~="bg-[#1C1811]"] {
+  background-color: var(--neia-painel);
+  background-image: none;
+}
+html.erp-admin [class~="bg-[#14130F]"],
+html.erp-admin [class~="bg-[#0F0E0C]"],
+html.erp-admin [class~="bg-[#141310]"],
+html.erp-admin [class~="bg-[#15130E]"],
+html.erp-admin [class~="bg-[#201D14]"],
+html.erp-admin [class~="bg-[#1C1912]"] {
+  background-color: var(--neia-fundo);
+  background-image: none;
+}
+html.erp-admin [class~="from-[#14130F]"],
+html.erp-admin [class~="to-[#0F0E0C]"],
+html.erp-admin [class*="bg-[linear-gradient(120deg,#1C1912"] {
+  background-image: none;
+  background-color: var(--neia-painel);
+}
+
+/* Destaques dourados sólidos e translúcidos. */
+html.erp-admin [class~="bg-[#D4A94A]"],
+html.erp-admin [class~="bg-[#F2CE6B]"],
+html.erp-admin [class~="bg-[#C49A43]"],
+html.erp-admin [class~="from-[#F2CE6B]"],
+html.erp-admin [class~="to-[#D4A94A]"],
+html.erp-admin [class~="to-[#C49A43]"],
+html.erp-admin [class~="to-[#F2CE6B]"],
+html.erp-admin [class~="hover:bg-[#F2CE6B]"]:hover {
+  background-color: var(--neia-ouro);
+  background-image: none;
+  color: #17110a;
+}
+html.erp-admin [class~="bg-[#D4A94A]/10"],
+html.erp-admin [class~="bg-[#D4A94A]/15"],
+html.erp-admin [class~="bg-[#D4A94A]/20"],
+html.erp-admin [class~="bg-[#F2CE6B]/10"],
+html.erp-admin [class~="hover:bg-[#F2CE6B]/12"]:hover {
+  background-color: rgba(255, 210, 82, 0.12);
+}
+html.erp-admin [class~="bg-[#F5B301]/10"],
+html.erp-admin [class~="bg-[#F5B301]/15"] {
+  background-color: rgba(255, 184, 107, 0.14);
+}
+
+/* Hover de superfície sem amarelado. */
+html.erp-admin [class~="hover:bg-[#211F18]"]:hover,
+html.erp-admin [class~="hover:bg-[#1A1712]"]:hover,
+html.erp-admin [class~="hover:bg-[#17150F]"]:hover {
+  background-color: var(--neia-painel-2);
+}
+
+/* Bordas/divisórias legacy → linha A01. */
+html.erp-admin [class~="border-[#D4A94A]"],
+html.erp-admin [class~="border-[#D4A94A]/20"],
+html.erp-admin [class~="border-[#D4A94A]/25"],
+html.erp-admin [class~="border-[#D4A94A]/30"],
+html.erp-admin [class~="border-[#D4A94A]/35"],
+html.erp-admin [class~="border-[#D4A94A]/40"],
+html.erp-admin [class~="border-[#D4A94A]/45"],
+html.erp-admin [class~="border-[#D4A94A]/50"],
+html.erp-admin [class~="border-[#D4A94A]/60"],
+html.erp-admin [class~="border-[#D4A94A]/70"],
+html.erp-admin [class~="border-[#F2CE6B]"],
+html.erp-admin [class~="border-[#C49A43]"],
+html.erp-admin [class~="hover:border-[#D4A94A]"]:hover,
+html.erp-admin [class~="hover:border-[#D4A94A]/60"]:hover,
+html.erp-admin [class~="hover:border-[#D4A94A]/70"]:hover,
+html.erp-admin [class~="hover:border-[#F2CE6B]"]:hover {
+  border-color: var(--erp-line-strong);
+}
+html.erp-admin [class~="border-[#2A2721]"],
+html.erp-admin [class~="divide-[#2A2721]"] > :where(:not(:last-child)) {
+  border-color: var(--neia-divisoria);
+}
+html.erp-admin [class~="border-[#F5B301]/35"],
+html.erp-admin [class~="border-[#F5B301]/50"],
+html.erp-admin [class~="border-[#F5B301]/60"] {
+  border-color: rgba(255, 184, 107, 0.45);
+}
+html.erp-admin [class~="ring-[#D4A94A]"],
+html.erp-admin [class~="ring-[#F2CE6B]"],
+html.erp-admin [class~="ring-[#F2CE6B]/70"] {
+  --tw-ring-color: var(--erp-line-strong);
+}
+
+/* ---------------------------------------------------------------------------
    3. DETALHES PREMIUM — molduras com brilho dourado, títulos e gradientes
    ------------------------------------------------------------------------- */
 

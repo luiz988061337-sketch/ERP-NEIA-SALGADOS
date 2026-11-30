@@ -1769,7 +1769,7 @@ function Financeiro() {
                   <Input name="valor" type="number" min={0} step="0.01" required className="w-32" />
                 </div>
                 <Button type="submit" size="sm" variant="outline">
-                  Registrar
+                  Registrar sangria
                 </Button>
               </form>
               <form
@@ -1787,7 +1787,7 @@ function Financeiro() {
                   <Input name="valor" type="number" min={0} step="0.01" required className="w-32" />
                 </div>
                 <Button type="submit" size="sm" variant="outline">
-                  Registrar
+                  Registrar suprimento
                 </Button>
               </form>
             </div>
@@ -1809,7 +1809,7 @@ function Financeiro() {
           </PainelVisual>}
           </div>
           <PainelVisual icone={Wallet} titulo={visaoCaixa === "Extrato" || visaoCaixa === "Suprimentos e sangrias"
-            ? "Resumo da sessão" : visaoCaixa === "Fechamento" ? "Conferência do fechamento" : "Abrir caixa"}>
+            ? "Resumo da sessão" : visaoCaixa === "Fechamento" ? "Conferência do fechamento" : caixaAberto ? "Caixa aberto" : "Abrir caixa"}>
           {carregandoCaixaAberto ? (
             <p className="text-sm text-muted-foreground" role="status">Consultando situação do caixa…</p>
           ) : erroCaixaAberto ? (

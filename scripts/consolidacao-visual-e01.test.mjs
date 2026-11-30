@@ -5,7 +5,15 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const ler = (caminho) => readFileSync(new URL(caminho, import.meta.url), "utf8");
-const tema = ler("../src/erp-dark.css");
+const temaArquivo = ler("../src/erp-dark.css");
+// E01.1: o bloco de remapeamento cita literalmente as classes legadas apenas
+// como seletor. Ele é isolado para que a checagem de cor ativa continue válida.
+const inicioRemap = temaArquivo.indexOf("/* ---------------------------------------------------------------------------\n   2.2 E01.1 — REMAPEAMENTO OPERACIONAL DE RESÍDUOS A01");
+const fimRemap = temaArquivo.indexOf("/* ---------------------------------------------------------------------------\n   3. DETALHES PREMIUM", Math.max(inicioRemap, 0));
+const remapeamento = inicioRemap >= 0 && fimRemap > inicioRemap
+  ? temaArquivo.slice(inicioRemap, fimRemap)
+  : "";
+const tema = temaArquivo.replace(remapeamento, "");
 const base = ler("../src/styles.css");
 const preview = ler("../src/styles-preview.css");
 const visual = ler("../src/components/admin/visual-v01.css");
@@ -81,4 +89,40 @@ test("E01.05 — menu canônico e navegação aprovada permanecem intactos", () 
   assert.match(menu, /\[data-sidebar="sidebar"\] \[data-sidebar="menu-button"\] \{\s*font-size: 14px;/);
   assert.equal(menu.match(/font-size:/g)?.length, 1, "menu deve ter uma única fonte de tipografia");
   assert.match(nav, /centralAtendente: admin \|\| atendente/);
+});
+
+test("E01.1.06 — resíduos operacionais são remapeados sem tocar no público", () => {
+  assert.ok(remapeamento.length > 0, "bloco E01.1 de remapeamento ausente");
+  assert.match(remapeamento, /2\.2 E01\.1 — REMAPEAMENTO OPERACIONAL DE RESÍDUOS A01/);
+  assert.match(remapeamento, /scroll-padding-top: 104px/);
+  assert.match(remapeamento, /#documentos-fiscais/);
+  assert.match(remapeamento, /scroll-margin-top: 104px/);
+  assert.match(remapeamento, /\[class~="bg-\[\#D4A94A\]"\]/);
+  assert.match(remapeamento, /\[class~="border-\[\#D4A94A\]\/70"\]/);
+  assert.match(remapeamento, /\[class\*="bg-\[linear-gradient\(120deg,\#1C1912"\]/);
+  assert.match(remapeamento, /--tw-ring-color: var\(--erp-line-strong\)/);
+  assert.doesNotMatch(remapeamento, /:root/);
+  assert.doesNotMatch(temaArquivo, /html:not\(\.erp-admin\)/);
+});
+
+test("E01.1.07 — cores compartilhadas usam A01 e preservam status operacionais", () => {
+  const erpUi = ler("../src/components/admin/erp-ui.tsx");
+  assert.match(erpUi, /gold: "#ffd252"/);
+  assert.match(erpUi, /goldStrong: "#ffd252"/);
+  assert.match(erpUi, /lineStrong: "rgba\(255,210,82,0\.45\)"/);
+  assert.match(erpUi, /green: "#35C97C"/);
+  assert.match(erpUi, /red: "#F16A6A"/);
+  assert.doesNotMatch(erpUi, /"#D4A94A"|"#F2CE6B"|rgba\(212,169,74/);
+  assert.match(visual, /\.visual-v01-aviso \{[^}]*var\(--erp-gold-light/);
+  assert.doesNotMatch(visual, /#8f7132|#252116/);
+});
+
+test("E01.1.08 — Caixa mantém rótulos operacionais e semântica de entrada/saída", () => {
+  const financeiro = ler("../src/routes/financeiro.tsx");
+  assert.match(financeiro, /Registrar sangria/);
+  assert.match(financeiro, /Registrar suprimento/);
+  assert.match(financeiro, /caixaAberto \? "Caixa aberto" : "Abrir caixa"/);
+  assert.match(financeiro, /text-\[var\(--visual-sucesso\)\]/);
+  assert.match(financeiro, /text-\[var\(--visual-erro\)\]/);
+  assert.match(premium, /\.financeiro-a01 \.caixa-a01 \{[\s\S]*?background: var\(--fp-fundo\)/);
 });

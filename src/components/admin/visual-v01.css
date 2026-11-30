@@ -68,7 +68,7 @@
 .visual-v01-detalhes > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--visual-divisoria); }
 .visual-v01-detalhes dt { color: var(--visual-suave); }
 .visual-v01-detalhes dd { text-align: right; font-weight: 750; }
-.visual-v01-aviso { padding: 10px 12px; border: 1px solid #8f7132; border-radius: 8px; background: #252116; color: var(--visual-ouro); }
+.visual-v01-aviso { padding: 10px 12px; border: 1px solid var(--erp-line-strong, var(--visual-linha)); border-radius: 8px; background: var(--erp-gold-light, rgba(255, 210, 82, 0.12)); color: var(--visual-ouro); }
 .visual-v01 .visual-v01-acao { min-height: 44px; background: var(--visual-ouro); color: #17110a; font-weight: 750; }
 .visual-v01 .visual-v01-acao:hover { background: #ffde77; }
 .visual-v01 [data-erp-tabela] { font-size: 15px; }

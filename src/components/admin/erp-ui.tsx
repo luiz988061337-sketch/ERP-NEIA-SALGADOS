@@ -10,19 +10,19 @@ import { cn } from "@/lib/utils";
  */
 
 export const ERP_COLORS = {
-  gold: "#D4A94A",
-  goldStrong: "#F2CE6B",
-  goldLight: "rgba(212,169,74,.14)",
-  goldVeryLight: "rgba(212,169,74,.08)",
+  gold: "#ffd252",
+  goldStrong: "#ffd252",
+  goldLight: "rgba(255,210,82,.14)",
+  goldVeryLight: "rgba(255,210,82,.08)",
   green: "#35C97C",
   blue: "#5B93F5",
   orange: "#F5A623",
   red: "#F16A6A",
   purple: "#A78BFA",
-  gray: "#A09A8E",
+  gray: "#bac5cc",
   // Tokens de sombra e borda
-  line: "rgba(201,162,75,0.26)",
-  lineStrong: "rgba(201,162,75,0.45)",
+  line: "rgba(255,210,82,0.26)",
+  lineStrong: "rgba(255,210,82,0.45)",
 } as const;
 
 /** Cabeçalho de módulo: ícone dourado + título grande + subtítulo + status à direita.
