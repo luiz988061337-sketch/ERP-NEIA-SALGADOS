@@ -662,3 +662,38 @@ arquivo de homologação (400 arquivos verificados) e o servidor em
 `/auth` responderam 200 e o CSS servido contém as duas regras da correção.
 Nenhuma publicação foi feita. Aguarda-se conferência manual autenticada do
 proprietário nas duas dimensões antes de qualquer publicação.
+
+### Atualização H02 — modal “Detalhes do pedido” (30/11/2026)
+
+Escopo exclusivo do modal de detalhes da Central de Pedidos. A causa era a largura
+fixa de 52 rem compartilhada com os diálogos de aceite/cancelamento: em 1920 ×
+1080 o modal media 832 px, enquanto a tabela do ledger com nove colunas e
+`min-width: 560px` + `overflow-x: auto` chegava a `scrollWidth` 970 px. A aba
+Pagamento, portanto, exigia rolagem lateral.
+
+A correção aplica a classe `h02-dialogo-detalhes` somente à ação `detalhes`,
+amplia o modal para `min(calc(100vw - 3rem), 80rem)` e remove a rolagem lateral
+do painel. Os cards usam `auto-fit`/`minmax`, com 190 px no resumo, 200 px nos
+campos financeiros e 170 px no resumo do ledger; a tabela passa a
+`table-layout: fixed`, `min-width: 0` e quebra de palavras nas 9 colunas. As
+cinco abas e os três botões permanecem intactos. Nenhum cálculo, ledger,
+permissão, flag ou dado remoto foi alterado.
+
+Arquivos alterados: `src/components/admin/pedidos-h02.tsx`,
+`src/components/admin/pedidos-h02-detalhes.tsx`,
+`src/components/admin/pedidos-h02.css`, `package.json`,
+`scripts/h02-detalhes-modal-interface.test.mjs`, três dublês em
+`scripts/fixtures/` e o banco isolado em `src/isolated-h02-detalhes/`.
+
+Validação: `npm run teste:h02-modal-detalhes` passou em 1920 × 1080 e 1366 ×
+768, nas cinco abas, com modal de 1280 px, `scrollWidth <= clientWidth`,
+rolagem vertical disponível e 9 colunas do ledger preservadas; `npx tsc
+--noEmit`, `node --test scripts/pedidos-h02.test.mjs`, `teste:central` e
+`teste:pdv-estado-interface` passaram; `npm run build:homolog` verificou 401
+arquivos, 12 referências a homologação, 0 a produção e chave publishable íntegra.
+
+Checkpoint local: tag `checkpoint-h02-detalhes-modal-2026-11-30` (commit
+apontado pela tag, consultável com `git rev-parse
+checkpoint-h02-detalhes-modal-2026-11-30`). Nenhuma tag foi enviada, nem houve
+push, deploy, merge, migration ou escrita remota. Pendem a conferência manual e
+a autorização expressa para publicação.

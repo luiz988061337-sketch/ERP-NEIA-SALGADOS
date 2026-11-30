@@ -46,9 +46,15 @@ export function situacaoH02(p: PedidoH02) {
     : statusLabel(p.status, p.tipo_entrega);
 }
 
-function Dados({ campos }: { campos: Array<[string, ReactNode]> }) {
+function Dados({
+  campos,
+  className = "",
+}: {
+  campos: Array<[string, ReactNode]>;
+  className?: string;
+}) {
   return (
-    <dl className="h02-dados">
+    <dl className={`h02-dados ${className}`.trim()}>
       {campos.map(([nome, valor]) => (
         <div key={nome}>
           <dt>{nome}</dt>
@@ -284,6 +290,7 @@ export function DetalhesPedidoH02({
       </TabsContent>
       <TabsContent value="pagamento">
         <Dados
+          className="h02-dados-financeiros"
           campos={[
             ["Subtotal", moedaH02(p.subtotal)],
             ["Desconto", moedaH02(p.desconto)],

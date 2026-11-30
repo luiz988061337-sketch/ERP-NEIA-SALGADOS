@@ -738,7 +738,11 @@ export function PedidosH02({
             if (!aberto && !emCurso.current) setJanela(null);
           }}
         >
-          <DialogContent className="neia-a01-dialogo h02-dialogo">
+          <DialogContent
+            className={`neia-a01-dialogo h02-dialogo${
+              janela.acao === "detalhes" ? " h02-dialogo-detalhes" : ""
+            }`}
+          >
             <DialogHeader>
               <DialogTitle>
                 {janela.acao === "cancelar"

@@ -324,6 +324,45 @@ main:has(.h02-pedidos) {
   font-size: 14px;
 }
 
+/* Apenas o modal de detalhes usa a largura ampliada; aceite/cancelamento
+   permanecem no tamanho aprovado anteriormente. */
+.h02-dialogo-detalhes {
+  width: min(calc(100vw - 3rem), 80rem);
+  max-width: 80rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.h02-dialogo-detalhes [role="tabpanel"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+.h02-dialogo-detalhes [role="tabpanel"] .h02-dados {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+}
+.h02-dialogo-detalhes .h02-dados-financeiros {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.h02-dialogo-detalhes .h02-recebimentos .h02-dados {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.h02-dialogo-detalhes .h02-tabela {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.h02-dialogo-detalhes .h02-tabela table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.h02-dialogo-detalhes .h02-tabela th,
+.h02-dialogo-detalhes .h02-tabela td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 @container a01 (min-width: 1450px) {
   .h02-indicadores {
     grid-template-columns: repeat(8, minmax(0, 1fr)) minmax(145px, 1.3fr) minmax(125px, 1.1fr);
