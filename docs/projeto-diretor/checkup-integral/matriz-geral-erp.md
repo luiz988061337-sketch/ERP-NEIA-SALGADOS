@@ -697,3 +697,41 @@ apontado pela tag, consultável com `git rev-parse
 checkpoint-h02-detalhes-modal-2026-11-30`). Nenhuma tag foi enviada, nem houve
 push, deploy, merge, migration ou escrita remota. Pendem a conferência manual e
 a autorização expressa para publicação.
+
+### Publicação controlada em homologação — 30/11/2026
+
+O proprietário autorizou a publicação exclusiva em homologação após conferência
+manual autenticada. Evidências registradas:
+
+- rolagem independente do PDV, cartões compactos e `Registrar pedido` acessível;
+- modal “Detalhes do pedido” expandido, sem rolagem horizontal;
+- pedido nº 1016 registrado pelo PDV e aceito automaticamente na Central;
+- pagamento em dinheiro de R$ 94,90, dinheiro entregue de R$ 100,00 e troco de
+  R$ 5,10;
+- ledger e extrato do Caixa conferidos; saldo anterior de R$ 319,80 atualizado
+  para R$ 414,70.
+
+Estas evidências não declaram homologação integral do PDV nem da E01.1. A
+pendência de nomenclatura “Pagamento online (confirmação)” em pagamento
+presencial em dinheiro continua registrada para investigação posterior, sem
+alteração de registros históricos nesta publicação.
+
+Verificações pré-publicação:
+
+| Verificação | Resultado |
+| --- | --- |
+| HEAD/árvore | base de código `a22fcce`, árvore limpa; checkpoints anteriores preservados |
+| Comparação com a oficial | `merge-base` igual a `65ee2cf`; a branch oficial é ancestral da consolidada; sem alterações concorrentes ou conflitos |
+| Commit publicado anterior | `65ee2cf` (`Registra publicação da classificação do fluxo financeiro [skip vercel]`) |
+| 28 layouts originais | `catalogo.json` com 28 entradas, 28 índices e 28 IDs únicos; 28 PNGs presentes no `HEAD` |
+| Barreiras | `teste:seguranca` 32/32; `seguranca:destino --project-ref lflzlcqinarrcgncafol` autorizado; `verificar:publicacao` aprovou destino, flags, `/auth/v1/settings` HTTP 200 e bundle limpo (401 arquivos, 12 referências a homologação, 0 a produção, chave publishable íntegra) |
+| Contratos 0144/0145 | 0144 permanece ligada no env oficial sob a exceção já autorizada em 28/11/2026 (`NEIA_EXCECAO_0144=2026-11-28-autorizada`); nenhuma flag ou exceção nova foi criada. A 0145 canônica `20261128071003` já está no histórico remoto e não foi reaplicada |
+| Migrations | nenhum arquivo em `supabase/migrations` ou `drizzle/migrations` mudou entre `65ee2cf` e a base consolidada; leitura somente leitura em `lflzlcqinarrcgncafol` confirmou a versão mais recente `20261128071003`; nenhuma migration adicional é necessária para esta publicação |
+| Reversão | preparada como commit de árvore idêntica a `65ee2cf`, com pai no commit publicado, sem `force push` |
+
+A publicação usa somente `lflzlcqinarrcgncafol`, `VITE_DEMO_PREVIEW=0`,
+`NEIA_AMBIENTE=homologacao` e o alias fixo
+`https://erp-neia-salgados-git-resga-dcaca5-luiz988061337-3147s-projects.vercel.app`.
+Nenhum push, deploy, merge, migration ou escrita remota foi feito antes destas
+verificações. Produção `ruioyioynwwwiqbjznoa` não foi alterada nem acessada para
+escrita.
