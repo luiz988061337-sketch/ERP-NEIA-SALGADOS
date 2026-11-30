@@ -342,3 +342,148 @@ relatório.
 4. Publicação em homologação e homologação integral dependem de conferência
    manual e aprovação do proprietário. Produção `ruioyioynwwwiqbjznoa` foi
    mantida intocada.
+
+---
+
+# E02.3 — Cadastro Comercial, Combos, Modalidades e PDV (checkpoint local)
+
+Data: 30/11/2026
+Base: `66b67861c0b95a13f8d4af868ceb72add6ddb657` (E02.2)
+Branch/worktree preservadas: `consolidacao-visual-funcional-v01` /
+`C:\workspace\neia-consolidacao-visual-funcional-v01`.
+
+## Resultado implementado
+
+- Matriz de quantidade corrigida no catálogo e na comanda: Monte seu Combo
+  passo 1/digitação sim; Venda por sabor passo 50/digitação não; Congelados
+  passo 1/digitação sim; Combos prontos e Refrigerantes passo 1/digitação não.
+- Venda por sabor com cartões por categoria, preço por 50, foto individual
+  quando existe, disponibilidade real e motivo explícito de bloqueio. Salgados
+  preparados não podem mais ser vendidos avulsos pela aba Todos nem pelos
+  atalhos genéricos.
+- Monte seu Combo com os cinco grupos oficiais, escolha individual, combos
+  inteiros, faltantes, progresso do próximo e preço configurado. O estado vazio
+  é neutro, não há rótulo fracionado `1.02 combo(s)` e a troca de categoria
+  permite preservar ou confirmar o descarte do rascunho.
+- Comanda detalha modalidade, categoria, combos, físico, composição e preço.
+  Montados têm **Editar composição** e **Remover**. Combos prontos são editados
+  em número de combos, não em físico genérico. Edição revalida cadastro,
+  categoria, vínculos, preço, quantidade e estoque agregado.
+- Congelados usa os mesmos 26 sabores canônicos, filtros por categoria, estoque
+  por sabor e preço próprio por unidade congelada. Não há cadastro/estoque
+  duplicado nem fallback do preço preparado para congelado. O motor de produção
+  deixou de classificar congelado como fritura e a tela indica
+  separação/embalagem.
+- Cadastro de Produtos mantém um único formulário por sabor e vínculo manual;
+  participação e exceções de preço por modalidade são locais explícitas. Para
+  salgados, o estoque físico fica somente no Estoque de Salgados; o estoque
+  próprio de não salgados permanece. O painel lateral acompanha o item editado.
+- Combos fixos têm componentes e quantidades físicas. Personalizados têm preço
+  por 50, categoria, sabores permitidos e quantidade total, sem quantidades
+  fixas por sabor e sem mistura de categorias. Rascunho/ativo/indisponível são
+  diferenciados, há um único CTA principal e os botões TESTE saíram da UI.
+- Aba Modalidades tem as cinco regras comerciais e preços separados para Monte
+  seu Combo, Venda por sabor e Congelados. As referências R$ 42,50 / 45,00 /
+  50,00 / 54,00 / 54,00 não são gravadas automaticamente e não sobrescrevem
+  preços existentes. Exceções ficam no produto.
+- Pagamentos preservam contratos e cálculos. Foram removidas apenas descrições
+  redundantes; confirmação verde, saldo positivo vermelho e identificação de
+  parcial foram mantidos/adicionados. O alerta operacional foi reposicionado no
+  PDV sem desativar som ou reconhecimento.
+
+## Persistência e integração
+
+`src/lib/configuracao-comercial.ts` guarda participação, exceções e preços
+padrão somente no `localStorage`, após ação explícita do operador. Não houve
+`INSERT`, `UPDATE`, `DELETE`, RPC, migration ou alteração de flag remota. A
+persistência canônica continua dependente de autorização de contrato/migration.
+
+O caminho `0095` continua sendo o único autorizado para itens com componentes.
+Esses itens continuam fora do contrato `0144` e nunca caem no caminho legado.
+`pdv-venda-atomica.ts` e os contratos financeiros não foram alterados. O pedido
+`#1022` permanece sem composição retroativa inventada.
+
+## Validação executada
+
+| Verificação | Resultado |
+| --- | --- |
+| `npm run teste:pdv-modalidades-e02-2` | **24/24** — 17 regras + 7 interface; matriz E02.3, 26 congelados, rascunho, edição, Todos, fritura e contratos |
+| `npm run teste:cadastro-comercial-e02-3` | **9/9** — configuração local, formulários, modalidades, painel, pagamento e alertas |
+| `npm run teste:combo-cadastro-e02-1` | 11/11 |
+| `node scripts/fases.test.mjs` | 134/134 |
+| `npm run teste:producao` / `teste:central` / `teste:integracao` | aprovados; reserva/consumo/cancelamento preservados |
+| `npm run teste:pdv-0144-integracao` | 25 asserções |
+| `npm run teste:pdv-estado-interface` | 11 cenários |
+| `npm run teste:pdv-pagamento-posterior` | 38 asserções |
+| `npm run teste:pdv-correcoes-p0` | 35 asserções; somente expectativa textual redundante atualizada |
+| `npm run teste:consolidacao-visual` | 8/8; menu e layouts aprovados preservados |
+| `npm run verificar:flags` / `verificar:auth` / `teste:seguranca` | 6 + 3 + 32 testes aprovados |
+| `npm run typecheck` | aprovado |
+| Build local `node-server` com `0144=off` | aprovado; 406 arquivos, 12 referências à homologação, **0 produção** |
+
+ESLint sem Prettier não apresentou erros nos módulos novos. Os arquivos grandes
+legados continuam com desvios preexistentes de `any`/formatação; não foram
+formatados integralmente para evitar diff fora do escopo.
+
+A chamada direta de `seguranca:destino` com o ambiente herdado foi bloqueada
+antes de qualquer conexão porque a variável herdada apontava para produção. O
+script local descartou esse ambiente e validou o arquivo temporário exclusivo de
+homologação. Nenhuma conexão de escrita foi aberta.
+
+## Servidor e conferência manual
+
+Servidor local: **http://127.0.0.1:8172/**
+Bundle verificado nas rotas: `assets/index-BZzHemtr.js`
+`/api/versao` e `/pdv`: HTTP 200; `VITE_DEMO_PREVIEW=0`, `0144=off`.
+
+A cópia de perfil usada nas capturas E02.2 teve a sessão expirada e foi
+redirecionada para `/auth`. Nenhuma credencial foi solicitada, inserida ou
+contornada; portanto as novas capturas autenticadas não foram produzidas e a
+homologação manual **não está declarada concluída**. As oito capturas anteriores
+foram preservadas, mas não são evidência das mudanças desta etapa.
+
+Roteiro obrigatório após login do proprietário no endereço local:
+
+1. `/admin#produtos`: formulário único, painel lateral e estoque por sabor.
+2. Aba **Combos**: formulários fixo e personalizado, status e ausência de TESTE.
+3. Aba **Modalidades**: cinco regras e três preços independentes por categoria.
+4. `/admin#estoque-salgados` → **Vínculos**: confirmação manual preservada.
+5. `/pdv`: Todos sem salgado avulso; Venda por sabor somente −/+ de 50.
+6. Monte seu Combo: totalizador, preço, rascunho e edição da composição.
+7. Congelados: 26 cartões, filtros, preço próprio e bloqueios reais.
+8. Combos prontos e Refrigerantes: somente −/+ na tela e na comanda.
+9. Comanda: composição, físico, preço, Editar composição e Remover.
+10. Pagamento: múltiplos/parciais, verde/vermelho e alerta fora do botão.
+
+`scripts/capturas-e02-3.mjs` ficou preparado para repetir as rotas reais com a
+sessão local do proprietário, sem salvar produtos nem registrar pedidos.
+
+## Arquivos desta etapa
+
+Novos: `src/lib/configuracao-comercial.ts`,
+`src/components/admin/modalidades-comerciais-admin.tsx`,
+`scripts/cadastro-comercial-e02-3.test.mjs` e `scripts/capturas-e02-3.mjs`.
+
+Modificados: `src/routes/pdv.tsx`, `src/routes/admin.tsx`,
+`src/routes/__root.tsx`, `src/routes/producao.tsx`,
+`src/components/admin/cadastro-combos-admin.tsx`,
+`src/components/alertas-operacionais.tsx`,
+`src/components/pdv/seletor-quantidade.tsx`,
+`src/lib/pdv-modalidades.ts`, `src/lib/combo-cadastro.ts`,
+`src/lib/motor-producao.ts`, `src/isolated-e02-2/main.tsx`,
+`scripts/pdv-modalidades-e02-2.test.mjs`, `scripts/pdv-correcoes-p0.test.mjs`,
+`package.json`, este relatório e a matriz geral.
+
+## Pendências reais
+
+1. Conferência manual autenticada das telas finais e aprovação do proprietário.
+2. `0129` e `0133` continuam não aplicadas; não houve reconciliação nem SQL
+   compensatório. `estoque-operacional-vinculos` não foi integrada.
+3. Persistência canônica de vínculos, componentes e configuração comercial;
+   transporte de componentes pelo contrato `0144`/`pdv-venda-atomica.ts`.
+4. Preços remotos de R$ 0,85 não foram alterados. Configurações novas são locais
+   até autorização explícita de migration/contrato.
+5. Push, deploy, publicação e produção permanecem proibidos. Nenhuma alteração
+   foi feita no pedido `#1022` ou em Production.
+
+Checkpoint previsto: `checkpoint-e02-3-cadastro-comercial-pdv-2026-11-30`.

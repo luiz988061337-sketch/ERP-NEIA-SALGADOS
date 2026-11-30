@@ -1,20 +1,11 @@
 import { useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  ClipboardList,
-  Link2,
-  Pencil,
-  Plus,
-  TriangleAlert,
-} from "lucide-react";
+import { CheckCircle2, ClipboardList, Link2, Pencil, Plus, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PainelVisual } from "@/components/admin/visual-v01";
 import { categoriasSaboresEstoque } from "@/lib/catalogo-sabores-estoque";
 import {
   CATEGORIAS_COMBO_CADASTRO,
-  COMBOS_TESTE,
-  criarComboTeste,
   totalDaComposicao,
   validarComboCadastro,
   type ComboCadastro,
@@ -36,16 +27,30 @@ function comboVazio(): ComboCadastro {
     disponivel: false,
     composicao: "fixa",
     quantidades: {},
+    quantidadeTotal: PASSO_COMBO,
+    saboresPermitidos: [],
   };
 }
 
-/**
- * Cadastro operacional de combos na aba Combos do admin.
- *
- * Nesta etapa os rascunhos ficam apenas em memória: nenhuma gravação remota,
- * migration ou escrita em banco é realizada. A ativação operacional depende
- * dos vínculos oficiais e do contrato 0129 autorizado pelo proprietário.
- */
+const CATEGORIA_ID: Record<string, string> = {
+  Fritos: "fritos",
+  "Mini Pastéis": "mini-pasteis",
+  Assados: "assados",
+  Empadas: "empadas",
+  "Mini Empadas": "empadas",
+  "Mini Pizzas": "mini-pizzas",
+};
+
+function resumoFisico(total: number) {
+  if (total > 0 && total % PASSO_COMBO === 0) {
+    const combos = total / PASSO_COMBO;
+    return `${total} salgados · ${combos} ${combos === 1 ? "combo" : "combos"} de ${PASSO_COMBO}`;
+  }
+  const faltantes = total === 0 ? PASSO_COMBO : (PASSO_COMBO - (total % PASSO_COMBO)) % PASSO_COMBO;
+  return `${total} salgados · faltam ${faltantes} para o próximo combo`;
+}
+
+/** Cadastro local: nenhuma gravação remota ou migration é executada aqui. */
 export function CadastroCombosAdmin({
   sabores,
   combos,
@@ -61,7 +66,9 @@ export function CadastroCombosAdmin({
   const [mensagem, setMensagem] = useState("");
 
   const validacao = useMemo(() => validarComboCadastro(dados, sabores), [dados, sabores]);
-  const total = totalDaComposicao(dados.quantidades);
+  const personalizado = dados.composicao === "personalizada";
+  const total = personalizado ? (dados.quantidadeTotal ?? 0) : totalDaComposicao(dados.quantidades);
+  const categoriaAtual = CATEGORIA_ID[dados.categoria] ?? "";
 
   function abrirNovo() {
     setDados(comboVazio());
@@ -71,22 +78,15 @@ export function CadastroCombosAdmin({
   }
 
   function abrirEdicao(combo: ComboCadastro) {
-    setDados({ ...combo, quantidades: { ...combo.quantidades } });
+    setDados({
+      ...combo,
+      quantidades: { ...combo.quantidades },
+      quantidadeTotal: combo.quantidadeTotal ?? totalDaComposicao(combo.quantidades),
+      saboresPermitidos: [...(combo.saboresPermitidos ?? [])],
+    });
     setFormAberto(true);
     setTentouSalvar(false);
     setMensagem("");
-  }
-
-  function preencherTeste(indice: number) {
-    const modelo = COMBOS_TESTE[indice];
-    if (!modelo) return;
-    setDados({
-      ...criarComboTeste(indice, dados.id || novoId()),
-      composicao: dados.composicao,
-      disponivel: dados.disponivel,
-    });
-    setTentouSalvar(false);
-    setMensagem(`Combo ${modelo.nome} preenchido para conferência. Nada foi gravado no banco.`);
   }
 
   function alterarQuantidade(chave: string, valor: string) {
@@ -101,24 +101,33 @@ export function CadastroCombosAdmin({
     setMensagem("");
   }
 
+  function alternarSaborPermitido(chave: string, permitido: boolean) {
+    setDados((atual) => ({
+      ...atual,
+      saboresPermitidos: permitido
+        ? [...new Set([...(atual.saboresPermitidos ?? []), chave])]
+        : (atual.saboresPermitidos ?? []).filter((item) => item !== chave),
+    }));
+    setMensagem("");
+  }
+
   function salvar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     setTentouSalvar(true);
     if (!validacao.ok) {
-      setMensagem("Revise os erros antes de salvar o rascunho.");
+      setMensagem("Revise os erros antes de salvar o combo.");
       return;
     }
-    onSalvar({
-      ...dados,
-      id: dados.id || novoId(),
-      disponivel: false,
-    });
+    const disponivel = dados.disponivel && validacao.podeAtivar ? true : false;
+    onSalvar({ ...dados, id: dados.id || novoId(), disponivel });
     setFormAberto(false);
     setTentouSalvar(false);
     setMensagem(
-      validacao.podeAtivar
-        ? "Rascunho salvo localmente. A ativação operacional depende da autorização de vínculos e da migration 0129."
-        : "Rascunho salvo localmente. Não é possível ativar operacionalmente enquanto houver sabores sem vínculo.",
+      disponivel
+        ? "Combo salvo e ativado localmente. A persistência canônica ainda depende de autorização."
+        : dados.disponivel
+          ? "Combo salvo como indisponível: confirme todos os vínculos antes de ativar."
+          : "Rascunho salvo localmente. Nenhum dado foi gravado no banco.",
     );
   }
 
@@ -126,61 +135,88 @@ export function CadastroCombosAdmin({
     <PainelVisual icone={ClipboardList} titulo="Cadastro de combos">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Composição por sabor com quantidade física. O combo não usa estoque comercial próprio.
+          Combos fixos têm componentes fechados; personalizados definem sabores permitidos e total
+          por 50.
         </p>
-        <Button type="button" className="visual-v01-acao" onClick={abrirNovo}>
-          <Plus size={16} aria-hidden /> Cadastrar combo
-        </Button>
+        {!formAberto && (
+          <Button type="button" className="visual-v01-acao" onClick={abrirNovo}>
+            <Plus size={16} aria-hidden /> Cadastrar combo
+          </Button>
+        )}
       </div>
 
       <div className="visual-v01-cards">
         <div className="visual-v01-card">
-          <p className="visual-v01-titulo"><Link2 size={17} aria-hidden /> Sabores oficiais</p>
+          <p className="visual-v01-titulo">
+            <Link2 size={17} aria-hidden /> Sabores oficiais
+          </p>
           <b className="visual-v01-valor">{sabores.length}</b>
         </div>
         <div className="visual-v01-card">
-          <p className="visual-v01-titulo"><CheckCircle2 size={17} aria-hidden /> Vínculos confirmados</p>
+          <p className="visual-v01-titulo">
+            <CheckCircle2 size={17} aria-hidden /> Vínculos confirmados
+          </p>
           <b className="visual-v01-valor">{sabores.filter((s) => !!s.produto_id).length}</b>
         </div>
         <div className="visual-v01-card">
-          <p className="visual-v01-titulo"><ClipboardList size={17} aria-hidden /> Rascunhos locais</p>
+          <p className="visual-v01-titulo">
+            <ClipboardList size={17} aria-hidden /> Combos locais
+          </p>
           <b className="visual-v01-valor">{combos.length}</b>
         </div>
       </div>
 
       {combos.length > 0 && (
         <div className="space-y-2">
-          {combos.map((combo) => (
-            <div
-              key={combo.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-background/40 px-3 py-2"
-            >
-              <span>
-                <b>{combo.nome}</b> · {combo.categoria} · {totalDaComposicao(combo.quantidades)} salgados ·{" "}
-                {combo.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-              </span>
-              <Button type="button" variant="outline" onClick={() => abrirEdicao(combo)}>
-                <Pencil size={15} aria-hidden /> Editar rascunho
-              </Button>
-            </div>
-          ))}
+          {combos.map((combo) => {
+            const estadoValidacao = validarComboCadastro(combo, sabores);
+            const status = combo.disponivel
+              ? estadoValidacao.podeAtivar
+                ? "Ativo"
+                : "Indisponível"
+              : "Rascunho";
+            const totalCombo =
+              combo.composicao === "personalizada"
+                ? (combo.quantidadeTotal ?? totalDaComposicao(combo.quantidades))
+                : totalDaComposicao(combo.quantidades);
+            return (
+              <div
+                key={combo.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-background/40 px-3 py-2"
+              >
+                <span className="text-sm">
+                  <b>{combo.nome}</b> · {combo.categoria} · {resumoFisico(totalCombo)} ·{" "}
+                  {combo.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                  <small
+                    className={`ml-2 font-semibold ${status === "Ativo" ? "text-emerald-600" : status === "Rascunho" ? "text-muted-foreground" : "text-amber-600"}`}
+                  >
+                    {status}
+                  </small>
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={() => abrirEdicao(combo)}>
+                    <Pencil size={15} aria-hidden /> Editar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!combo.disponivel && !estadoValidacao.podeAtivar}
+                    onClick={() => onSalvar({ ...combo, disponivel: !combo.disponivel })}
+                  >
+                    {combo.disponivel ? "Desativar" : "Ativar"}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
       {formAberto && (
-        <form className="space-y-4 rounded-md border border-border/60 bg-background/30 p-3" onSubmit={salvar}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" onClick={() => preencherTeste(0)}>
-              Preencher TESTE 50 FRITOS
-            </Button>
-            <Button type="button" variant="outline" onClick={() => preencherTeste(1)}>
-              Preencher TESTE 50 VARIADOS
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Preços de teste: R$ 42,50 e R$ 50,00. Nenhum dado é gravado no banco nesta etapa.
-            </span>
-          </div>
-
+        <form
+          className="space-y-4 rounded-md border border-border/60 bg-background/30 p-3"
+          onSubmit={salvar}
+        >
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
               <span className="text-sm font-semibold">Nome do combo</span>
@@ -196,9 +232,17 @@ export function CadastroCombosAdmin({
                 aria-label="Categoria comercial do combo"
                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                 value={dados.categoria}
-                onChange={(e) => setDados({ ...dados, categoria: e.target.value })}
+                onChange={(e) =>
+                  setDados({
+                    ...dados,
+                    categoria: e.target.value,
+                    ...(personalizado ? { saboresPermitidos: [] } : {}),
+                  })
+                }
               >
-                {CATEGORIAS_COMBO_CADASTRO.map((categoria) => (
+                {CATEGORIAS_COMBO_CADASTRO.filter(
+                  (categoria) => !personalizado || categoria !== "Variados",
+                ).map((categoria) => (
                   <option key={categoria}>{categoria}</option>
                 ))}
               </select>
@@ -216,7 +260,9 @@ export function CadastroCombosAdmin({
 
           <div className="grid gap-3 md:grid-cols-3">
             <label className="space-y-1">
-              <span className="text-sm font-semibold">Preço de venda</span>
+              <span className="text-sm font-semibold">
+                {personalizado ? "Preço por combo de 50" : "Preço do combo"}
+              </span>
               <Input
                 aria-label="Preço de venda do combo"
                 type="number"
@@ -232,9 +278,20 @@ export function CadastroCombosAdmin({
                 aria-label="Tipo de composição"
                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                 value={dados.composicao}
-                onChange={(e) =>
-                  setDados({ ...dados, composicao: e.target.value as ComboCadastro["composicao"] })
-                }
+                onChange={(e) => {
+                  const composicao = e.target.value as ComboCadastro["composicao"];
+                  setDados({
+                    ...dados,
+                    composicao,
+                    categoria:
+                      composicao === "personalizada" && dados.categoria === "Variados"
+                        ? "Fritos"
+                        : dados.categoria,
+                    quantidades: {},
+                    quantidadeTotal: PASSO_COMBO,
+                    saboresPermitidos: [],
+                  });
+                }}
               >
                 <option value="fixa">Fixa por sabor</option>
                 <option value="personalizada">Personalizada aprovada</option>
@@ -247,60 +304,111 @@ export function CadastroCombosAdmin({
                 checked={dados.disponivel}
                 onChange={(e) => setDados({ ...dados, disponivel: e.target.checked })}
               />
-              <span className="text-sm font-semibold">Disponibilidade comercial</span>
+              <span className="text-sm font-semibold">Ativar após salvar</span>
             </label>
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <p className="text-sm font-semibold">Composição por sabor oficial</p>
-              <p className="text-xs text-muted-foreground">
-                Quantidade física de mini salgados. Um combo vendido corresponde a{" "}
-                {PASSO_COMBO} unidades físicas quando a composição fecha.
-              </p>
+          {personalizado ? (
+            <div className="space-y-3 rounded-md border border-border/60 p-3">
+              <div>
+                <p className="text-sm font-semibold">Sabores permitidos para escolha no PDV</p>
+                <p className="text-xs text-muted-foreground">
+                  Somente {dados.categoria}; não há quantidade fixa por sabor.
+                </p>
+              </div>
+              <label className="block max-w-xs space-y-1">
+                <span className="text-sm font-semibold">Quantidade total física</span>
+                <Input
+                  aria-label="Quantidade total do combo personalizado"
+                  type="number"
+                  min={PASSO_COMBO}
+                  step={PASSO_COMBO}
+                  value={dados.quantidadeTotal ?? PASSO_COMBO}
+                  onChange={(e) => setDados({ ...dados, quantidadeTotal: Number(e.target.value) })}
+                />
+              </label>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {sabores
+                  .filter((sabor) => sabor.categoria === categoriaAtual)
+                  .map((sabor) => (
+                    <label
+                      key={sabor.chave}
+                      data-testid={`permitido-${sabor.chave}`}
+                      className="flex items-center gap-2 rounded-md border border-border/50 px-3 py-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={(dados.saboresPermitidos ?? []).includes(sabor.chave)}
+                        onChange={(e) => alternarSaborPermitido(sabor.chave, e.target.checked)}
+                      />
+                      <span>
+                        <b className="block">{sabor.nome}</b>
+                        <small className={sabor.produto_id ? "text-emerald-600" : "text-amber-600"}>
+                          {sabor.produto_id ? "Vínculo confirmado" : "Vínculo pendente"}
+                        </small>
+                      </span>
+                    </label>
+                  ))}
+              </div>
             </div>
-            {categoriasSaboresEstoque.map((categoria) => (
-              <fieldset key={categoria.id} className="space-y-2">
-                <legend className="text-sm font-semibold">{categoria.nome}</legend>
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  {sabores
-                    .filter((sabor) => sabor.categoria === categoria.id)
-                    .map((sabor) => (
-                      <label
-                        key={sabor.chave}
-                        data-testid={`sabor-${sabor.chave}`}
-                        className="flex items-center justify-between gap-2 rounded-md border border-border/50 px-2 py-1"
-                      >
-                        <span className="text-xs">
-                          <b className="block">{sabor.nome}</b>
-                          <small className={sabor.produto_id ? "text-emerald-600" : "text-amber-600"}>
-                            {sabor.produto_id ? "Vínculo confirmado" : "Vínculo pendente"}
-                          </small>
-                        </span>
-                        <input
-                          aria-label={`Quantidade de ${sabor.nome}`}
-                          type="number"
-                          min={0}
-                          step={1}
-                          className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm"
-                          value={dados.quantidades[sabor.chave] ?? 0}
-                          onChange={(e) => alterarQuantidade(sabor.chave, e.target.value)}
-                        />
-                      </label>
-                    ))}
-                </div>
-              </fieldset>
-            ))}
-          </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <p className="text-sm font-semibold">Componentes e quantidades físicas</p>
+                <p className="text-xs text-muted-foreground">
+                  Cada sabor tem quantidade fechada. Kits Variados preservam a exceção fixa
+                  aprovada.
+                </p>
+              </div>
+              {categoriasSaboresEstoque.map((categoria) => (
+                <fieldset key={categoria.id} className="space-y-2">
+                  <legend className="text-sm font-semibold">
+                    {categoria.id === "empadas" ? "Mini Empadas" : categoria.nome}
+                  </legend>
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {sabores
+                      .filter((sabor) => sabor.categoria === categoria.id)
+                      .map((sabor) => (
+                        <label
+                          key={sabor.chave}
+                          data-testid={`sabor-${sabor.chave}`}
+                          className="flex items-center justify-between gap-2 rounded-md border border-border/50 px-2 py-1"
+                        >
+                          <span className="text-xs">
+                            <b className="block">{sabor.nome}</b>
+                            <small
+                              className={sabor.produto_id ? "text-emerald-600" : "text-amber-600"}
+                            >
+                              {sabor.produto_id ? "Vínculo confirmado" : "Vínculo pendente"}
+                            </small>
+                          </span>
+                          <input
+                            aria-label={`Quantidade de ${sabor.nome}`}
+                            type="number"
+                            min={0}
+                            step={1}
+                            className="h-8 w-20 rounded-md border border-input bg-background px-2 text-sm"
+                            value={dados.quantidades[sabor.chave] ?? 0}
+                            onChange={(e) => alterarQuantidade(sabor.chave, e.target.value)}
+                          />
+                        </label>
+                      ))}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          )}
 
           <div
             data-testid="totalizador-composicao"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm"
           >
-            <b>
-              Total: {total} salgados · {total / PASSO_COMBO} combo(s) de {PASSO_COMBO}
-            </b>
-            <span className={total > 0 && total % PASSO_COMBO === 0 ? "text-emerald-600" : "text-amber-600"}>
+            <b>Total: {resumoFisico(total)}</b>
+            <span
+              className={
+                total > 0 && total % PASSO_COMBO === 0 ? "text-emerald-600" : "text-amber-600"
+              }
+            >
               {total > 0 && total % PASSO_COMBO === 0
                 ? "Múltiplo de 50 válido"
                 : `Deve fechar em múltiplo de ${PASSO_COMBO}`}
@@ -309,25 +417,38 @@ export function CadastroCombosAdmin({
 
           {(tentouSalvar || mensagem) && (
             <div className="space-y-1" aria-live="polite">
-              {validacao.erros.map((erro) => (
-                <p key={erro} role="alert" className="text-sm text-red-600">{erro}</p>
-              ))}
+              {tentouSalvar &&
+                validacao.erros.map((erro) => (
+                  <p key={erro} role="alert" className="text-sm text-red-600">
+                    {erro}
+                  </p>
+                ))}
               {validacao.avisos.map((aviso) => (
-                <p key={aviso} role="status" className="flex items-center gap-1 text-sm text-amber-600">
+                <p
+                  key={aviso}
+                  role="status"
+                  className="flex items-center gap-1 text-sm text-amber-600"
+                >
                   <TriangleAlert size={14} aria-hidden /> {aviso}
                 </p>
               ))}
-              {mensagem && <p role="status" className="text-sm">{mensagem}</p>}
+              {mensagem && (
+                <p role="status" className="text-sm">
+                  {mensagem}
+                </p>
+              )}
             </div>
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" className="visual-v01-acao">Salvar rascunho local</Button>
+            <Button type="submit" className="visual-v01-acao">
+              {dados.id ? "Salvar alterações" : "Cadastrar combo"}
+            </Button>
             <Button type="button" variant="outline" onClick={() => setFormAberto(false)}>
               Fechar
             </Button>
             <span className="self-center text-xs text-muted-foreground">
-              Ativação operacional bloqueada até a aprovação da migration 0129 e dos vínculos.
+              Persistência canônica bloqueada até autorização de migration e contrato.
             </span>
           </div>
         </form>

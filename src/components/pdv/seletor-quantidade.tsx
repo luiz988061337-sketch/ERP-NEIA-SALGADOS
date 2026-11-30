@@ -1,11 +1,10 @@
 import { Minus, Plus } from "lucide-react";
 
 /**
- * Seletor universal de quantidade do PDV (E02.2): [ − ] [ digitável ] [ + ].
+ * Seletor universal de quantidade do PDV: [ − ] [ quantidade ] [ + ].
  *
- * O campo aceita substituição total por teclado/toque. Os botões usam o passo
- * da modalidade e NUNCA arredondam nem corrigem silenciosamente o valor
- * digitado: a validação é feita pelo chamador, que recebe o texto digitado.
+ * A modalidade define se o centro aceita digitação. Os botões usam o passo
+ * aprovado e nunca arredondam nem corrigem silenciosamente o valor informado.
  */
 export function SeletorQuantidade({
   valor,
@@ -16,6 +15,7 @@ export function SeletorQuantidade({
   erro = null,
   rotulo = "Quantidade",
   compacto = false,
+  digitavel = true,
   id,
 }: {
   valor: number | string;
@@ -26,6 +26,7 @@ export function SeletorQuantidade({
   erro?: string | null | undefined;
   rotulo?: string | undefined;
   compacto?: boolean | undefined;
+  digitavel?: boolean | undefined;
   id?: string | undefined;
 }) {
   const atual = Number(valor);
@@ -57,8 +58,11 @@ export function SeletorQuantidade({
           inputMode="numeric"
           type="text"
           value={String(valor)}
+          readOnly={!digitavel}
+          aria-readonly={!digitavel}
+          title={digitavel ? "Digite a quantidade" : "Use os botões − e +"}
           onChange={(event) => onChange(event.target.value.replace(/[^\d]/g, ""))}
-          className={`${compacto ? "h-9 w-16" : "h-11 w-20"} rounded-lg border border-[#D4A94A]/55 bg-[#121110] text-center text-sm font-bold text-foreground outline-none focus:border-[#F2CE6B]`}
+          className={`${compacto ? "h-9 w-16" : "h-11 w-20"} rounded-lg border border-[#D4A94A]/55 bg-[#121110] text-center text-sm font-bold text-foreground outline-none focus:border-[#F2CE6B] ${digitavel ? "" : "cursor-default select-none"}`}
         />
         <button
           type="button"

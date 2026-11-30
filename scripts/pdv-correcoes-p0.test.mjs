@@ -117,7 +117,8 @@ const pdv = readFileSync("src/routes/pdv.tsx", "utf8");
 ok(pdv.includes("trocoRecebimentoPdv"), "PDV deve usar o cálculo canônico de troco");
 ok(pdv.includes("Valor líquido do pagamento em reais"), "campo de valor líquido deve estar explícito");
 ok(pdv.includes("Recebido confirmado"), "recebido confirmado deve ser distinto do valor informado");
-ok(pdv.includes("Valor informado não é recebimento"), "a tela deve distinguir informado de confirmado");
+ok(pdv.includes("Aguardando confirmação") && pdv.includes("situacaoLinhaPagamento"),
+  "a tela deve distinguir informado de confirmado sem texto redundante");
 ok(!pdv.includes('<table className="visual-v01-tabela">'), "resumo do PDV não deve usar tabela com rolagem horizontal");
 ok(pdv.includes("<AdminShell") && !pdv.includes("menuCentralAtendente"),
   "menu lateral do PDV deve vir da fonte única aprovada, sem habilitação por rota");

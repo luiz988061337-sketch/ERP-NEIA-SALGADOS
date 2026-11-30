@@ -90,8 +90,19 @@ import { EntregasConfigPanel } from "@/components/admin/entregas-config-panel";
 import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
 import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
 import { CadastroCombosAdmin } from "@/components/admin/cadastro-combos-admin";
+import { ModalidadesComerciaisAdmin } from "@/components/admin/modalidades-comerciais-admin";
 import type { ComboCadastro, SaborParaCombo } from "@/lib/combo-cadastro";
-import { saboresEstoque as catalogoSabores, normalizarNomeSabor } from "@/lib/catalogo-sabores-estoque";
+import {
+  saboresEstoque as catalogoSabores,
+  categoriasProdutosSalgados,
+  normalizarNomeSabor,
+} from "@/lib/catalogo-sabores-estoque";
+import {
+  carregarConfiguracoesProdutos,
+  configuracaoProdutoPadrao,
+  salvarConfiguracaoProduto,
+  type ConfiguracaoComercialProduto,
+} from "@/lib/configuracao-comercial";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import {
   carregarCombosLocais,
@@ -1587,6 +1598,10 @@ function ProdutosAdmin({
   const [produtoSelecionado, setProdutoSelecionado] = useState<string>();
   const [fotosIndisponiveis, setFotosIndisponiveis] = useState<string[]>([]);
   const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
+  const [saborFormChave, setSaborFormChave] = useState("");
+  const [categoriaFormId, setCategoriaFormId] = useState("");
+  const [configComercialForm, setConfigComercialForm] =
+    useState<ConfiguracaoComercialProduto>(() => configuracaoProdutoPadrao(""));
   const termo = (foco || busca).trim().toLowerCase();
   const emMultiplos = (produto: { tipo_venda?: string | null }) =>
     (produto.tipo_venda ?? "combo_50") === "combo_50";
@@ -1620,7 +1635,24 @@ function ProdutosAdmin({
       }),
     [produtos, sabores],
   );
-  const detalhe = visiveis.find((p) => p.id === produtoSelecionado) ?? visiveis[0];
+  const detalhe = editando ?? visiveis.find((p) => p.id === produtoSelecionado) ?? visiveis[0];
+  const categoriaForm = categorias.find((item) => item.id === (categoriaFormId || editando?.categoria_id || categorias[0]?.id));
+  const slugCategoriaForm = String(categoriaForm?.slug ?? "").toLowerCase();
+  const ehSalgadoForm = !!saborFormChave || (
+    categoriasProdutosSalgados.includes(slugCategoriaForm) &&
+    !slugCategoriaForm.includes("bebida") &&
+    !slugCategoriaForm.includes("refrigerante")
+  );
+
+  useEffect(() => {
+    if (!novo && !editando) return;
+    const produtoId = String(editando?.id ?? "");
+    const configuracoes = carregarConfiguracoesProdutos();
+    setConfigComercialForm(configuracoes[produtoId] ?? configuracaoProdutoPadrao(produtoId));
+    setSaborFormChave(sabores.find((sabor) => sabor.produto_id === produtoId)?.chave ?? "");
+    setCategoriaFormId(String(editando?.categoria_id ?? categorias[0]?.id ?? ""));
+  }, [editando, novo, categorias, sabores]);
+
   const ativos = produtos.filter((p) => p.disponivel).length;
   const metricas = [
     { icone: Package, label: "Produtos cadastrados", valor: produtos.length },
@@ -1639,8 +1671,6 @@ function ProdutosAdmin({
       preco: Number(f.get("preco")),
       preco_promocional: f.get("preco_promocional") ? Number(f.get("preco_promocional")) : null,
       categoria_id: String(f.get("categoria_id")),
-      estoque: Number(f.get("estoque") ?? 0),
-      estoque_minimo: Number(f.get("estoque_minimo") ?? 0),
       custo: f.get("custo") ? Number(f.get("custo")) : null,
       tempo_fritura_s: f.get("tempo_fritura_s") ? Number(f.get("tempo_fritura_s")) : null,
       disponivel: f.get("disponivel") === "on",
@@ -1659,6 +1689,10 @@ function ProdutosAdmin({
       origem_mercadoria: String(f.get("origem_mercadoria") ?? "") || null,
       gtin: String(f.get("gtin") ?? "").replace(/\D/g, "") || null,
     };
+    if (!ehSalgadoForm) {
+      fullPayload["estoque"] = Number(f.get("estoque") ?? 0);
+      fullPayload["estoque_minimo"] = Number(f.get("estoque_minimo") ?? 0);
+    }
     const payloadProduto = { ...fullPayload };
     if (id) delete payloadProduto["estoque"];
     let produtoInserido: { id?: string }[] | null = null;
@@ -1697,7 +1731,7 @@ function ProdutosAdmin({
     }
     if (error) toast.error("Erro ao salvar produto.");
     else {
-      if (id) {
+      if (id && !ehSalgadoForm) {
         const estoqueAnterior = Number(editando?.["estoque"]);
         const estoqueDesejado = Number(fullPayload["estoque"]);
         if (!Number.isSafeInteger(estoqueAnterior) || estoqueAnterior < 0 ||
@@ -1759,6 +1793,9 @@ function ProdutosAdmin({
       } else if (!produtoId && saborChave) {
         toast.info("Produto criado. Confirme o vínculo na listagem após o salvamento.");
       }
+      if (produtoId) {
+        salvarConfiguracaoProduto({ ...configComercialForm, produtoId });
+      }
       setEditando(null);
       setNovo(false);
       onChange();
@@ -1813,6 +1850,7 @@ function ProdutosAdmin({
           }}
         />
       )}
+      {abaCatalogo === "Modalidades" && <ModalidadesComerciaisAdmin />}
       {abaCatalogo === "Sabores e categorias" ? (
         <>
           <PainelVisual titulo="Sabores oficiais do estoque" icone={ClipboardList}>
@@ -1873,9 +1911,9 @@ function ProdutosAdmin({
             {painelCategorias}
           </PainelVisual>
         </>
-      ) : (
+      ) : abaCatalogo !== "Modalidades" ? (
         <div className="visual-v01-grade">
-      <PainelVisual icone={ClipboardList} titulo={abaCatalogo === "Combos" ? "Venda em múltiplos de 50" : abaCatalogo === "Modalidades" ? "Modalidades comerciais" : "Produtos e combos"}>
+      <PainelVisual icone={ClipboardList} titulo={abaCatalogo === "Combos" ? "Venda em múltiplos de 50" : "Produtos e combos"}>
       <div className="flex flex-wrap items-center gap-2">
         <Input placeholder="Buscar produto" aria-label="Pesquisar produtos" value={busca} onChange={(e) => { onLimparFoco?.(); setBusca(e.target.value); }} className="sm:w-52" />
         <select aria-label="Categoria dos produtos" value={categoria} onChange={(e) => setCategoria(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
@@ -1934,7 +1972,8 @@ function ProdutosAdmin({
             <Label>Categoria</Label>
             <select
               name="categoria_id"
-              defaultValue={editando?.categoria_id ?? categorias[0]?.id}
+              value={categoriaFormId || editando?.categoria_id || categorias[0]?.id || ""}
+              onChange={(e) => setCategoriaFormId(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
             >
               {categorias.map((c) => (
@@ -1983,7 +2022,8 @@ function ProdutosAdmin({
             <select
               name="sabor_chave"
               aria-label="Vínculo com sabor oficial"
-              defaultValue={sabores.find((sabor) => sabor.produto_id === editando?.id)?.chave ?? ""}
+              value={saborFormChave}
+              onChange={(e) => setSaborFormChave(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
             >
               <option value="">Sem vínculo</option>
@@ -1995,6 +2035,34 @@ function ProdutosAdmin({
               Identidade por chave canônica. Nenhum vínculo é criado automaticamente; a ativação depende da migration 0129.
             </p>
           </div>
+          <fieldset className="space-y-3 rounded-lg border border-border p-3 sm:col-span-2" data-testid="configuracao-comercial-produto">
+            <legend className="px-1 text-sm font-semibold">Participação e preços por modalidade</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={configComercialForm.monteCombo} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, monteCombo: e.target.checked }))} />
+                Participa do Monte seu Combo
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={configComercialForm.vendaSabor50} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, vendaSabor50: e.target.checked }))} />
+                Venda por sabor (50)
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={configComercialForm.vendaCongelada} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, vendaCongelada: e.target.checked }))} />
+                Venda congelada por unidade
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label>Exceção: preço por 50 preparados (opcional)</Label>
+                <Input aria-label="Preço por 50 preparados" type="number" min={0} step="0.01" defaultValue={configComercialForm.precoSabor50 ?? ""} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, precoSabor50: e.target.value === "" ? null : Number(e.target.value) }))} placeholder="Usa padrão da categoria ou preço atual" />
+              </div>
+              <div className="space-y-1">
+                <Label>Preço por unidade congelada (opcional)</Label>
+                <Input aria-label="Preço por unidade congelada" type="number" min={0} step="0.01" defaultValue={configComercialForm.precoCongelado ?? ""} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, precoCongelado: e.target.value === "" ? null : Number(e.target.value) }))} placeholder="Sem preço congelado configurado" />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">Exceções e participação são salvas somente neste navegador nesta etapa. O preço comercial atual não é sobrescrito.</p>
+          </fieldset>
           <div className="space-y-1">
             <Label>Promo início (opcional)</Label>
             <Input
@@ -2013,18 +2081,24 @@ function ProdutosAdmin({
               defaultValue={editando?.promo_fim ? String(editando.promo_fim).slice(0, 16) : ""}
             />
           </div>
-          <div className="space-y-1">
-            <Label>Estoque</Label>
-            <Input name="estoque" type="number" defaultValue={editando?.estoque ?? 100} />
-          </div>
-          <div className="space-y-1">
-            <Label>Estoque mínimo (alerta)</Label>
-            <Input
-              name="estoque_minimo"
-              type="number"
-              defaultValue={editando?.estoque_minimo ?? 0}
-            />
-          </div>
+          {ehSalgadoForm ? (
+            <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm sm:col-span-2">
+              <b>Estoque físico por sabor</b>
+              <p className="mt-1 text-xs text-muted-foreground">O saldo deste salgado é controlado somente no Estoque de Salgados. Não há segundo estoque comercial neste formulário.</p>
+              <Button type="button" variant="outline" className="mt-2" onClick={onEstoque}><Snowflake size={16} aria-hidden /> Abrir Estoque de Salgados</Button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-1">
+                <Label>Estoque próprio (não salgados)</Label>
+                <Input name="estoque" type="number" defaultValue={editando?.estoque ?? 100} />
+              </div>
+              <div className="space-y-1">
+                <Label>Estoque mínimo (alerta)</Label>
+                <Input name="estoque_minimo" type="number" defaultValue={editando?.estoque_minimo ?? 0} />
+              </div>
+            </>
+          )}
           <div className="space-y-1">
             <Label>Custo (margem estimada, opcional)</Label>
             <Input name="custo" type="number" step="0.01" defaultValue={editando?.custo ?? ""} />
@@ -2189,7 +2263,7 @@ function ProdutosAdmin({
                   </div></td>
                   <td className="px-3 py-3"><div className="flex items-center gap-2">
                     <Button type="button" size="sm" variant="outline" aria-expanded={movDe === p.id} onClick={() => setMovDe(movDe === p.id ? null : p.id)}>Estoque</Button>
-                    <Button type="button" size="icon" variant="outline" aria-label={"Editar " + p.nome} onClick={() => { setEditando(p); setNovo(false); }}><Pencil size={16} aria-hidden /></Button>
+                    <Button type="button" size="icon" variant="outline" aria-label={"Editar " + p.nome} onClick={() => { setProdutoSelecionado(p.id); setEditando(p); setNovo(false); }}><Pencil size={16} aria-hidden /></Button>
                     <Button type="button" size="icon" variant="ghost" aria-label={"Excluir " + p.nome} onClick={() => excluir(p.id, p.nome)}><Trash2 size={16} aria-hidden /></Button>
                   </div></td>
                 </tr>
@@ -2218,7 +2292,7 @@ function ProdutosAdmin({
             </aside>
           )}
         </div>
-      )}
+      ) : null}
     </BlocoVisual>
   );
 }

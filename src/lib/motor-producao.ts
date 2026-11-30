@@ -103,15 +103,16 @@ export function classificarProcesso(item: {
   const hit = (s: string, ...keys: string[]) => keys.some((k) => s.includes(k));
   for (const s of [slug, nome]) {
     if (!s) continue;
-    if (hit(s, "bebida", "refrigerante", "suco", "cerveja")) return "ignorar";
+    if (hit(s, "bebida", "refrigerante", "suco", "cerveja", "congelad")) return "ignorar";
   }
+  // Congelados seguem para separação/embalagem/conferência, nunca fritura.
   // "past" cobre pastel/pasteis/pastéis (plural do slug "mini-pasteis").
   if (hit(slug, "pastel", "pasteis", "pastéis", "past")) return "pastel";
   if (hit(slug, "assad", "pizza", "empad")) return "assado";
-  if (hit(slug, "frito", "congelado", "kit", "mini", "salgado")) return "fritura";
+  if (hit(slug, "frito", "kit", "mini", "salgado")) return "fritura";
   if (hit(nome, "pastel", "pasteis", "pastéis", "past")) return "pastel";
   if (hit(nome, "esfiha", "pizza", "empad", "assad")) return "assado";
-  if (hit(nome, "coxinha", "kibe", "risole", "bolinha", "salgad", "frito", "congelado", "mini")) {
+  if (hit(nome, "coxinha", "kibe", "risole", "bolinha", "salgad", "frito", "mini")) {
     return "fritura";
   }
   return "desconhecido";

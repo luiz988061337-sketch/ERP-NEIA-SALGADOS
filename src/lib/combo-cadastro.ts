@@ -16,14 +16,18 @@ export type ComboCadastro = {
   preco: number;
   disponivel: boolean;
   composicao: "fixa" | "personalizada";
+  /** Somente combos fixos têm quantidades fechadas por sabor. */
   quantidades: Record<string, number>;
+  /** Personalizado: limite comercial e sabores que o cliente pode escolher. */
+  quantidadeTotal?: number;
+  saboresPermitidos?: string[];
 };
 
 export const CATEGORIAS_COMBO_CADASTRO = [
   "Fritos",
   "Mini Pastéis",
   "Assados",
-  "Empadas",
+  "Mini Empadas",
   "Mini Pizzas",
   "Variados",
 ] as const;
@@ -80,6 +84,15 @@ export function criarComboTeste(indice: number, id: string): ComboCadastro {
   };
 }
 
+const CATEGORIA_ID: Record<string, string> = {
+  Fritos: "fritos",
+  "Mini Pastéis": "mini-pasteis",
+  Assados: "assados",
+  Empadas: "empadas",
+  "Mini Empadas": "empadas",
+  "Mini Pizzas": "mini-pizzas",
+};
+
 export function validarComboCadastro(
   dados: ComboCadastro,
   sabores: readonly SaborParaCombo[],
@@ -96,24 +109,44 @@ export function validarComboCadastro(
   if (!(dados.preco > 0)) erros.push("Informe um preço maior que zero.");
   if (!dados.categoria.trim()) erros.push("Selecione a categoria comercial.");
 
-  const componentes = componentesDaComposicao(dados.quantidades);
-  const total = somaComponentes(componentes);
-  if (!componentes.length) erros.push("Selecione ao menos um sabor oficial.");
+  const personalizado = dados.composicao === "personalizada";
+  const componentes = personalizado ? [] : componentesDaComposicao(dados.quantidades);
+  // Rascunhos personalizados antigos são lidos sem recriar quantidades fixas.
+  const permitidos = personalizado
+    ? (dados.saboresPermitidos ?? Object.keys(dados.quantidades).filter((chave) => (dados.quantidades[chave] ?? 0) > 0))
+    : componentes.map((componente) => componente.produtoId);
+  const total = personalizado
+    ? Math.max(0, Math.trunc(dados.quantidadeTotal ?? totalDaComposicao(dados.quantidades)))
+    : somaComponentes(componentes);
+  if (!permitidos.length) {
+    erros.push(personalizado ? "Selecione ao menos um sabor permitido." : "Selecione ao menos um sabor oficial.");
+  }
   if (total <= 0 || total % PASSO_COMBO !== 0) {
     erros.push(`A quantidade física deve ser um múltiplo de ${PASSO_COMBO}.`);
   }
+  if (personalizado && dados.categoria === "Variados") {
+    erros.push("Combos personalizados não podem misturar categorias.");
+  }
 
-  const chaves = new Set(sabores.map((sabor) => sabor.chave));
-  const desconhecidos = componentes.filter((componente) => !chaves.has(componente.produtoId));
+  const porChave = new Map(sabores.map((sabor) => [sabor.chave, sabor]));
+  const desconhecidos = permitidos.filter((chave) => !porChave.has(chave));
   if (desconhecidos.length) erros.push("A composição contém sabor fora do cadastro oficial.");
-
-  const semVinculo = sabores.filter(
-    (sabor) => (dados.quantidades[sabor.chave] ?? 0) > 0 && !sabor.produto_id,
+  const categorias = new Set(
+    permitidos.map((chave) => porChave.get(chave)?.categoria).filter((categoria): categoria is string => !!categoria),
   );
+  if (personalizado && categorias.size > 1) {
+    erros.push("Não é permitido misturar categorias no combo personalizado.");
+  }
+  const categoriaEsperada = CATEGORIA_ID[dados.categoria];
+  if (categoriaEsperada && [...categorias].some((categoria) => categoria !== categoriaEsperada)) {
+    erros.push("Os sabores devem pertencer à categoria comercial selecionada.");
+  }
+
+  const semVinculo = permitidos
+    .map((chave) => porChave.get(chave))
+    .filter((sabor): sabor is SaborParaCombo => !!sabor && !sabor.produto_id);
   const avisos = semVinculo.length
-    ? [
-        `${semVinculo.length} sabor(es) sem vínculo operacional confirmado no estoque canônico.`,
-      ]
+    ? [`${semVinculo.length} sabor(es) sem vínculo operacional confirmado no estoque canônico.`]
     : [];
 
   return {

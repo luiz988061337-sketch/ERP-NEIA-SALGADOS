@@ -8,7 +8,7 @@
  * Os preços de referência do cardácio são EXIBIÇÃO. Nenhum valor cadastrado é
  * sobrescrito automaticamente: o preço efetivo continua vindo do catálogo.
  */
-import { somaComponentes, type ComponenteCombo } from "./combo-componentes";
+import { escalarComponentes, somaComponentes, type ComponenteCombo } from "./combo-componentes";
 import { PASSO_COMBO } from "./totals";
 
 export type ModalidadePDV =
@@ -81,6 +81,8 @@ export type RegraQuantidade = {
   passo: number;
   /** `false` significa que somente múltiplos do passo são aceitos. */
   digitacaoLivre: boolean;
+  /** Controla o campo da interface; os botões −/+ continuam disponíveis. */
+  permitirDigitacao: boolean;
   rotulo: string;
 };
 
@@ -91,23 +93,49 @@ export function regraQuantidadeModalidade(modalidade: ModalidadePDV): RegraQuant
         minimo: PASSO_COMBO,
         passo: PASSO_COMBO,
         digitacaoLivre: false,
+        permitirDigitacao: false,
         rotulo: "Múltiplos de 50",
       };
     case "congelado":
-      return { minimo: 1, passo: 1, digitacaoLivre: true, rotulo: "Unidades avulsas" };
+      return {
+        minimo: 1,
+        passo: 1,
+        digitacaoLivre: true,
+        permitirDigitacao: true,
+        rotulo: "Unidades avulsas",
+      };
     case "combo-pronto":
-      return { minimo: 1, passo: 1, digitacaoLivre: true, rotulo: "Combos completos" };
+      return {
+        minimo: 1,
+        passo: 1,
+        digitacaoLivre: true,
+        permitirDigitacao: false,
+        rotulo: "Combos completos",
+      };
     case "bebida":
-      return { minimo: 1, passo: 1, digitacaoLivre: true, rotulo: "Unidades" };
+      return {
+        minimo: 1,
+        passo: 1,
+        digitacaoLivre: true,
+        permitirDigitacao: false,
+        rotulo: "Unidades",
+      };
     case "monte-combo":
       return {
         minimo: PASSO_COMBO,
         passo: 1,
-        digitacaoLivre: false,
+        digitacaoLivre: true,
+        permitirDigitacao: true,
         rotulo: "Total múltiplo de 50",
       };
     default:
-      return { minimo: 0, passo: 0, digitacaoLivre: false, rotulo: "—" };
+      return {
+        minimo: 0,
+        passo: 0,
+        digitacaoLivre: false,
+        permitirDigitacao: false,
+        rotulo: "—",
+      };
   }
 }
 
@@ -254,6 +282,20 @@ export function itemDeSabor(params: {
   };
 }
 
+export function rotuloQuantidadeCombo(quantidadeFisica: number, base = PASSO_COMBO): string {
+  if (
+    Number.isSafeInteger(quantidadeFisica) &&
+    quantidadeFisica > 0 &&
+    Number.isSafeInteger(base) &&
+    base > 0 &&
+    quantidadeFisica % base === 0
+  ) {
+    const combos = quantidadeFisica / base;
+    return `${combos} ${combos === 1 ? "combo" : "combos"} de ${base}`;
+  }
+  return `${quantidadeFisica} unidades físicas — composição a revisar`;
+}
+
 export function itemDeCombo(
   params: Omit<ItemModalidadePDV, "passo" | "modalidade" | "preco"> & {
     precoPorUnidade: number;
@@ -263,14 +305,6 @@ export function itemDeCombo(
   const { precoPorUnidade, modalidade, ...resto } = params;
   const componentes = resto.componentes;
   const baseQuantidade = somaComponentes(componentes);
-  // O rótulo acompanha a quantidade física vendida (2 combos = 100 unidades),
-  // não apenas a composição-base gravada (50 unidades).
-  const totalCombos =
-    Number.isSafeInteger(resto.quantidade) &&
-    resto.quantidade > 0 &&
-    resto.quantidade % PASSO_COMBO === 0
-      ? resto.quantidade / PASSO_COMBO
-      : baseQuantidade / PASSO_COMBO;
   return {
     ...resto,
     preco: precoPorUnidade,
@@ -278,7 +312,7 @@ export function itemDeCombo(
     modalidade,
     baseQuantidade,
     composicaoBase: componentes.map((componente) => ({ ...componente })),
-    nome: `${resto.nome} — ${totalCombos} combo(s) de ${PASSO_COMBO}`,
+    nome: `${resto.nome} — ${rotuloQuantidadeCombo(resto.quantidade, baseQuantidade || PASSO_COMBO)}`,
   };
 }
 
@@ -288,19 +322,15 @@ type ItemComComposicao = {
   baseQuantidade?: number | null | undefined;
 };
 
-/** Reescala a composição quando a quantidade física do combo é editada. */
+/** Reescala sem arredondamento divergente: a soma final é exatamente a venda. */
 export function reescalarComponentes(
   item: ItemComComposicao,
   quantidade: number,
 ): ComponenteCombo[] {
   const base = item.composicaoBase;
   const baseQuantidade = item.baseQuantidade ?? somaComponentes(base ?? []);
-  if (!base?.length || baseQuantidade <= 0) return [...item.componentes];
-  const fator = quantidade / baseQuantidade;
-  return base.map((componente) => ({
-    produtoId: componente.produtoId,
-    quantidade: Math.round(componente.quantidade * fator),
-  }));
+  if (!base?.length || baseQuantidade <= 0) return [];
+  return escalarComponentes(base, baseQuantidade, quantidade);
 }
 
 /** Formato aceito por `decidirCriacaoAtomica` (0095) — sem tocar no contrato 0144. */

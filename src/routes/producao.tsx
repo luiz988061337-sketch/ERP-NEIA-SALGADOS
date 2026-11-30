@@ -790,12 +790,13 @@ export function Producao({
                   ? ((slugPorCategoria.get(i.produtos.categoria_id) as string | undefined) ?? null)
                   : null,
             });
-            const emoji = EMOJI_PROCESSO[cls] ?? "•";
+            const congelado = String(i.nome ?? "").toLocaleLowerCase("pt-BR").includes("congelad");
+            const emoji = congelado ? "📦" : EMOJI_PROCESSO[cls] ?? "•";
             return (
               <li key={i.id} className="flex items-center gap-1.5">
                 <span className="text-[#F2CE6B]">{emoji}</span>
                 <span className="font-bold text-foreground">{i.quantidade}x</span>
-                <span className="min-w-0 flex-1 truncate text-[#F4F1EA]">{i.nome}</span>
+                <span className="min-w-0 flex-1 truncate text-[#F4F1EA]">{i.nome}{congelado ? " · separação/embalagem" : ""}</span>
               </li>
             );
           })}

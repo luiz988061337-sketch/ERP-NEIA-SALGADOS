@@ -85,15 +85,15 @@ export function ControlesAlertas({ config, salvar, testar }: {
   </section>;
 }
 
-export function AlertasOperacionais({ children, ativo }: { children: ReactNode; ativo: boolean }) {
+export function AlertasOperacionais({ children, ativo, afastarRodape = false }: { children: ReactNode; ativo: boolean; afastarRodape?: boolean }) {
   const { user } = useSession();
   const { data: papeis } = useRoles(ativo ? user?.id : undefined);
   const permissoes = permissoesAlerta(papeis ?? []);
   if (!ativo || !user || !papeis || !(permissoes.atendimento || permissoes.entregas)) return children;
-  return <AlertasDoFuncionario key={user.id} usuario={user.id} papeis={papeis}>{children}</AlertasDoFuncionario>;
+  return <AlertasDoFuncionario key={user.id} usuario={user.id} papeis={papeis} afastarRodape={afastarRodape}>{children}</AlertasDoFuncionario>;
 }
 
-function AlertasDoFuncionario({ children, usuario, papeis }: { children: ReactNode; usuario: string; papeis: string[] }) {
+function AlertasDoFuncionario({ children, usuario, papeis, afastarRodape }: { children: ReactNode; usuario: string; papeis: string[]; afastarRodape: boolean }) {
   const queryClient = useQueryClient();
   const chaveConfig = CHAVE_CONFIG_ALERTA + ":" + usuario;
   const chaveReconhecidos = CHAVE_RECONHECIDOS + ":" + usuario;
@@ -357,7 +357,7 @@ function AlertasDoFuncionario({ children, usuario, papeis }: { children: ReactNo
       testar, audioBloqueado }}>
       {children}
       {pronto && (pendentes.length > 0 || !acesso.atendimento) && (
-        <aside className="fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-lg border border-amber-500/40 bg-card p-2 text-card-foreground shadow-lg" aria-label="Alertas operacionais">
+        <aside className={`fixed ${afastarRodape ? "bottom-24" : "bottom-4"} right-4 z-40 max-w-[calc(100vw-2rem)] rounded-lg border border-amber-500/40 bg-card p-2 text-card-foreground shadow-lg`} aria-label="Alertas operacionais">
           <button type="button" className="flex items-center gap-2 px-2 py-1 text-sm font-semibold" aria-expanded={aberto} onClick={() => setAberto(v => !v)}>
             <BellRing size={16} aria-hidden /> {pendentes.length ? "Alertas (" + pendentes.length + ")" : "Alertas"}
           </button>

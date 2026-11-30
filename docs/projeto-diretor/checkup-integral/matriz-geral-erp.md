@@ -771,3 +771,35 @@ autorização; persistência de componentes depende de contrato autorizado;
 configuração remota da flag `0144` pendente de confirmação. Publicação em
 homologação e homologação integral dependem de conferência manual e aprovação
 do proprietário. Produção `ruioyioynwwwiqbjznoa` permanece intocada.
+
+---
+
+## Consolidação visual/funcional v01 — E02.3 (checkpoint local)
+
+Base `66b67861c0b95a13f8d4af868ceb72add6ddb657`; checkpoint previsto
+`checkpoint-e02-3-cadastro-comercial-pdv-2026-11-30`. Escopo concluído em
+código local, sem push, deploy, migration ou escrita remota:
+
+| Área | Situação local |
+| --- | --- |
+| Seletores | matriz passo/digitação corrigida no catálogo e na comanda |
+| Venda por sabor | preço por 50, foto, disponibilidade e bloqueios; sem avulso em Todos |
+| Monte seu Combo | totalizador inteiro, progresso, preço e rascunho por categoria |
+| Comanda | composição detalhada, edição específica e revalidação completa |
+| Congelados | 26 sabores, filtros, preço próprio, mesmo estoque e sem fritura |
+| Cadastro de Produtos | formulário único, vínculo manual, modalidades e estoque segregado |
+| Combos | formulários fixo/personalizado distintos, status e sem botões TESTE |
+| Modalidades | regras A–E e preços independentes por categoria/exceção |
+| Pagamentos/alertas | contratos preservados; parcial e saldo vermelho; alerta reposicionado |
+
+Validações: 24/24 PDV E02.3, 9/9 cadastro E02.3, 11/11 E02.1, 134/134 fases,
+25 asserções 0144, 38 pagamento posterior, 35 P0, 11 interface financeira,
+produção/central/integração, 8/8 consolidação visual, typecheck e barreiras de
+segurança. Build local com `0144=off`: 406 arquivos, zero referência à produção;
+bundle `index-BZzHemtr.js` em `http://127.0.0.1:8172/`.
+
+A homologação manual continua **pendente**: a sessão da cópia local de perfil
+expirou e novas capturas autenticadas não foram produzidas sem credenciais.
+Também permanecem pendentes `0129`/`0133`, integração autorizada da branch de
+vínculos, persistência canônica e transporte de componentes no contrato 0144.
+O pedido `#1022`, os preços remotos e Production não foram alterados.

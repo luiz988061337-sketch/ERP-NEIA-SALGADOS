@@ -21,6 +21,7 @@ import { Toaster } from "sonner";
 import { PDV } from "@/routes/pdv";
 import { criarComboTeste } from "@/lib/combo-cadastro";
 import { salvarComboLocal, salvarVinculo } from "@/lib/vinculos-operacionais";
+import { salvarConfiguracaoProduto } from "@/lib/configuracao-comercial";
 import "../styles.css";
 import "../erp-dark.css";
 import "../l1-a-legibilidade.css";
@@ -42,7 +43,7 @@ const PRODUTOS = [
   ["Pastel de Carne", "cat-pasteis", "pastel", 0.9, 400],
   ["Esfirra de Carne", "cat-assados", "assados", 1, 400],
   ["Enroladinho de Presunto e Queijo", "cat-assados", "assados", 1, 400],
-  ["Mini Salgado Congelado", "cat-congelados", "congelados", 44.9, 60],
+  ["Bolinho de Azeitona", "cat-congelados", "congelados", 1.1, 60],
   ["Coca-Cola 2L", "cat-refrigerantes", "refrigerantes", 18, 24],
   ["Fanta Laranja 2L", "cat-refrigerantes", "refrigerantes", 15, 24],
   ["Vedete Taubaína 2L", "cat-refrigerantes", "refrigerantes", 12, 24],
@@ -60,9 +61,9 @@ const PRODUTOS = [
 }));
 
 const CATEGORIAS = [
-  { id: "cat-fritos", slug: "fritos", nome: "Fritos" },
-  { id: "cat-pasteis", slug: "pastel", nome: "Mini Pastéis" },
-  { id: "cat-assados", slug: "assados", nome: "Assados" },
+  { id: "cat-fritos", slug: "fritos", nome: "Fritos", combo_preco_unit: 42.5 },
+  { id: "cat-pasteis", slug: "pastel", nome: "Mini Pastéis", combo_preco_unit: 45 },
+  { id: "cat-assados", slug: "assados", nome: "Assados", combo_preco_unit: 50 },
   { id: "cat-congelados", slug: "congelados", nome: "Congelados" },
   { id: "cat-refrigerantes", slug: "refrigerantes", nome: "Refrigerantes" },
 ];
@@ -73,6 +74,8 @@ const CATEGORIAS = [
  */
 localStorage.removeItem("neia.e02.2.vinculos.v1");
 localStorage.removeItem("neia.e02.2.combos.v1");
+localStorage.removeItem("neia.e02.3.configuracao-produtos.v1");
+localStorage.removeItem("neia.e02.3.modalidades.v1");
 const vinculosFixture: Array<[string, number]> = [
   ["coxinha-frango", 0],
   ["bolinha-queijo", 1],
@@ -82,6 +85,7 @@ const vinculosFixture: Array<[string, number]> = [
   ["pastel-carne", 5],
   ["esfirra-carne", 6],
   ["enroladinho-presunto-queijo", 7],
+  ["bolinho-azeitona", 8],
 ];
 for (const [chave, indice] of vinculosFixture) {
   salvarVinculo({
@@ -91,6 +95,14 @@ for (const [chave, indice] of vinculosFixture) {
     origem: "sugestao-confirmada",
   });
 }
+salvarConfiguracaoProduto({
+  produtoId: id(8),
+  monteCombo: true,
+  vendaSabor50: true,
+  vendaCongelada: true,
+  precoSabor50: null,
+  precoCongelado: 1.1,
+});
 salvarComboLocal(criarComboTeste(0, "combo-teste-fritos"));
 salvarComboLocal(criarComboTeste(1, "combo-teste-variados"));
 
