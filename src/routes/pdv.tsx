@@ -1362,7 +1362,7 @@ export function PDV({
               <button
                 type="button"
                 onClick={dividirPagamento}
-                className="text-xs font-semibold text-[#2563EB] underline"
+                className="text-xs font-semibold text-[#ffd252] underline"
               >
                 + Dividir pagamento
               </button>

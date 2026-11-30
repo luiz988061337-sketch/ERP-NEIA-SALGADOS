@@ -87,10 +87,6 @@ try {
           find: /^@\/integrations\/supabase\/client$/,
           replacement: caminho("scripts/fixtures/pdv-supabase-fake.ts"),
         },
-        {
-          find: /^@\/components\/admin\/admin-shell$/,
-          replacement: caminho("scripts/fixtures/pdv-admin-shell-layout-fake.tsx"),
-        },
       ],
     },
     server: { host: "127.0.0.1", port: 0, strictPort: false },
@@ -105,7 +101,8 @@ try {
     args: ["--disable-gpu", "--no-first-run", "--no-sandbox"],
   });
   const pagina = await navegador.newPage();
-  await pagina.setViewport({ width: 1440, height: 1000 });
+  // Dimensão observada na captura autenticada do proprietário.
+  await pagina.setViewport({ width: 1755, height: 831 });
   await pagina.evaluateOnNewDocument(() => {
     window.__PDV_RPC_CHAMADAS__ = [];
     window.__PDV_CAIXA_ABERTA__ = true;
@@ -117,6 +114,11 @@ try {
   const LISTA = ".pdv-catalogo-lista";
   const BUSCA = 'input[aria-label="Buscar produto"]';
   const MODO = 'div[role="group"][aria-label="Momento do pagamento"] button';
+  const COLUNA = ".pdv-comanda-coluna";
+  const BOTAO_FINAL = ".pdv-acoes-fixas button";
+  const DIVIDIR = "+ Dividir pagamento";
+  const FORMA_LINHA = 'select[aria-label^="Forma de pagamento:"]';
+  const espera = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   async function abrir() {
     await pagina.goto(`${base}/src/isolated-pdv-layout/index.html`, { waitUntil: "domcontentloaded" });
@@ -189,6 +191,48 @@ try {
     console.log(`  ✔ ${mensagem}`);
   };
 
+  /** Mede a moldura, o rodapé e o último campo financeiro da comanda. */
+  async function medirComanda() {
+    return pagina.evaluate((seletores) => {
+      const coluna = document.querySelector(seletores.coluna);
+      const dentroViewport = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.top >= -1 && r.bottom <= window.innerHeight + 1;
+      };
+      const campos = [...coluna.querySelectorAll("input, select")].filter(
+        (el) => el.getBoundingClientRect().height > 0,
+      );
+      const ultimo = campos[campos.length - 1];
+      const rBotao = document.querySelector(seletores.botao)?.getBoundingClientRect();
+      return {
+        viewport: window.innerHeight,
+        scrollTop: coluna.scrollTop,
+        scrollHeight: coluna.scrollHeight,
+        clientHeight: coluna.clientHeight,
+        temRolagem: coluna.scrollHeight > coluna.clientHeight,
+        botaoVisivel: dentroViewport(document.querySelector(seletores.botao)),
+        botaoTopo: rBotao ? Math.round(rBotao.top) : null,
+        botaoFim: rBotao ? Math.round(rBotao.bottom) : null,
+        totalVisivel: dentroViewport(document.querySelector(".pdv-total-fixo")),
+        resumoVisivel: dentroViewport(document.querySelector(".pdv-resumo-financeiro")),
+        ultimoCampo: ultimo?.getAttribute("aria-label") ?? null,
+        ultimoCampoVisivel: dentroViewport(ultimo),
+      };
+    }, { coluna: COLUNA, botao: BOTAO_FINAL });
+  }
+
+  /** Rola com o mouse sobre a coluna direita, como faria o operador. */
+  async function rolarComMouse(deltaY) {
+    const ponto = await pagina.$eval(COLUNA, (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    });
+    await pagina.mouse.move(ponto.x, ponto.y);
+    await pagina.mouse.wheel({ deltaY });
+    await espera(160);
+  }
+
   // 1. Todas as categorias oficiais mantêm a mesma altura, independente da quantidade.
   await abrir();
   const categorias = [
@@ -236,47 +280,166 @@ try {
   );
   concluir("aviso 'Toque em +' exibido uma única vez");
 
-  // 4. Comanda cheia rola sozinha; total e botão permanecem dentro da viewport.
+  // 4. Comanda cheia: rolagem REAL com mouse sobre a coluna direita.
   await pagina.$eval(BUSCA, (el) => {
     el.value = "";
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const botoesAdicionar = await pagina.$$(`${LISTA} > button`);
-  for (const botao of botoesAdicionar) await botao.click();
+  for (const botao of await pagina.$$(`${LISTA} > button`)) await botao.click();
   await clicarTexto(MODO, "Receber agora");
-  const rolagem = await pagina.evaluate(() => {
-    const coluna = document.querySelector(".pdv-comanda-coluna");
-    const visiveis = () => {
-      const dentro = (seletor) => {
-        const elemento = document.querySelector(seletor);
-        if (!elemento) return false;
-        const r = elemento.getBoundingClientRect();
-        return r.top >= 0 && r.bottom <= window.innerHeight + 1;
-      };
-      return {
-        total: dentro(".pdv-total-fixo"),
-        resumo: dentro(".pdv-resumo-financeiro"),
-        botao: dentro(".pdv-acoes-fixas button"),
-      };
-    };
-    const antes = { scrollHeight: coluna.scrollHeight, clientHeight: coluna.clientHeight };
-    coluna.scrollTop = 0;
-    const noTopo = visiveis();
-    coluna.scrollTop = coluna.scrollHeight;
-    const noFim = { ...visiveis(), alcancouFim: coluna.scrollTop + coluna.clientHeight >= coluna.scrollHeight - 2 };
-    return { antes, noTopo, noFim };
-  });
-  assert.ok(
-    rolagem.antes.scrollHeight > rolagem.antes.clientHeight,
-    `comanda com 8 itens deve ter rolagem própria: ${JSON.stringify(rolagem.antes)}`,
-  );
-  for (const [ponto, estado] of [["topo", rolagem.noTopo], ["fim", rolagem.noFim]]) {
-    assert.equal(estado.total, true, `total visível no ${ponto}`);
-    assert.equal(estado.resumo, true, `resumo financeiro visível no ${ponto}`);
-    assert.equal(estado.botao, true, `botão Registrar pedido visível no ${ponto}`);
+  const antes = await medirComanda();
+  assert.equal(antes.temRolagem, true, `comanda com 8 itens deve rolar: ${JSON.stringify(antes)}`);
+  assert.equal(antes.botaoVisivel, true, "botão visível antes da rolagem");
+  assert.equal(antes.totalVisivel, true, "total visível antes da rolagem");
+  assert.equal(antes.resumoVisivel, true, "resumo visível antes da rolagem");
+  await rolarComMouse(700);
+  const durante = await medirComanda();
+  assert.ok(durante.scrollTop > antes.scrollTop, "o mouse deve alterar efetivamente o scrollTop");
+  assert.equal(durante.botaoVisivel, true, "botão visível durante a rolagem");
+  await rolarComMouse(5000);
+  const depois = await medirComanda();
+  assert.ok(depois.scrollTop >= durante.scrollTop, "a rolagem não pode retroceder");
+  assert.equal(depois.botaoVisivel, true, "botão visível depois da rolagem");
+  assert.equal(depois.totalVisivel, true, "total visível depois da rolagem");
+  assert.equal(depois.resumoVisivel, true, "resumo visível depois da rolagem");
+  assert.equal(depois.ultimoCampoVisivel, true, `último campo inalcançável: ${depois.ultimoCampo}`);
+  concluir("rolagem real da comanda com total, saldo, último campo e botão sempre visíveis");
+
+  // 4b. Matriz operacional nos dois viewports: captura real e 1920 × 1080.
+  const viewports = [
+    { width: 1755, height: 831, rotulo: "1755x831 (captura do proprietário)" },
+    { width: 1920, height: 1080, rotulo: "1920x1080" },
+  ];
+  const adicionarTodos = async () => {
+    for (const botao of await pagina.$$(`${LISTA} > button`)) await botao.click();
+  };
+  const cenariosOperacionais = [
+    { nome: "comanda vazia", preparar: async () => {}, desabilitado: true, comRolagem: true },
+    {
+      nome: "um produto",
+      preparar: async () => { await pagina.click(`${LISTA} > button`); },
+      desabilitado: false,
+      comRolagem: true,
+    },
+    { nome: "vários produtos", preparar: adicionarTodos, desabilitado: false, comRolagem: true },
+    {
+      nome: "dinheiro",
+      preparar: async () => {
+        await adicionarTodos();
+        await clicarTexto(MODO, "Receber agora");
+        await pagina.select(FORMA_LINHA, "dinheiro");
+        await pagina.type('input[aria-label="Valor líquido do pagamento em reais"]', "94.90");
+      },
+      desabilitado: false,
+      comRolagem: true,
+      campo: true,
+      resumo: true,
+      conferirOuro: true,
+    },
+    {
+      nome: "Pix",
+      preparar: async () => {
+        await adicionarTodos();
+        await clicarTexto(MODO, "Receber agora");
+        await pagina.select(FORMA_LINHA, "pix");
+      },
+      desabilitado: false,
+      comRolagem: true,
+      campo: true,
+      resumo: true,
+    },
+    {
+      nome: "pagamentos múltiplos",
+      preparar: async () => {
+        await adicionarTodos();
+        await clicarTexto(MODO, "Receber agora");
+        await clicarTexto("button", DIVIDIR);
+        await clicarTexto("button", DIVIDIR);
+      },
+      desabilitado: false,
+      comRolagem: true,
+      campo: true,
+      resumo: true,
+    },
+    {
+      nome: "pagamento na retirada",
+      preparar: async () => {
+        await adicionarTodos();
+        await clicarTexto(MODO, "Pagar na retirada");
+      },
+      desabilitado: false,
+      comRolagem: true,
+    },
+  ];
+  for (const viewport of viewports) {
+    await pagina.setViewport({ width: viewport.width, height: viewport.height });
+    for (const cenario of cenariosOperacionais) {
+      await abrir();
+      await cenario.preparar();
+      if (cenario.comRolagem) {
+        await pagina.$eval(COLUNA, (el) => { el.scrollTop = 0; });
+        await espera(120);
+      }
+      const inicio = await medirComanda();
+      const desabilitado = await pagina.$eval(BOTAO_FINAL, (el) => el.disabled);
+      assert.equal(
+        desabilitado,
+        cenario.desabilitado,
+        `${viewport.rotulo}/${cenario.nome}: disabled ${desabilitado} != ${cenario.desabilitado}`,
+      );
+      assert.equal(
+        inicio.botaoVisivel,
+        true,
+        `${viewport.rotulo}/${cenario.nome}: botão fora da viewport ${JSON.stringify(inicio)}`,
+      );
+      assert.equal(
+        inicio.totalVisivel,
+        true,
+        `${viewport.rotulo}/${cenario.nome}: total fora da viewport`,
+      );
+      assert.equal(
+        inicio.temRolagem,
+        cenario.comRolagem,
+        `${viewport.rotulo}/${cenario.nome}: rolagem ${inicio.temRolagem} != ${cenario.comRolagem}`,
+      );
+      if (cenario.resumo) {
+        assert.equal(inicio.resumoVisivel, true, `${viewport.rotulo}/${cenario.nome}: resumo cortado`);
+      }
+      if (cenario.comRolagem) {
+        await rolarComMouse(1200);
+        const meio = await medirComanda();
+        assert.ok(
+          meio.scrollTop > inicio.scrollTop,
+          `${viewport.rotulo}/${cenario.nome}: scrollTop não mudou (${inicio.scrollTop} → ${meio.scrollTop}; máx ${meio.scrollHeight - meio.clientHeight})`,
+        );
+        assert.equal(meio.botaoVisivel, true, `${viewport.rotulo}/${cenario.nome}: botão sumiu durante a rolagem`);
+        await rolarComMouse(5000);
+        const fim = await medirComanda();
+        assert.equal(fim.botaoVisivel, true, `${viewport.rotulo}/${cenario.nome}: botão sumiu no fim`);
+        assert.equal(
+          fim.totalVisivel,
+          true,
+          `${viewport.rotulo}/${cenario.nome}: total sumiu no fim ${JSON.stringify(fim)}`,
+        );
+        if (cenario.campo) {
+          assert.equal(
+            fim.ultimoCampoVisivel,
+            true,
+            `${viewport.rotulo}/${cenario.nome}: último campo inalcançável (${fim.ultimoCampo})`,
+          );
+        }
+      }
+      if (cenario.conferirOuro) {
+        const cor = await pagina.evaluate((texto) => {
+          const alvo = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(texto));
+          return alvo ? getComputedStyle(alvo).color : null;
+        }, DIVIDIR);
+        assert.equal(cor, "rgb(255, 210, 82)", `${viewport.rotulo}: Dividir pagamento deve ser A01, não vermelho (${cor})`);
+      }
+      console.log(`  ✔ ${viewport.rotulo} / ${cenario.nome}`);
+    }
   }
-  assert.equal(rolagem.noFim.alcancouFim, true, "a coluna da comanda deve chegar ao fim");
-  concluir("rolagem independente da comanda com total, saldo e botão sempre visíveis");
+  concluir("matriz operacional em 1755x831 e 1920x1080 com rolagem por mouse");
 
   // 5. Teclado: o botão final é alcançável por foco.
   await pagina.evaluate(() => document.querySelector(".pdv-acoes-fixas button")?.focus());

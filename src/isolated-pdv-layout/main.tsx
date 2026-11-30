@@ -58,11 +58,16 @@ const CATEGORIAS = [
 ];
 
 function BancoDeEnsaio() {
+  // Reproduz a cadeia real de src/routes/__root.tsx para /pdv: a moldura
+  // externa, o <main> e, dentro dele, o AdminShell verdadeiro renderizado pela
+  // própria rota PDV (sem dublê de shell).
   return (
-    <>
-      <PDV preview={false} produtosInjetados={PRODUTOS} categoriasInjetadas={CATEGORIAS} />
-      <Toaster position="top-center" richColors />
-    </>
+    <div className="pdv-app-frame flex min-h-screen flex-col">
+      <main className="flex-1">
+        <PDV preview={false} produtosInjetados={PRODUTOS} categoriasInjetadas={CATEGORIAS} />
+        <Toaster position="top-center" richColors />
+      </main>
+    </div>
   );
 }
 

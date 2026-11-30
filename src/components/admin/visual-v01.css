@@ -182,8 +182,11 @@
   scrollbar-gutter: stable;
 }
 .pdv-comanda-coluna > .visual-v01 {
-  flex: 1 1 auto;
-  min-height: 0;
+  /* O painel deve crescer com o conteúdo: se ele encolher para a altura da
+     coluna, o bloco sticky fica preso ao fim da caixa do painel e sobe com a
+     rolagem, deixando o total/botão fora da viewport. */
+  flex: 0 0 auto;
+  min-height: 100%;
 }
 .pdv-comanda-coluna .visual-v01-grade { min-height: 0; }
 .pdv-linha-pagamento input,
@@ -198,7 +201,27 @@
 }
 @media (min-width: 1024px) {
   body.erp-admin .pdv-app-frame { height: 100dvh; min-height: 0; overflow: hidden; }
-  body.erp-admin .pdv-app-frame > main { min-height: 0; overflow: hidden; }
+  body.erp-admin .pdv-app-frame > main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* O AdminShell real interpõe SidebarProvider e SidebarInset entre o <main>
+     da moldura e o PDV. Sem altura definida nesses dois elos, min-h-svh deixa
+     o conteúdo crescer além da viewport e o rodapé fixo sai da área visível. */
+  body.erp-admin .pdv-app-frame > main > div.group\/sidebar-wrapper {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body.erp-admin .pdv-app-frame > main > div.group\/sidebar-wrapper > main {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
   .l1-pdv-preview {
     display: flex;
     flex-direction: column;

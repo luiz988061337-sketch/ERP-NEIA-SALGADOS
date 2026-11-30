@@ -536,7 +536,12 @@ Checkpoints locais, sem push/deploy/merge:
 | --- | --- | --- | --- |
 | E01.1-VISUAL | `26677f0` | `checkpoint-e01-1-visual-2026-11-30` | remapeamento A01 em `html.erp-admin`, âncoras com `scroll-margin-top`, cores compartilhadas, rótulos do Caixa |
 | E01.1-PDV | `fa044b1` | `checkpoint-e01-1-pdv-2026-11-30` | altura fixa dos cartões, rolagem independente, rodapé com total/resumo/botão, aviso único, ensaios de interface |
-| E01.1-DIAGNÓSTICO | a registrar | `checkpoint-e01-1-diagnostico-2026-11-30` | leitura somente SELECT em homologação e registro das divergências |
+| E01.1-DIAGNÓSTICO | `cea0b60` | `checkpoint-e01-1-diagnostico-2026-11-30` | leitura somente SELECT em homologação e registro das divergências |
+| E01.1-ROLAGEM | ver tag | `checkpoint-e01-1-rolagem-2026-11-30` | cadeia de altura do AdminShell travada ao viewport, painel da comanda crescendo com o conteúdo, rolagem real por mouse em 1755 × 831 e 1920 × 1080, `+ Dividir pagamento` em A01 |
+
+O commit do checkpoint E01.1-ROLAGEM é o apontado pela tag
+`checkpoint-e01-1-rolagem-2026-11-30` (`git rev-parse
+checkpoint-e01-1-rolagem-2026-11-30`); nenhuma tag foi enviada.
 
 ### Evidências e causas corrigidas
 
@@ -568,6 +573,45 @@ Checkpoints locais, sem push/deploy/merge:
   Menu aprovado, 224 px, ordem, item ativo e identidades públicas intactos.
 - **Caixa:** fundo contínuo e entradas/saídas preservados; rótulo `Caixa aberto`
   quando há sessão; botões `Registrar sangria` e `Registrar suprimento`.
+
+### Bloqueio de rolagem — conferência autenticada do proprietário
+
+O proprietário confirmou como corrigidos cartões uniformes, compactação por
+categoria, ausência de espaços vazios e de mensagem duplicada e menu lateral
+consistente. Permaneceu o bloqueio da coluna direita na captura real de
+aproximadamente 1755 × 831: resumo financeiro cortado e `Registrar pedido` fora
+da área visível.
+
+Antes de alterar o código foram conferidos commit servido (`cea0b60`),
+correspondência do bundle executado com `fa044b1`, inexistência de servidor
+antigo e as dimensões reais do viewport. O ensaio anterior usava um dublê do
+`AdminShell` e 1440 × 1000, por isso não reproduziu a falha.
+
+Causas encontradas na cadeia real do `/pdv`:
+
+1. `html.erp-admin` e `body.erp-admin` recebem a classe, mas a regra de altura
+   era aplicada apenas a `body.erp-admin`; o `SidebarProvider` (`min-h-svh`) e o
+   `SidebarInset` cresciam para 1296 px dentro de um `<main>` de 831 px com
+   `overflow: hidden`, empurrando o rodapé para fora da viewport.
+2. O painel interno da comanda usava `flex: 1 1 auto; min-height: 0`, encolhendo
+   para a altura da coluna. Assim, o `position: sticky` do rodapé ficava preso
+   ao fim da caixa do painel e subia junto com a rolagem: com pagamentos
+   múltiplos o total chegava a `top: -116px`.
+
+Correção restrita ao PDV: o `<main>` da moldura, o `SidebarProvider` e o
+`SidebarInset` passaram a `flex` + `height: 100%` + `min-height: 0` + `overflow:
+hidden`; o painel da comanda passou a `flex: none; min-height: 100%`, preservando
+o rodapé sticky no fim do conteúdo rolável. `+ Dividir pagamento` passou de azul
+para o dourado A01 `#ffd252`. Nenhuma regra financeira, flag, permissão ou dado
+remoto foi alterado.
+
+O ensaio `e01-1-pdv-layout-interface.test.mjs` agora usa o `AdminShell` real, a
+cadeia de `src/routes/__root.tsx` e as duas dimensões observadas. A rolagem é
+feita com `mouse.wheel` sobre a coluna direita, comprovando alteração efetiva de
+`scrollTop` e acesso ao último campo; o teste cobre comanda vazia, um e vários
+produtos, dinheiro, Pix, pagamentos múltiplos e retirada, com `Registrar pedido`
+visível antes, durante e depois da rolagem e desabilitado com a comanda vazia.
+Nenhum pedido real foi registrado.
 
 ### Diagnóstico remoto (somente leitura)
 
@@ -605,11 +649,16 @@ capturas 1920 × 1080. Capacidades `executar_financeiro`, `conferir_caixa` e
 `npx tsc --noEmit` limpo; consolidação visual 8/8; grupo 1 7/7;
 `teste:correcoes-homologacao` 19/19; `teste:fases` 134/134;
 `teste:pdv-0144-integracao` 25 asserções; `teste:pdv-correcoes-p0` 35 asserções;
-`teste:pdv-estado-interface` 11 cenários; `teste:e01-1-layout-pdv` 4 cenários com
-estilos computados e interação real. `npm run build:homolog` concluído com
+`teste:pdv-estado-interface` 11 cenários; `teste:e01-1-layout-pdv` 5 cenários com
+estilos computados e interação real, incluindo a matriz operacional de 14
+combinações (7 em 1755 × 831 e 7 em 1920 × 1080) com rolagem por mouse.
+`npx tsc --noEmit` segue limpo. `npm run build:homolog` concluído com
 `.vercel/.env.preview.local`, `VITE_DEMO_PREVIEW=0`, `NEIA_AMBIENTE=homologacao`
 e `NEIA_EXCECAO_0144=2026-11-28-autorizada`: 401 arquivos verificados, 12
 referências a homologação, 0 a produção, chave publishable oficial íntegra e
 bundle limpo. O artefato local `node-server` foi reconstruído com o mesmo
-arquivo de homologação e o servidor em `http://127.0.0.1:8172` permanece ativo;
-`/api/versao`, `/admin` e `/pdv` responderam 200. Nenhuma publicação foi feita.
+arquivo de homologação (400 arquivos verificados) e o servidor em
+`http://127.0.0.1:8172` permanece ativo; `/api/versao`, `/admin`, `/pdv` e
+`/auth` responderam 200 e o CSS servido contém as duas regras da correção.
+Nenhuma publicação foi feita. Aguarda-se conferência manual autenticada do
+proprietário nas duas dimensões antes de qualquer publicação.
