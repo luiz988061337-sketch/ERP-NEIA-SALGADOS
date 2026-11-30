@@ -28,6 +28,7 @@
     "teste:comercial-pesquisas": "node scripts/comercial-pesquisas.test.mjs",
     "teste:comercial-resultados": "node scripts/comercial-resultados.test.mjs",
     "teste:producao": "node scripts/producao-liberacao.test.mjs",
+    "teste:combo-cadastro-e02-1": "node --experimental-transform-types scripts/combo-cadastro-e02-1.test.mjs",
     "teste:producao-remessas": "node --experimental-transform-types scripts/producao-remessas-local.test.mjs",
     "teste:central": "node scripts/central-pedidos.test.mjs",
     "teste:recebimento-balcao": "node --test scripts/recebimento-balcao-atendente.test.mjs",

@@ -88,6 +88,8 @@ import { LojaPanel, ResumoLojaV01 } from "@/components/admin/loja-panel";
 import { EntregasConfigPanel } from "@/components/admin/entregas-config-panel";
 import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
 import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
+import { CadastroCombosAdmin } from "@/components/admin/cadastro-combos-admin";
+import type { ComboCadastro, SaborParaCombo } from "@/lib/combo-cadastro";
 import { FichasAdmin } from "@/components/admin/estoque/fichas-admin";
 import { FornecedoresAdmin } from "@/components/admin/estoque/fornecedores-admin";
 import { ComprasAdmin } from "@/components/admin/estoque/compras-admin";
@@ -270,6 +272,19 @@ function Admin() {
       const { data, error } = await supabase.from("categorias").select("*").order("ordem");
       if (error) throw error;
       return data ?? [];
+    },
+  });
+
+  const { data: saboresEstoque } = useQuery({
+    queryKey: ["admin-sabores-estoque"],
+    enabled: !!isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sabores_estoque")
+        .select("chave, categoria, nome, ordem, produto_id")
+        .order("ordem");
+      if (error) throw error;
+      return (data ?? []) as SaborParaCombo[];
     },
   });
 
@@ -914,6 +929,7 @@ function Admin() {
             onLimparFoco={() => setProdutoFoco("")}
             onEstoque={() => navegarAba("estoque-salgados")}
             onEmbalagens={() => navegarAba("embalagens")}
+            sabores={saboresEstoque ?? []}
             painelCategorias={<CategoriasAdmin categorias={categorias ?? []} onChange={refreshAll} />}
           />
         </TabsContent>
@@ -1493,6 +1509,7 @@ function ProdutosAdmin({
   onLimparFoco,
   onEstoque,
   onEmbalagens,
+  sabores,
   painelCategorias,
 }: {
   produtos: any[];
@@ -1504,6 +1521,7 @@ function ProdutosAdmin({
   onLimparFoco?: () => void;
   onEstoque: () => void;
   onEmbalagens: () => void;
+  sabores: readonly SaborParaCombo[];
   painelCategorias: React.ReactNode;
 }) {
   const [editando, setEditando] = useState<any | null>(null);
@@ -1517,6 +1535,7 @@ function ProdutosAdmin({
   const [modalidade, setModalidade] = useState("todas");
   const [produtoSelecionado, setProdutoSelecionado] = useState<string>();
   const [fotosIndisponiveis, setFotosIndisponiveis] = useState<string[]>([]);
+  const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>([]);
   const termo = (foco || busca).trim().toLowerCase();
   const emMultiplos = (produto: { tipo_venda?: string | null }) =>
     (produto.tipo_venda ?? "combo_50") === "combo_50";
@@ -1681,6 +1700,9 @@ function ProdutosAdmin({
           <button key={aba} type="button" aria-current={abaCatalogo === aba ? "page" : undefined} onClick={() => {
             setAbaCatalogo(aba);
             setModalidade("todas");
+            setNovo(false);
+            setEditando(null);
+            setMovDe(null);
           }}>{aba}</button>
         ))}
         <button type="button" onClick={onEmbalagens}>Embalagens</button>
@@ -1688,11 +1710,48 @@ function ProdutosAdmin({
       <div className="visual-v01-cards">
         {metricas.map((m) => <IndicadorVisual key={m.label} icone={m.icone} titulo={m.label} valor={carregando || erro ? "—" : m.valor} />)}
       </div>
+      {abaCatalogo === "Combos" && (
+        <CadastroCombosAdmin
+          sabores={sabores}
+          combos={combosLocais}
+          onSalvar={(combo) =>
+            setCombosLocais((atual) => {
+              const indice = atual.findIndex((item) => item.id === combo.id);
+              if (indice < 0) return [...atual, combo];
+              const proximo = [...atual];
+              proximo[indice] = combo;
+              return proximo;
+            })
+          }
+        />
+      )}
       {abaCatalogo === "Sabores e categorias" ? (
-        <PainelVisual titulo="Sabores e categorias" icone={ClipboardList}>
-          <Button variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Estoque de Salgados</Button>
-          {painelCategorias}
-        </PainelVisual>
+        <>
+          <PainelVisual titulo="Sabores oficiais do estoque" icone={ClipboardList}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                {sabores.length} sabores canônicos · {sabores.filter((s) => !!s.produto_id).length} vínculos confirmados · {sabores.filter((s) => !s.produto_id).length} pendentes.
+              </p>
+              <Button variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Estoque de Salgados</Button>
+            </div>
+            <div data-testid="sabores-oficiais-lista" className="space-y-1">
+              {sabores.map((sabor) => (
+                <div
+                  key={sabor.chave}
+                  className="flex items-center justify-between gap-3 rounded-md border border-border/50 px-2 py-1 text-sm"
+                >
+                  <span><b>{sabor.nome}</b> · {sabor.categoria}</span>
+                  <span className={sabor.produto_id ? "text-emerald-600" : "text-amber-600"}>
+                    {sabor.produto_id ? "Vinculado" : "Pendente"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </PainelVisual>
+          <PainelVisual titulo="Categorias comerciais" icone={Package}>
+            {painelCategorias}
+          </PainelVisual>
+        </>
       ) : (
         <div className="visual-v01-grade">
       <PainelVisual icone={ClipboardList} titulo={abaCatalogo === "Combos" ? "Venda em múltiplos de 50" : abaCatalogo === "Modalidades" ? "Modalidades comerciais" : "Produtos e combos"}>
@@ -1740,7 +1799,7 @@ function ProdutosAdmin({
         </Button>
       </div>
 
-      {(novo || editando) && (
+      {(novo || editando) && abaCatalogo === "Produtos" && (
         <form
           key={editando?.id ?? "novo"}
           onSubmit={(e) => salvar(e, editando?.id)}

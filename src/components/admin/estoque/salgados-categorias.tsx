@@ -341,8 +341,8 @@ export function EstoqueCategorias({
       </div>
       {cadastrados !== sabores.length && (
         <p className="est-sabores-nota">
-          Cadastro oficial preparado. {cadastrados} de {sabores.length} sabores registrados no
-          banco.
+          Cadastro oficial preparado: {sabores.length} sabores no catálogo canônico e {cadastrados}{" "}
+          vínculos confirmados no estoque. {sabores.length - cadastrados} aguardando vínculo.
         </p>
       )}
       <div className="est-sabores-grupos">

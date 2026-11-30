@@ -569,6 +569,7 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
           hoje={hoje}
           confirmado={(sabor) => !!sabor.produto && idsConfirmados.get(sabor.chave) === sabor.produto.id}
           podeMovimentar={podeMovimentar}
+          abrirCadastroVinculos={(nome) => onProdutos(nome)}
           abrirPerda={() => abrir("perda")}
           abrirInventario={() => abrir("ajuste")}
           abrirMovimentos={() => setVisao("Movimentações")}

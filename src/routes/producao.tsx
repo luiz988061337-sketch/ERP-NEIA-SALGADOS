@@ -80,6 +80,10 @@ import {
   MOTOR_PRODUCAO_CONFIG,
   type CalculoProducao,
 } from "@/lib/motor-producao";
+import {
+  expandirComposicaoProducao,
+  type ComposicaoProducao,
+} from "@/lib/producao-composicao";
 import { impressaoDireta, fichaDireta } from "@/lib/impressao";
 import { E6_IMPRESSAO_ATIVA } from "@/lib/impressao-etapas";
 import { notificarPedido } from "@/lib/notificacoes";
@@ -268,7 +272,7 @@ export function Producao({
           .from("pedidos")
           .select(modoSimuladoLocal
             ? "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id))"
-            : "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id)), producao_remessas(*)")
+            : "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id), pedido_item_componentes(id, produto_id, quantidade, produtos(nome, categoria_id))), producao_remessas(*)")
           .in("status", ["recebido", "em_producao", "pronto"])
           .order("created_at");
         if (error) throw error;
@@ -408,22 +412,30 @@ export function Producao({
     [categorias],
   );
 
+  // Composição comercial → física: combos/kits só entram no motor quando a
+  // composição gravada fecha com a quantidade comercial. Sem composição, o
+  // item fica sinalizado e não é contado como salgado (falha fechada).
+  const composicoes = useMemo(() => {
+    const map = new Map<string, ComposicaoProducao>();
+    for (const p of (pedidos ?? []) as any[]) {
+      map.set(
+        p.id,
+        expandirComposicaoProducao((p as any).pedido_itens ?? [], slugPorCategoria),
+      );
+    }
+    return map;
+  }, [pedidos, slugPorCategoria]);
+  function composicaoDe(p: any): ComposicaoProducao | undefined {
+    return composicoes.get(p.id);
+  }
   // Motor: um cálculo por pedido (memoizado; recalcula ao chegar pedido/mudar status).
   const calculos = useMemo(() => {
     const map = new Map<string, CalculoProducao>();
     for (const p of (pedidos ?? []) as any[]) {
-      const itens = ((p as any).pedido_itens ?? []).map((i: any) => ({
-        nome: String(i.nome ?? ""),
-        quantidade: Number(i.quantidade ?? 0),
-        categoriaSlug:
-          (i.produtos?.categoria_id != null
-            ? (slugPorCategoria.get(i.produtos.categoria_id) as string | undefined)
-            : null) ?? null,
-      }));
-      map.set(p.id, calcularProducao(itens));
+      map.set(p.id, calcularProducao(composicoes.get(p.id)?.itensFisicos ?? []));
     }
     return map;
-  }, [pedidos, slugPorCategoria]);
+  }, [pedidos, composicoes]);
   function calcDe(p: any): CalculoProducao | undefined {
     return calculos.get(p.id);
   }
@@ -698,10 +710,8 @@ export function Producao({
     const estado = estadoDe(p);
     const meta = NIVEL_META_PRODUCAO[estado.nivel];
     const retirada = p.tipo_entrega === "retirada";
-    const qtdTotal = (p.pedido_itens ?? []).reduce(
-      (s: number, i: any) => s + (Number(i.quantidade) || 0),
-      0,
-    );
+    const composicao = composicaoDe(p);
+    const qtdFisica = composicao?.quantidadeFisica ?? 0;
     const pronto = p.status === "pronto";
     const progresso = modoSimuladoLocal ? null : progressoProducao(p.producao_remessas ?? []);
     const carregandoRemessa = pedidosOcupados.has(p.id);
@@ -790,11 +800,18 @@ export function Producao({
             );
           })}
         </ul>
-        {qtdTotal > 0 ? (
+        {composicao?.itensSemComposicao.length ? (
+          <p role="status" className="mt-1.5 rounded-lg border border-[#7A5B1F] bg-[#2A2111] px-2 py-1 text-[11px] text-[#F2CE6B]">
+            ⚠️ {composicao.itensSemComposicao.length} item(ns) comercial(is) sem composição válida
+            ({composicao.itensSemComposicao.map((item) => `${item.nome}: ${item.motivo}`).join("; ")}).
+            Não contabilizado(s) como salgado(s) físico(s).
+          </p>
+        ) : null}
+        {qtdFisica > 0 ? (
           <p className="mt-1.5 text-xs">
-            <b className="text-foreground">Total:</b>{" "}
+            <b className="text-foreground">Total físico:</b>{" "}
             <b className="text-[#F2CE6B]">
-              {qtdTotal} salgado{qtdTotal > 1 ? "s" : ""}
+              {qtdFisica} salgado{qtdFisica > 1 ? "s" : ""}
             </b>
           </p>
         ) : null}

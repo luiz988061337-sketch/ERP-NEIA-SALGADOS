@@ -34,12 +34,13 @@ function Tabela({ colunas, dados, vazio }: { colunas: string[]; dados: { id: str
   ) : <p className="text-muted-foreground">{vazio}</p>;
 }
 
-export function EstoqueVisualV01({ visao, linhas, hoje, confirmado, podeMovimentar, abrirPerda, abrirInventario, abrirMovimentos, abrirProduto, pedidoLabel, historicoProdutos, formatoData }: {
+export function EstoqueVisualV01({ visao, linhas, hoje, confirmado, podeMovimentar, abrirCadastroVinculos, abrirPerda, abrirInventario, abrirMovimentos, abrirProduto, pedidoLabel, historicoProdutos, formatoData }: {
   visao: Exclude<VisaoEstoque, "Visão geral">;
   linhas: SaborVisual[];
   hoje: string;
   confirmado: (sabor: SaborVisual) => boolean;
   podeMovimentar: boolean;
+  abrirCadastroVinculos: (nome?: string) => void;
   abrirPerda: () => void;
   abrirInventario: () => void;
   abrirMovimentos: () => void;
@@ -187,6 +188,10 @@ export function EstoqueVisualV01({ visao, linhas, hoje, confirmado, podeMoviment
       <div className="visual-v01-grade">
         <PainelVisual icone={ClipboardList} titulo="Vínculos entre catálogo e estoque">
           {filtro}
+          <p className="text-sm text-muted-foreground">
+            Vínculos não são criados automaticamente. A confirmação operacional depende do contrato
+            de vínculos autorizado; esta tela apenas localiza o produto comercial candidato.
+          </p>
           <Tabela colunas={["Sabor", "Produto cadastrado", "Situação"]} vazio="Nenhum sabor neste filtro."
             dados={porSabor.map((sabor) => ({ id: sabor.chave, celulas: [
               <button type="button" className="text-left font-bold" aria-pressed={escolhida?.chave === sabor.chave}
@@ -199,7 +204,12 @@ export function EstoqueVisualV01({ visao, linhas, hoje, confirmado, podeMoviment
             <div><dt>Produto cadastrado</dt><dd>{confirmado(escolhida) ? escolhida.produto?.nome : "—"}</dd></div>
             <div><dt>Vínculo de estoque</dt><dd>{confirmado(escolhida) ? "Confirmado" : "Pendente"}</dd></div>
           </dl>
-          <Button variant="outline" onClick={() => abrirProduto(escolhida.chave)}>Ver detalhes do sabor</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => abrirProduto(escolhida.chave)}>Ver detalhes do sabor</Button>
+            <Button variant="outline" onClick={() => abrirCadastroVinculos(escolhida.nome)}>
+              Localizar produto comercial
+            </Button>
+          </div>
         </PainelVisual>}
       </div>
     </div>
