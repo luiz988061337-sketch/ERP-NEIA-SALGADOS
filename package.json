@@ -29,6 +29,8 @@
     "teste:comercial-resultados": "node scripts/comercial-resultados.test.mjs",
     "teste:producao": "node scripts/producao-liberacao.test.mjs",
     "teste:combo-cadastro-e02-1": "node --experimental-transform-types scripts/combo-cadastro-e02-1.test.mjs",
+    "teste:pdv-modalidades-e02-2": "node --experimental-transform-types scripts/pdv-modalidades-e02-2.test.mjs",
+    "capturas:e02-2": "node scripts/capturas-e02-2.mjs",
     "teste:producao-remessas": "node --experimental-transform-types scripts/producao-remessas-local.test.mjs",
     "teste:central": "node scripts/central-pedidos.test.mjs",
     "teste:recebimento-balcao": "node --test scripts/recebimento-balcao-atendente.test.mjs",

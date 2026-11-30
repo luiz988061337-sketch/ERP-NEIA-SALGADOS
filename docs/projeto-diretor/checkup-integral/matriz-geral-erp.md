@@ -735,3 +735,39 @@ A publicação usa somente `lflzlcqinarrcgncafol`, `VITE_DEMO_PREVIEW=0`,
 Nenhum push, deploy, merge, migration ou escrita remota foi feito antes destas
 verificações. Produção `ruioyioynwwwiqbjznoa` não foi alterada nem acessada para
 escrita.
+
+---
+
+## Consolidação visual/funcional v01 — E02.1 e E02.2 (checkpoints locais)
+
+Base congelada `c78c99c`; worktree
+`C:\workspace\neia-consolidacao-visual-funcional-v01`; branch isolada
+`consolidacao-visual-funcional-v01`. Nenhum checkpoint desta sequência foi
+publicado ou enviado via `push`.
+
+| Etapa | Commit/tag | Escopo local |
+| --- | --- | --- |
+| E02.1 | `b3dcf65` | integração Cadastro/Combos × Estoque × PDV × Produção; falha fechada sem composição; pedido `#1022` sem composição retroativa |
+| E02.2 | tag `checkpoint-e02-2-modalidades-vinculos-2026-11-30` | modalidades A–E, seletor universal de quantidade, vínculos manuais por `sabor_chave`, estoque único e capturas locais |
+
+Regras E02.2 verificadas: mínimo 50 e passo 50 em A/B, composição
+`13, 12, 9, 8 e 8`, bloqueio de 49 e de mistura de categorias, múltiplos combos
+de categorias distintas, congelados de 1 e 17 unidades, refrigerantes por
+unidade, edição da comanda preservando quantidade física, consumo compartilhado
+por sabor e indisponibilidade bloqueante. Sem inferência automática: as cinco
+sugestões nominais exigem confirmação explícita.
+
+Validações locais: `teste:pdv-modalidades-e02-2` 21/21,
+`teste:combo-cadastro-e02-1` 11/11, regressões de produção/central/integração,
+typecheck, ESLint sem erros nos arquivos novos/formatados,
+`build:homolog` com `0144=off` e bundle limpo (402 arquivos, 0 referências a
+produção), `verificar:publicacao` com env temporário `0144=off` aprovando
+destino, flags, autenticação HTTP 200 e bundle. O desvio de formatação
+preexistente em `pdv.tsx`/`admin.tsx` já estava presente em `b3dcf65`.
+
+Bloqueios remanescentes: migrations `0129`/`0133` não aplicadas e sem
+reconciliação de histórico; integração de `estoque-operacional-vinculos` sem
+autorização; persistência de componentes depende de contrato autorizado;
+configuração remota da flag `0144` pendente de confirmação. Publicação em
+homologação e homologação integral dependem de conferência manual e aprovação
+do proprietário. Produção `ruioyioynwwwiqbjznoa` permanece intocada.

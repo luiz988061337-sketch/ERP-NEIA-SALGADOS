@@ -211,3 +211,134 @@ Endereço local: **http://127.0.0.1:8172/**
 - O checkpoint foi registrado em commit local na branch isolada. A branch
   oficial `resgate-visual-h01-h07-codex` e a tag/base congelada foram
   preservadas.
+
+---
+
+# E02.2 — modalidades A–E, vínculos manuais e estoque único (checkpoint local)
+
+Data: 30/11/2026
+Base deste checkpoint: `b3dcf65` (E02.1), sem publicação e sem push.
+
+## Premissas preservadas
+
+- Os 26 sabores canônicos e os 5 produtos existentes em homologação não foram
+  alterados; nenhum produto, vínculo, lote, reserva ou composição foi gravado
+  remotamente.
+- Nenhuma inferência automática por nome foi acrescentada. As cinco sugestões
+  nominais conferidas (`bolinho de calabresa`, `bolinho de milho com queijo`,
+  `bolinho de queijo`, `coxinha` e `risolis`) exigem confirmação explícita.
+- Contratos `0144`/`0145`, sessão de caixa, ledger, pagamentos múltiplos/
+  parciais, troco e fontes canônicas de resumo/extrato permanecem intactos.
+- Produção (`ruioyioynwwwiqbjznoa`) não foi acessada.
+
+## Revisão de migrations
+
+A revisão consolidada de `0129` e `0133` está registrada em
+`docs/projeto-diretor/consolidacao-visual-funcional-v01/revisao-0129-0133.md`.
+Ambas permanecem **não aplicadas**; não há SQL compensatório aprovado e não
+houve reconciliação de histórico nesta etapa.
+
+## Resultado funcional local
+
+- Modalidade A: Monte seu Combo com mínimo 50, múltiplos de 50 sem teto
+  artificial, escolha individual com `[ − ] [ quantidade ] [ + ]`, total e
+  faltantes exibidos, bloqueio de incompletos e de mistura de categorias.
+- Modalidade B: venda por sabor com mínimo 50, passo 50, digitação direta de
+  múltiplos e vários sabores na mesma comanda sem cadastro duplicado.
+- Modalidade C: congelados com mínimo 1, passo 1, digitação de qualquer inteiro
+  válido e preço próprio configurável, sem fritura ou forno.
+- Modalidade D: combos prontos só com composição cadastrada e confirmada; a
+  quantidade física enviada ao checkout permanece múltipla de 50.
+- Modalidade E: refrigerantes por unidade, estoque próprio e sem consumo de
+  salgados.
+- Estoque único por sabor: o consumo de todas as modalidades é somado antes da
+  finalização; indisponibilidade conhecida bloqueia a venda.
+- Falha fechada preservada: sem composição válida, nenhum item é contado como
+  salgado físico; o pedido `#1022` não recebe composição retroativa.
+
+## Seletor universal e comanda
+
+O componente `src/components/pdv/seletor-quantidade.tsx` é usado nas cinco
+modalidades e na edição da comanda: inteiros digitáveis com substituição por
+teclado/toque, `[ − ] [ quantidade ] [ + ]` com passo por modalidade, sem
+arredondamento silencioso e com saldo disponível. A edição preserva múltiplos
+de 50, remove quantidade `0` e reescreve o rótulo do combo conforme a
+quantidade física vendida.
+
+## Interface local (sem banco e sem rede)
+
+- Banco de ensaio: `src/isolated-e02-2/index.html` + `main.tsx` (PDV A–E) e
+  `src/isolated-e02-2-vinculos/index.html` + `main.tsx` (visão Vínculos real do
+  estoque, com dublês em memória).
+- Capturas em
+  `docs/projeto-diretor/consolidacao-visual-funcional-v01/capturas/`:
+  `e02-2-modalidade-a-monte-combo.png`, `e02-2-modalidade-b-sabor-50.png`,
+  `e02-2-modalidade-c-congelados.png`, `e02-2-modalidade-d-combo-pronto.png`,
+  `e02-2-modalidade-e-refrigerantes.png`, `e02-2-modalidade-a-mobile.png`,
+  `e02-2-modalidade-e-mobile.png` e `e02-2-vinculacao-manual.png`.
+- Nenhuma captura usa o alias oficial, dados remotos ou modo demonstração.
+
+## Testes e validações executados
+
+| Verificação | Resultado |
+| --- | --- |
+| `npm run teste:pdv-modalidades-e02-2` | 21 verificações (15 regras + 6 de interface), incluindo `13, 12, 9, 8 e 8`, 49 bloqueado, mistura de categorias, 50/100/150/1000, congelados 1 e 17, comanda mista, estoque compartilhado, indisponibilidade, digitação, edição, produção e contratos `0144`/`0145` |
+| `npm run teste:combo-cadastro-e02-1` | 11/11; composição e falha fechada preservadas |
+| `npm run teste:producao` / `teste:central` / `teste:integracao` | aprovados; filas, avisos e reservas sem regressão |
+| `npx tsc --noEmit -p tsconfig.json` | aprovado |
+| ESLint nos arquivos novos/formatados | 0 erros (2 avisos `react-refresh/only-export-components`, não bloqueantes) |
+| ESLint em `pdv.tsx` / `admin.tsx` | somente desvio de formatação Prettier já presente em `HEAD b3dcf65` (confirmado por verificação do conteúdo versionado); nenhum erro semântico novo |
+| `npm run build:homolog` com `VITE_FF_PDV_CONTRATO_0144=off` | aprovado; bundle com 402 arquivos, 12 referências a homologação, 0 a produção, chave publishable íntegra e igual à oficial |
+| `npm run verificar:flags` / `verificar:auth` / `teste:seguranca` | aprovados |
+| `npm run verificar:publicacao` com env temporário `0144=off` | destino, flags, `/auth/v1/settings` HTTP 200 e bundle aprovados; 408 arquivos, 0 referências a produção |
+
+A variável herdada do terminal apontava para produção e foi **descartada** pela
+barreira; nenhum arquivo de ambiente versionado foi alterado. O env temporário
+usado na verificação foi removido ao final.
+
+## Implementado / testado / dependente de migration
+
+| Classe | Conteúdo |
+| --- | --- |
+| Implementado e testado localmente | regras A–E, categorias compactas, seletor universal, vínculos manuais com `sabor_chave`, combos prontos com composição confirmada, comanda editável, estoque compartilhado, rótulos por quantidade física, capturas e banco de ensaio |
+| Implementado e preservado | contratos `0144`/`0145`, pagamentos múltiplos/parciais, troco, ledger, sessão de caixa e fontes canônicas; nenhuma regra financeira alterada |
+| Dependente de migration autorizada | persistência canônica dos vínculos (`0129`), identidade por `sabor_chave` em RPCs/views, reconciliação de ACL (`0133`) e transporte de componentes no contrato `0144`/`pdv-venda-atomica.ts` |
+
+## Arquivos alterados nesta etapa
+
+Novos: `src/lib/pdv-modalidades.ts`, `src/lib/vinculos-operacionais.ts`,
+`src/components/pdv/seletor-quantidade.tsx`, `src/isolated-e02-2/index.html`,
+`src/isolated-e02-2/main.tsx`, `src/isolated-e02-2-vinculos/index.html`,
+`src/isolated-e02-2-vinculos/main.tsx`, `scripts/pdv-modalidades-e02-2.test.mjs`,
+`scripts/capturas-e02-2.mjs`,
+`docs/projeto-diretor/consolidacao-visual-funcional-v01/revisao-0129-0133.md`,
+pasta `capturas/`.
+
+Modificados: `src/routes/pdv.tsx`, `src/routes/admin.tsx`,
+`src/components/admin/estoque/salgados-admin.tsx`,
+`src/components/admin/estoque/salgados-visual-v01.tsx`, `package.json` e este
+relatório.
+
+## Git
+
+- Base: `b3dcf65` (E02.1); branch isolada
+  `consolidacao-visual-funcional-v01`; worktree
+  `C:\workspace\neia-consolidacao-visual-funcional-v01`.
+- Checkpoint local registrado na tag
+  `checkpoint-e02-2-modalidades-vinculos-2026-11-30`.
+- Nenhum `push`, `deploy`, `migration`, escrita remota, force push, reset ou
+  limpeza destrutiva foi executado. A branch oficial
+  `resgate-visual-h01-h07-codex` e `origin` permanecem em `c78c99c`.
+
+## Pendências reais
+
+1. `0129` e `0133` continuam **não aplicadas** em homologação; a persistência
+   operacional dos vínculos depende de autorização e de reconciliação
+   documentada de histórico, sem reaplicação.
+2. `estoque-operacional-vinculos` contém as migrations, mas não é ancestral de
+   `c78c99c`; integração depende de autorização.
+3. A configuração remota autorizada da flag `0144` ainda precisa ser confirmada;
+   a divergência local (`on`) não foi alterada.
+4. Publicação em homologação e homologação integral dependem de conferência
+   manual e aprovação do proprietário. Produção `ruioyioynwwwiqbjznoa` foi
+   mantida intocada.

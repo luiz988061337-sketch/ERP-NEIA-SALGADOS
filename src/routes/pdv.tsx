@@ -36,6 +36,7 @@ import {
   imagemProduto,
 } from "@/lib/catalog";
 import { calcTotals, isMultiploCombo } from "@/lib/totals";
+import { regraQuantidade } from "@/lib/quantidade";
 import { decidirCriacaoAtomica, type RpcClient } from "@/lib/criacao-atomica";
 import {
   ATTESTACAO_PDV_0144,
@@ -55,6 +56,37 @@ import {
 import { logAdmin } from "@/lib/operacao";
 import { executarAceiteAtendente } from "@/lib/atendente-aceite";
 import { RecebimentoPdvVisualV01 } from "@/components/admin/recebimento-visual-v01";
+import { SeletorQuantidade } from "@/components/pdv/seletor-quantidade";
+import { isPromoAtiva } from "@/lib/catalog";
+import { categoriasSaboresEstoque, saboresEstoque } from "@/lib/catalogo-sabores-estoque";
+import { PASSO_COMBO } from "@/lib/totals";
+import {
+  CATEGORIAS_PDV,
+  PRECOS_REFERENCIA_50,
+  validarMonteCombo,
+  validarQuantidadeModalidade,
+  consumoFisicoPorChave,
+  itensBloqueadosParaContratoAtual,
+  reescalarComponentes,
+  categoriasPDVParaProduto,
+  itemDeCombo,
+  itemDeSabor,
+  itemParaCriacaoAtomica,
+  type ItemModalidadePDV,
+  type ModalidadePDV,
+  type SelecaoSaborCombo,
+} from "@/lib/pdv-modalidades";
+import {
+  carregarCombosLocais,
+  carregarVinculos,
+  componentesDoCombo,
+  confirmarComboLocal,
+  mapaChaveParaProduto,
+  mapaProdutoParaChave,
+  SUGESTOES_CONFIRMADAS,
+  type VinculoManual,
+} from "@/lib/vinculos-operacionais";
+import type { ComboCadastro } from "@/lib/combo-cadastro";
 
 export const Route = createFileRoute("/pdv")({
   head: () => ({ meta: [{ title: "PDV Balcão — Néia Salgados" }] }),
@@ -62,12 +94,22 @@ export const Route = createFileRoute("/pdv")({
 });
 
 type Item = {
+  /** Chave estável da linha: evita colisão entre sabores/combos sem produto. */
+  id: string;
   produto_id: string;
   nome: string;
   imagem: string;
   preco: number;
+  /** Quantidade FÍSICA. Um combo de 50 vale 50 salgados, nunca 1. */
   quantidade: number;
   passo: number;
+  modalidade: ModalidadePDV;
+  saborChave: string | null;
+  categoriaSabor: string | null;
+  componentes: ItemModalidadePDV["componentes"];
+  composicaoBase?: ItemModalidadePDV["composicaoBase"] | undefined;
+  baseQuantidade?: number | undefined;
+  disponivel: number | null;
 };
 
 type PagamentoPdv = {
@@ -122,23 +164,39 @@ function mensagemErroVendaPdv(resultado: {
   return resultado.detalhe || resultado.status || resultado.motivo || "Não foi possível finalizar a venda.";
 }
 
+const ICONES_CATEGORIA: Record<string, typeof LayoutGrid> = {
+  todos: LayoutGrid,
+  promocoes: TicketPercent,
+  gourmet: UtensilsCrossed,
+  "monte-combo": Package,
+  "fritos-50": Droplet,
+  "pasteis-50": UtensilsCrossed,
+  "assados-50": Flame,
+  "pizzas-50": Package,
+  "empadas-50": Package,
+  congelados: Snowflake,
+  "combos-prontos": Package,
+  refrigerantes: Droplet,
+};
+
 const CATEGORIAS = [
   { id: "todos", label: "Todos", icon: LayoutGrid },
-  { id: "fritos", label: "Fritos", icon: Droplet },
-  { id: "assados", label: "Assados", icon: Flame },
-  { id: "pasteis", label: "Pastéis", icon: UtensilsCrossed },
-  { id: "congelados", label: "Congelados", icon: Snowflake },
-  { id: "combos", label: "Combos", icon: Package },
+  ...CATEGORIAS_PDV.map((categoria) => ({
+    id: categoria.id,
+    label: categoria.rotulo,
+    icon: ICONES_CATEGORIA[categoria.id] ?? Package,
+  })),
 ] as const;
 
-function grupoDoSlug(slug: string): string {
-  const s = (slug ?? "").toLowerCase();
-  if (s.includes("frito")) return "fritos";
-  if (s.includes("assad")) return "assados";
-  if (s.includes("pastel")) return "pasteis";
-  if (s.includes("congelado")) return "congelados";
-  if (s.includes("combo") || s.includes("kit")) return "combos";
-  return "todos";
+function categoriasDoProduto(p: any, slug: string): string[] {
+  const ids = categoriasPDVParaProduto({
+    slug,
+    nome: String(p?.nome ?? ""),
+    promocaoAtiva: isPromoAtiva(p),
+    gourmet: !!p?.gourmet,
+  });
+  if (slug.includes("combo") || slug.includes("kit")) ids.push("combos-prontos");
+  return ids;
 }
 
 function agoraSP(): Date {
@@ -193,6 +251,16 @@ export function PDV({
   const [painel, setPainel] = useState<"venda" | "pedidos" | "vendas" | "config">("venda");
   const [soFavoritos] = useState(false);
   const [relogio, setRelogio] = useState(agoraSP());
+  // E02.2 — estado local das modalidades. Nenhum destes valores é gravado no
+  // banco nesta etapa; vínculos são confirmados manualmente pelo operador.
+  const [vinculos, setVinculos] = useState<VinculoManual[]>(() => carregarVinculos());
+  const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
+  const [saborSelecionado, setSaborSelecionado] = useState("");
+  const [monteCategoria, setMonteCategoria] = useState("fritos");
+  const [selecoesMonte, setSelecoesMonte] = useState<Record<string, number>>({});
+  const [digitacao, setDigitacao] = useState<Record<string, string>>({});
+  const [errosQtd, setErrosQtd] = useState<Record<string, string | null>>({});
+  const [precosCongelados, setPrecosCongelados] = useState<Record<string, string>>({});
   // Idempotência: mesma chave por tentativa; reenvio retorna o mesmo pedido.
   const chaveRef = useRef("");
 
@@ -210,9 +278,26 @@ export function PDV({
     () => new Map((categorias ?? []).map((c) => [c.id, c.slug ?? ""])),
     [categorias],
   );
+  const produtoPorId = useMemo(
+    () => new Map((produtos ?? []).map((p: any) => [String(p.id), p])),
+    [produtos],
+  );
+  const saborPorChave = useMemo(() => mapaChaveParaProduto(vinculos), [vinculos]);
+  const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
+  /** Estoque único por sabor: o saldo vem do produto comercial vinculado. */
+  const saldosPorChave = useMemo(() => {
+    const saldos = new Map<string, number>();
+    for (const vinculo of vinculos) {
+      const produto = produtoPorId.get(vinculo.produtoId) as any;
+      if (!produto || produto.disponivel === false) continue;
+      saldos.set(vinculo.chave, Math.max(0, Math.floor(Number(produto.estoque ?? 0) || 0)));
+    }
+    return saldos;
+  }, [vinculos, produtoPorId]);
 
   const grade = useMemo(() => {
     const t = busca.trim().toLowerCase();
+    const categoriaAtiva = CATEGORIAS_PDV.find((item) => item.id === cat);
     return (produtos ?? []).filter((p: any) => {
       if (p.disponivel === false) return false;
       if (soFavoritos && !p.destaque) return false;
@@ -223,11 +308,44 @@ export function PDV({
           .includes(t)
       )
         return false;
-      if (cat !== "todos" && grupoDoSlug(slugPorCategoria.get(p.categoria_id) ?? "") !== cat)
+      if (categoriaAtiva && !categoriasDoProduto(p, slugPorCategoria.get(p.categoria_id) ?? "").includes(cat))
         return false;
       return true;
     });
-  }, [produtos, categorias, slugPorCategoria, cat, busca, soFavoritos]);
+  }, [produtos, slugPorCategoria, cat, busca, soFavoritos]);
+
+  const saboresDaCategoria = useMemo(() => {
+    const categoria = CATEGORIAS_PDV.find((item) => item.id === cat);
+    if (!categoria?.categoriaSabor) return [];
+    const termo = busca.trim().toLowerCase();
+    return saboresEstoque
+      .filter(([chave, categoriaSabor, nome]) =>
+        categoriaSabor === categoria.categoriaSabor &&
+        (!termo || nome.toLowerCase().includes(termo)),
+      )
+      .map(([chave, categoriaSabor, nome]) => ({
+        chave,
+        categoria: categoriaSabor,
+        nome,
+        produtoId: saborPorChave.get(chave) ?? null,
+        disponivel: saldosPorChave.get(chave) ?? null,
+      }));
+  }, [cat, busca, saborPorChave, saldosPorChave]);
+
+  /** Itens industriais/bebidas: mesma grade, com regra por unidade. */
+  const produtosUnitarios = useMemo(() => {
+    const categoria = CATEGORIAS_PDV.find((item) => item.id === cat);
+    if (!categoria || !["congelados", "refrigerantes"].includes(categoria.id)) return [];
+    return grade.filter((p: any) => {
+      const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+      const ids = categoriasPDVParaProduto({
+        slug,
+        nome: String(p.nome ?? ""),
+        promocaoAtiva: isPromoAtiva(p),
+      });
+      return ids.includes(categoria.id);
+    });
+  }, [grade, cat, slugPorCategoria]);
 
   const subtotal = itens.reduce((a, i) => a + i.preco * i.quantidade, 0);
   const calc = calcTotals({ subtotal, taxaEntrega: 0, desconto });
@@ -283,39 +401,307 @@ export function PDV({
     return { qtd: lista.length, total, porMeio };
   }, [vendasHoje]);
 
-  function adicionar(p: any) {
-    const slug = slugPorCategoria.get(p.categoria_id) ?? "";
-    const tipo = tipoVendaProduto(p, slug);
-    const passo = tipo === "combo_50" ? 50 : 1;
-    const preco = Number(precoFinal(p));
+  function inserirItem(item: ItemModalidadePDV) {
+    const produto = produtoPorId.get(item.produtoId) as any;
+    const disponivel = item.saborChave
+      ? (saldosPorChave.get(item.saborChave) ?? null)
+      : produto && produto.disponivel !== false
+        ? Math.max(0, Math.floor(Number(produto.estoque ?? 0) || 0))
+        : null;
     setItens((prev) => {
-      const ex = prev.find((i) => i.produto_id === p.id);
-      if (ex)
+      const ex = prev.find((i) => i.id === item.id);
+      if (ex) {
+        const quantidade = ex.quantidade + item.quantidade;
         return prev.map((i) =>
-          i.produto_id === p.id ? { ...i, quantidade: i.quantidade + passo } : i,
+          i.id === item.id
+            ? {
+                ...i,
+                quantidade,
+                componentes: reescalarComponentes(i, quantidade),
+                nome: i.baseQuantidade
+                  ? `${i.nome.replace(/ — [\d.]+ combo\(s\)(?: de \d+)?$/, "")} — ${Math.round((quantidade / (i.baseQuantidade || 1)) * 10) / 10} combo(s) de ${PASSO_COMBO}`
+                  : i.nome,
+              }
+            : i,
         );
+      }
       return [
         ...prev,
         {
-          produto_id: p.id,
-          nome: p.nome,
-          imagem: imagemProduto(p.imagem_url, slug),
-          preco,
-          quantidade: passo,
-          passo,
+          id: item.id,
+          produto_id: item.produtoId,
+          nome: item.nome,
+          imagem: item.imagem,
+          preco: item.preco,
+          quantidade: item.quantidade,
+          passo: item.passo,
+          modalidade: item.modalidade,
+          saborChave: item.saborChave,
+          categoriaSabor: item.categoriaSabor,
+          componentes: [...item.componentes],
+          composicaoBase: item.composicaoBase?.map((componente) => ({ ...componente })),
+          baseQuantidade: item.baseQuantidade,
+          disponivel,
         },
       ];
     });
   }
 
-  function mudarQtd(id: string, delta: number) {
-    setItens((prev) =>
-      prev
-        .map((i) =>
-          i.produto_id === id ? { ...i, quantidade: i.quantidade + delta * i.passo } : i,
-        )
-        .filter((i) => i.quantidade > 0),
+  /** Catálogo comercial (Modalidade A genérica): preserva o comportamento atual. */
+  function adicionar(p: any) {
+    const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+    const regra = regraQuantidade(p, slug);
+    const preco = Number(precoFinal(p));
+    const chave = chavePorProduto.get(String(p.id)) ?? null;
+    inserirItem({
+      id: `produto:${p.id}`,
+      produtoId: String(p.id),
+      nome: String(p.nome ?? ""),
+      imagem: imagemProduto(p.imagem_url, slug),
+      quantidade: regra.passo,
+      preco,
+      passo: regra.passo,
+      modalidade: "catalogo",
+      categoriaSabor: null,
+      saborChave: chave,
+      componentes: [],
+    });
+  }
+
+  /** Modalidade B — venda por sabor oficial, passo 50, estoque compartilhado. */
+  function adicionarSabor(sabor: (typeof saboresDaCategoria)[number], texto: string) {
+    const validacao = validarQuantidadeModalidade(
+      "sabor-50",
+      texto,
+      sabor.disponivel,
     );
+    if (!validacao.ok) {
+      setErrosQtd((prev) => ({ ...prev, [`sabor:${sabor.chave}`]: validacao.erro }));
+      return;
+    }
+    if (!sabor.produtoId) {
+      toast.error("Confirme o vínculo operacional do sabor antes de vender.");
+      return;
+    }
+    const produto = produtoPorId.get(sabor.produtoId) as any;
+    const slug = produto ? (slugPorCategoria.get(produto.categoria_id) ?? "") : "";
+    inserirItem(
+      itemDeSabor({
+        id: `sabor:${sabor.chave}`,
+        produtoId: sabor.produtoId,
+        nome: sabor.nome,
+        imagem: imagemProduto(produto?.imagem_url, slug),
+        quantidade: validacao.valor,
+        precoPorUnidade: Number(precoFinal(produto ?? { preco: 0 })),
+        modalidade: "sabor-50",
+        categoriaSabor: sabor.categoria,
+        saborChave: sabor.chave,
+      }),
+    );
+    setErrosQtd((prev) => ({ ...prev, [`sabor:${sabor.chave}`]: null }));
+  }
+
+  /** Modalidade C — congelados: unidades avulsas e preço próprio opcional. */
+  function adicionarCongelado(p: any, texto: string) {
+    const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+    const chave = chavePorProduto.get(String(p.id)) ?? "";
+    const disponivel = chave
+      ? (saldosPorChave.get(chave) ?? null)
+      : Math.max(0, Math.floor(Number(p.estoque ?? 0) || 0));
+    const validacao = validarQuantidadeModalidade("congelado", texto, disponivel);
+    if (!validacao.ok) {
+      setErrosQtd((prev) => ({ ...prev, [`congelado:${p.id}`]: validacao.erro }));
+      return;
+    }
+    const precoConfigurado = Number(precosCongelados[String(p.id)]);
+    const preco = Number.isFinite(precoConfigurado) && precoConfigurado > 0
+      ? precoConfigurado
+      : Number(precoFinal(p));
+    inserirItem(
+      itemDeSabor({
+        id: `congelado:${p.id}`,
+        produtoId: String(p.id),
+        nome: String(p.nome ?? ""),
+        imagem: imagemProduto(p.imagem_url, slug),
+        quantidade: validacao.valor,
+        precoPorUnidade: preco,
+        modalidade: "congelado",
+        categoriaSabor: null,
+        saborChave: chave,
+      }),
+    );
+    setErrosQtd((prev) => ({ ...prev, [`congelado:${p.id}`]: null }));
+  }
+
+  /** Modalidade E — refrigerantes por unidade, sem estoque de salgados. */
+  function adicionarBebida(p: any, texto: string) {
+    const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+    const disponivel = Math.max(0, Math.floor(Number(p.estoque ?? 0) || 0));
+    const validacao = validarQuantidadeModalidade("bebida", texto, disponivel);
+    if (!validacao.ok) {
+      setErrosQtd((prev) => ({ ...prev, [`bebida:${p.id}`]: validacao.erro }));
+      return;
+    }
+    inserirItem(
+      itemDeSabor({
+        id: `bebida:${p.id}`,
+        produtoId: String(p.id),
+        nome: String(p.nome ?? ""),
+        imagem: imagemProduto(p.imagem_url, slug),
+        quantidade: validacao.valor,
+        precoPorUnidade: Number(precoFinal(p)),
+        modalidade: "bebida",
+        categoriaSabor: null,
+        saborChave: "",
+      }),
+    );
+    setErrosQtd((prev) => ({ ...prev, [`bebida:${p.id}`]: null }));
+  }
+
+  /** Modalidade D — combos prontos com composição cadastrada e confirmada. */
+  function adicionarComboPronto(combo: ComboCadastro, texto: string) {
+    const validacao = validarQuantidadeModalidade("combo-pronto", texto);
+    if (!validacao.ok) {
+      setErrosQtd((prev) => ({ ...prev, [`combo:${combo.id}`]: validacao.erro }));
+      return;
+    }
+    const componentes = componentesDoCombo(combo, vinculos);
+    if (!componentes.length) {
+      toast.error("Combo sem composição confirmada por sabor e vínculo operacional.");
+      return;
+    }
+    const totalFisico = componentes.reduce((soma, componente) => soma + componente.quantidade, 0);
+    if (totalFisico <= 0 || totalFisico % PASSO_COMBO !== 0) {
+      toast.error("A composição do combo deve fechar em múltiplos de 50 unidades físicas.");
+      return;
+    }
+    // A RPC 0095 exige `quantidade` física (múltipla de 50) e componentes com
+    // a mesma soma. O preço cadastrado é o preço do combo completo; aqui ele é
+    // convertido em preço por unidade física para o cálculo da comanda.
+    inserirItem(
+      itemDeCombo({
+        id: `combo:${combo.id}`,
+        produtoId: "",
+        nome: combo.nome,
+        imagem: "",
+        quantidade: validacao.valor * totalFisico,
+        precoPorUnidade: Number(combo.preco) / totalFisico,
+        modalidade: "combo-pronto",
+        categoriaSabor: null,
+        saborChave: null,
+        componentes,
+      }),
+    );
+    setErrosQtd((prev) => ({ ...prev, [`combo:${combo.id}`]: null }));
+  }
+
+  const selecoesMonteValidas = useMemo<SelecaoSaborCombo[]>(() => {
+    const categoria = categoriasSaboresEstoque.find((item) => item.id === monteCategoria);
+    return saboresEstoque
+      .filter(([, categoriaSabor]) => categoriaSabor === monteCategoria)
+      .map(([chave, categoriaSabor, nome]) => ({
+        chave,
+        nome,
+        categoria: categoria?.nome ?? categoriaSabor,
+        quantidade: Number(selecoesMonte[chave] ?? 0),
+        produtoId: saborPorChave.get(chave) ?? null,
+        disponivel: saldosPorChave.get(chave) ?? null,
+      }));
+  }, [monteCategoria, selecoesMonte, saborPorChave, saldosPorChave]);
+  const validacaoMonte = useMemo(() => validarMonteCombo(selecoesMonteValidas), [selecoesMonteValidas]);
+
+  /** Modalidade A — Monte seu Combo, sem misturar categorias. */
+  function adicionarMonteCombo() {
+    if (!validacaoMonte.ok) {
+      toast.error(validacaoMonte.erros[0] ?? "Revise a composição do combo.");
+      return;
+    }
+    const nomeCategoria = categoriasSaboresEstoque.find((item) => item.id === monteCategoria)?.nome ?? "Combo";
+    const precoCategoria = (categorias as any[] | undefined)?.find(
+      (categoria) => String(categoria.nome ?? "").toLowerCase() === nomeCategoria.toLowerCase(),
+    )?.combo_preco_unit;
+    const preco = Number(precoCategoria ?? PRECOS_REFERENCIA_50["fritos-50"]);
+    inserirItem(
+      itemDeCombo({
+        id: `monte:${monteCategoria}:${validacaoMonte.componentes.map((c) => `${c.produtoId}:${c.quantidade}`).join("|")}`,
+        produtoId: "",
+        nome: `Monte seu Combo — ${nomeCategoria}`,
+        imagem: "",
+        quantidade: validacaoMonte.totalFisico,
+        precoPorUnidade: preco / PASSO_COMBO,
+        modalidade: "monte-combo",
+        categoriaSabor: monteCategoria,
+        saborChave: null,
+        componentes: validacaoMonte.componentes,
+      }),
+    );
+    setSelecoesMonte({});
+    setDigitacao((prev) => {
+      const proximo = { ...prev };
+      for (const sabor of selecoesMonteValidas) delete proximo[`monte:${sabor.chave}`];
+      return proximo;
+    });
+  }
+
+  function mudarQtd(id: string, texto: string) {
+    const item = itens.find((i) => i.id === id);
+    if (!item) return;
+    if (/^0+$/.test(texto)) {
+      setItens((prev) => prev.filter((i) => i.id !== id));
+      setDigitacao((prev) => ({ ...prev, [id]: "" }));
+      setErrosQtd((prev) => ({ ...prev, [id]: null }));
+      return;
+    }
+    // Itens com composição física (Monte seu Combo e combos prontos) são
+    // editados como unidades físicas: mínimo 50, passo 50, sem arredondamento.
+    const modalidadeValidacao: ModalidadePDV = item.componentes.length
+      ? "monte-combo"
+      : item.modalidade === "catalogo"
+        ? item.passo === PASSO_COMBO
+          ? "sabor-50"
+          : "bebida"
+        : item.modalidade;
+    const validacao = validarQuantidadeModalidade(modalidadeValidacao, texto, item.disponivel);
+    if (!validacao.ok) {
+      setDigitacao((prev) => ({ ...prev, [id]: texto }));
+      setErrosQtd((prev) => ({ ...prev, [id]: validacao.erro }));
+      return;
+    }
+    const quantidade = validacao.valor;
+    setItens((prev) =>
+      prev.map((i) =>
+        i.id === id
+          ? {
+              ...i,
+              quantidade,
+              componentes: reescalarComponentes(i, quantidade),
+              nome: i.baseQuantidade
+                ? `${i.nome.replace(/ — [\d.]+ combo\(s\)(?: de \d+)?$/, "")} — ${Math.round((quantidade / (i.baseQuantidade || 1)) * 10) / 10} combo(s) de ${PASSO_COMBO}`
+                : i.nome,
+            }
+          : i,
+      ),
+    );
+    setDigitacao((prev) => ({ ...prev, [id]: "" }));
+    setErrosQtd((prev) => ({ ...prev, [id]: null }));
+  }
+
+  function alterarSelecaoMonte(chave: string, texto: string, disponivel: number | null) {
+    setDigitacao((prev) => ({ ...prev, [`monte:${chave}`]: texto }));
+    if (!/^\d+$/.test(texto)) {
+      setErrosQtd((prev) => ({ ...prev, [`monte:${chave}`]: "Informe um inteiro válido." }));
+      return;
+    }
+    const quantidade = Number(texto);
+    if (!Number.isSafeInteger(quantidade) || (disponivel !== null && quantidade > disponivel)) {
+      setErrosQtd((prev) => ({
+        ...prev,
+        [`monte:${chave}`]: disponivel !== null ? `Somente ${disponivel} unidade(s) disponíveis.` : "Quantidade inválida.",
+      }));
+      return;
+    }
+    setErrosQtd((prev) => ({ ...prev, [`monte:${chave}`]: null }));
+    setSelecoesMonte((prev) => ({ ...prev, [chave]: quantidade }));
   }
 
   async function sair() {
@@ -399,11 +785,36 @@ export function PDV({
     }
     for (const i of itens) {
       const p = (produtos ?? []).find((x: any) => x.id === i.produto_id) as any;
-      if (!p) continue;
-      const slug = slugPorCategoria.get(p.categoria_id) ?? "";
-      if (tipoVendaProduto(p, slug) === "combo_50" && !isMultiploCombo(i.quantidade)) {
-        toast.error(`"${i.nome}": combos em múltiplos de 50.`);
+      if (p) {
+        const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+        if (tipoVendaProduto(p, slug) === "combo_50" && !isMultiploCombo(i.quantidade)) {
+          toast.error(`"${i.nome}": combos em múltiplos de 50.`);
+          return;
+        }
+      }
+      if (i.componentes.length && !i.componentes.every((c) => !!c.produtoId && c.quantidade > 0)) {
+        toast.error(`"${i.nome}": composição física incompleta. Revise os vínculos.`);
         return;
+      }
+    }
+    // Falha fechada: o contrato 0144 exige produtoId e não aceita componentes.
+    // Itens montados só podem seguir pelo caminho atômico 0095 (flag OFF).
+    if (BUILD_PDV_CONTRATO_0144 && itensBloqueadosParaContratoAtual(itens)) {
+      toast.error(
+        "Itens com composição por sabor não são suportados pelo contrato financeiro 0144 ativo. Finalize sem montagem ou aguarde o contrato autorizado.",
+      );
+      return;
+    }
+    // Estoque único por sabor: soma o consumo de todas as modalidades e bloqueia
+    // quando a disponibilidade conhecida é insuficiente.
+    if (!BUILD_PDV_CONTRATO_0144) {
+      const consumo = consumoFisicoPorChave(itens, chavePorProduto);
+      for (const [chave, quantidade] of consumo) {
+        const disponivel = saldosPorChave.get(chave);
+        if (disponivel !== undefined && quantidade > disponivel) {
+          toast.error(`Estoque insuficiente para o sabor ${chave}: ${quantidade} > ${disponivel}.`);
+          return;
+        }
       }
     }
     const validos = pagtos.filter((p) => (Number(p.valor) || 0) > 0 && p.meio);
@@ -561,13 +972,18 @@ export function PDV({
             desconto_manual: Number(desconto) || 0,
             pagamento_imediato: pagoNaHora,
           },
-          itens: itens.map((i) => ({
-            produtoId: i.produto_id,
-            quantidade: i.quantidade,
-          })),
+          itens: itens.map((i) => itemParaCriacaoAtomica(i)),
         });
         if (decisao.modo === "erro") {
           toast.error(decisao.mensagem);
+          return;
+        }
+        // Falha fechada: item com composição nunca entra no caminho legado,
+        // que gravaria 1 linha comercial e perderia os componentes físicos.
+        if (decisao.modo !== "atomico" && itens.some((i) => i.componentes.length > 0)) {
+          toast.error(
+            "A criação atômica não está disponível; itens com composição não podem ser gravados pelo caminho legado.",
+          );
           return;
         }
         if (decisao.modo === "atomico") {
@@ -847,6 +1263,7 @@ export function PDV({
                 return (
                   <button
                     key={c.id}
+                    data-testid={`cat-${c.id}`}
                     type="button"
                     onClick={() => {
                       setCat(c.id);
@@ -867,46 +1284,300 @@ export function PDV({
           </section>
           {painel === "venda" && (
             <>
-              <div className="pdv-catalogo-lista grid min-h-0 grid-cols-2 gap-3 pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label="Catálogo de produtos">
-                {grade.map((p: any) => {
-                  const slug = slugPorCategoria.get(p.categoria_id) ?? "";
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => adicionar(p)}
-                      className="group overflow-hidden rounded-2xl border border-[#D4A94A]/45 bg-[#121110] text-left shadow-card transition-all hover:border-[#F2CE6B] hover:shadow-[0_0_20px_rgba(212,169,74,.28)]"
-                      aria-label={`Adicionar ${p.nome}`}
-                    >
-                      <img
-                        src={imagemProduto(p.imagem_url, slug)}
-                        alt={p.nome}
-                        className="h-24 w-full object-cover"
-                        loading="lazy"
-                      />
-                      <div className="flex items-center justify-between gap-1 p-2.5">
+              {/* Modalidade A — Monte seu Combo */}
+              {cat === "monte-combo" && (
+                <section className="space-y-3 rounded-2xl border border-[#D4A94A] bg-[#121110] p-3 shadow-card" aria-label="Monte seu Combo">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-lg font-bold uppercase text-[#F2CE6B]">Monte seu Combo</h2>
+                      <p className="text-xs text-[#A09A8E]">Mínimo 50, múltiplos de 50, sem misturar categorias. Escolha sabor por sabor.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {categoriasSaboresEstoque.map((categoria) => (
+                        <button
+                          key={categoria.id}
+                          type="button"
+                          onClick={() => { setMonteCategoria(categoria.id); setSelecoesMonte({}); }}
+                          aria-pressed={monteCategoria === categoria.id}
+                          className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold ${monteCategoria === categoria.id ? "border-[#ffd252] bg-[#ffd252] text-[#17110a]" : "border-[#2A2721] bg-[#17150F] text-[#C9C2B8]"}`}
+                        >{categoria.nome}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                    {selecoesMonteValidas.map((sabor) => (
+                      <div key={sabor.chave} data-testid={`cartao-monte-${sabor.chave}`} className="space-y-2 rounded-xl border border-[#2A2721] bg-[#17150F] p-2">
                         <div className="min-w-0">
-                          <p className="break-words text-sm font-semibold text-foreground">{p.nome}</p>
-                          <p className="text-sm font-bold text-[#F2CE6B]">{brl(precoFinal(p))}</p>
+                          <p className="truncate text-xs font-semibold text-foreground">{sabor.nome}</p>
+                          <p className={`text-[11px] ${sabor.produtoId ? "text-[#35C97C]" : "text-[#F5B301]"}`}>
+                            {sabor.produtoId ? "Vínculo confirmado" : "Vínculo pendente"}
+                          </p>
                         </div>
-                        <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#ffd252] bg-[#ffd252] text-[#17110a] transition-transform group-hover:scale-105">
-                          <Plus className="size-4" />
-                        </span>
+                        <SeletorQuantidade
+                          id={`monte-${sabor.chave}`}
+                          rotulo={`Quantidade de ${sabor.nome}`}
+                          compacto
+                          valor={digitacao[`monte:${sabor.chave}`] ?? sabor.quantidade}
+                          onChange={(texto) => alterarSelecaoMonte(sabor.chave, texto, sabor.disponivel)}
+                          passo={1}
+                          minimo={0}
+                          disponivel={sabor.disponivel}
+                          erro={errosQtd[`monte:${sabor.chave}`]}
+                        />
                       </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4A94A]/45 bg-[#17150F] px-3 py-2 text-sm">
+                    <div>
+                      <b className="text-[#F2CE6B]">
+                        Total: {validacaoMonte.totalFisico} salgados · {validacaoMonte.combos} combo(s) de {PASSO_COMBO}
+                      </b>
+                      <p className="text-xs text-[#A09A8E]">
+                        {validacaoMonte.faltantes > 0
+                          ? `Faltam ${validacaoMonte.faltantes} unidade(s) para fechar o múltiplo de ${PASSO_COMBO}.`
+                          : "Múltiplo de 50 fechado."}
+                      </p>
+                      {validacaoMonte.avisos.map((aviso) => <p key={aviso} className="text-xs text-[#F5B301]">{aviso}</p>)}
+                      {validacaoMonte.erros.map((erro) => <p key={erro} role="alert" className="text-xs text-[#F16A6A]">{erro}</p>)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={adicionarMonteCombo}
+                      disabled={!validacaoMonte.ok}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#ffd252] bg-[#ffd252] px-4 text-sm font-bold text-[#17110a] disabled:opacity-40"
+                    >
+                      <Plus className="size-4" aria-hidden /> Adicionar combo
                     </button>
-                  );
-                })}
-              </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Modalidade B — venda por sabor, 50 unidades */}
+              {cat.endsWith("-50") && (
+                <section className="space-y-3" aria-label="Venda por sabor">
+                  <div className="rounded-2xl border border-[#D4A94A] bg-[#121110] p-3">
+                    <h2 className="font-display text-lg font-bold uppercase text-[#F2CE6B]">
+                      {CATEGORIAS.find((item) => item.id === cat)?.label}
+                    </h2>
+                    <p className="text-xs text-[#A09A8E]">Mínimo 50 unidades, passo 50. Vários sabores na mesma comanda, sem cadastro duplicado.</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                    {saboresDaCategoria.map((sabor) => {
+                      const chave = `sabor:${sabor.chave}`;
+                      const produto = sabor.produtoId ? (produtoPorId.get(sabor.produtoId) as any) : null;
+                      return (
+                        <div key={sabor.chave} data-testid={`cartao-sabor-${sabor.chave}`} className="space-y-2 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] p-2">
+                          <button type="button" onClick={() => setSaborSelecionado(sabor.chave)} className="w-full text-left">
+                            <p className="truncate text-xs font-semibold text-foreground">{sabor.nome}</p>
+                            <p className="text-xs font-bold text-[#F2CE6B]">{brl(Number(precoFinal(produto ?? { preco: 0 })))}</p>
+                            <p className={`text-[11px] ${sabor.produtoId ? "text-[#35C97C]" : "text-[#F5B301]"}`}>
+                              {sabor.produtoId ? "Vínculo confirmado" : "Vínculo pendente"}
+                            </p>
+                          </button>
+                          <SeletorQuantidade
+                            id={sabor.chave}
+                            rotulo={`Quantidade de ${sabor.nome}`}
+                            compacto
+                            valor={digitacao[chave] ?? PASSO_COMBO}
+                            onChange={(texto) => setDigitacao((prev) => ({ ...prev, [chave]: texto }))}
+                            passo={PASSO_COMBO}
+                            minimo={PASSO_COMBO}
+                            disponivel={sabor.disponivel}
+                            erro={errosQtd[chave]}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => adicionarSabor(sabor, digitacao[chave] ?? String(PASSO_COMBO))}
+                            className="flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border border-[#ffd252] bg-[#ffd252] text-xs font-bold text-[#17110a]"
+                          >
+                            <Plus className="size-4" aria-hidden /> Adicionar
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {saboresDaCategoria.length === 0 && (
+                    <p className="rounded-xl border border-[#D4A94A]/45 p-3 text-sm text-[#A09A8E]">Nenhum sabor nesta categoria.</p>
+                  )}
+                  {saborSelecionado && (
+                    <div className="rounded-xl border border-[#7A5B1F] bg-[#2A2111] p-3 text-xs text-[#F2CE6B]">
+                      <b>Sabor {saborSelecionado}:</b> vínculos são confirmados no Cadastro de Produtos ou em Estoque/Vínculos.
+                      {" "}{SUGESTOES_CONFIRMADAS.filter((sugestao) => sugestao.chave === saborSelecionado).map((sugestao) => sugestao.rotulo).join(", ") || "Sem sugestão nominal."}
+                      <button type="button" className="ml-2 underline" onClick={() => setSaborSelecionado("")}>Fechar</button>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Modalidade C — congelados */}
+              {cat === "congelados" && (
+                <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" aria-label="Congelados">
+                  {produtosUnitarios.map((p: any) => {
+                    const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+                    const chave = `congelado:${p.id}`;
+                    return (
+                      <div key={p.id} data-testid={`cartao-congelado-${p.id}`} className="space-y-2 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] p-2">
+                        <img src={imagemProduto(p.imagem_url, slug)} alt={p.nome} className="h-20 w-full rounded-lg object-cover" loading="lazy" />
+                        <p className="truncate text-xs font-semibold text-foreground">{p.nome}</p>
+                        <label className="block text-[11px] text-[#A09A8E]">
+                          Preço próprio (opcional)
+                          <input
+                            aria-label={`Preço de congelado ${p.nome}`}
+                            inputMode="decimal"
+                            value={precosCongelados[String(p.id)] ?? ""}
+                            onChange={(event) => setPrecosCongelados((prev) => ({ ...prev, [String(p.id)]: event.target.value.replace(/[^\d.,]/g, "") }))}
+                            placeholder={brl(Number(precoFinal(p)))}
+                            className="mt-1 h-8 w-full rounded-lg border border-[#D4A94A]/45 bg-[#17150F] px-2 text-xs text-foreground outline-none"
+                          />
+                        </label>
+                        <SeletorQuantidade
+                          id={`cong-${p.id}`}
+                          rotulo={`Quantidade de ${p.nome}`}
+                          compacto
+                          valor={digitacao[chave] ?? "1"}
+                          onChange={(texto) => setDigitacao((prev) => ({ ...prev, [chave]: texto }))}
+                          passo={1}
+                          minimo={1}
+                          erro={errosQtd[chave]}
+                        />
+                        <button type="button" onClick={() => adicionarCongelado(p, digitacao[chave] ?? "1")} className="flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border border-[#ffd252] bg-[#ffd252] text-xs font-bold text-[#17110a]">
+                          <Plus className="size-4" aria-hidden /> Adicionar
+                        </button>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+
+              {/* Modalidade D — combos prontos cadastrados */}
+              {cat === "combos-prontos" && (
+                <section className="space-y-2" aria-label="Combos prontos">
+                  {combosLocais.map((combo) => {
+                    const componentes = componentesDoCombo(combo, vinculos);
+                    const total = componentes.reduce((soma, componente) => soma + componente.quantidade, 0);
+                    const chave = `combo:${combo.id}`;
+                    return (
+                      <div key={combo.id} data-testid={`cartao-combo-${combo.id}`} className="space-y-2 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-foreground">{combo.nome}</p>
+                            <p className="text-xs text-[#A09A8E]">{total} salgados · {brl(Number(combo.preco))} · composição {componentes.length ? "confirmada" : "pendente"}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const proximo = confirmarComboLocal(combo.id, !combo.disponivel);
+                              setCombosLocais(proximo);
+                              toast.success(combo.disponivel ? "Combo desativado localmente." : "Combo confirmado para venda local.");
+                            }}
+                            className="min-h-[38px] rounded-lg border border-[#D4A94A]/55 px-3 text-xs font-semibold text-[#F2CE6B]"
+                          >{combo.disponivel ? "Desativar" : "Confirmar para venda"}</button>
+                        </div>
+                        {combo.disponivel && (
+                          <div className="flex flex-wrap items-end gap-3">
+                            <SeletorQuantidade
+                              id={combo.id}
+                              rotulo={`Combos ${combo.nome}`}
+                              compacto
+                              valor={digitacao[chave] ?? "1"}
+                              onChange={(texto) => setDigitacao((prev) => ({ ...prev, [chave]: texto }))}
+                              passo={1}
+                              minimo={1}
+                              erro={errosQtd[chave]}
+                            />
+                            <button type="button" onClick={() => adicionarComboPronto(combo, digitacao[chave] ?? "1")} className="min-h-[44px] rounded-xl border border-[#ffd252] bg-[#ffd252] px-4 text-xs font-bold text-[#17110a]">
+                              Adicionar combo completo
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {combosLocais.length === 0 && (
+                    <p className="rounded-xl border border-[#D4A94A]/45 p-3 text-sm text-[#A09A8E]">
+                      Nenhum combo cadastrado. Cadastre e confirme a composição em Administração → Cadastro de Produtos → Combos.
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {/* Modalidade E — refrigerantes */}
+              {cat === "refrigerantes" && (
+                <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" aria-label="Refrigerantes">
+                  {produtosUnitarios.map((p: any) => {
+                    const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+                    const chave = `bebida:${p.id}`;
+                    return (
+                      <div key={p.id} data-testid={`cartao-bebida-${p.id}`} className="space-y-2 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] p-2">
+                        <img src={imagemProduto(p.imagem_url, slug)} alt={p.nome} className="h-20 w-full rounded-lg object-cover" loading="lazy" />
+                        <p className="truncate text-xs font-semibold text-foreground">{p.nome}</p>
+                        <p className="text-xs font-bold text-[#F2CE6B]">{brl(Number(precoFinal(p)))}</p>
+                        <SeletorQuantidade
+                          id={`beb-${p.id}`}
+                          rotulo={`Quantidade de ${p.nome}`}
+                          compacto
+                          valor={digitacao[chave] ?? "1"}
+                          onChange={(texto) => setDigitacao((prev) => ({ ...prev, [chave]: texto }))}
+                          passo={1}
+                          minimo={1}
+                          erro={errosQtd[chave]}
+                        />
+                        <button type="button" onClick={() => adicionarBebida(p, digitacao[chave] ?? "1")} className="flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border border-[#ffd252] bg-[#ffd252] text-xs font-bold text-[#17110a]">
+                          <Plus className="size-4" aria-hidden /> Adicionar
+                        </button>
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+
+              {/* Catálogo comercial: Todos, Promoções e Sabor Gourmet */}
+              {cat !== "monte-combo" && !cat.endsWith("-50") && !["congelados", "combos-prontos", "refrigerantes"].includes(cat) && (
+                <>
+                  <div className="pdv-catalogo-lista grid min-h-0 grid-cols-2 gap-3 pr-1 sm:grid-cols-3 xl:grid-cols-4" aria-label="Catálogo de produtos">
+                    {grade.map((p: any) => {
+                      const slug = slugPorCategoria.get(p.categoria_id) ?? "";
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => adicionar(p)}
+                          className="group overflow-hidden rounded-2xl border border-[#D4A94A]/45 bg-[#121110] text-left shadow-card transition-all hover:border-[#F2CE6B] hover:shadow-[0_0_20px_rgba(212,169,74,.28)]"
+                          aria-label={`Adicionar ${p.nome}`}
+                        >
+                          <img
+                            src={imagemProduto(p.imagem_url, slug)}
+                            alt={p.nome}
+                            className="h-24 w-full object-cover"
+                            loading="lazy"
+                          />
+                          <div className="flex items-center justify-between gap-1 p-2.5">
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-semibold text-foreground">{p.nome}</p>
+                              <p className="text-sm font-bold text-[#F2CE6B]">{brl(precoFinal(p))}</p>
+                            </div>
+                            <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#ffd252] bg-[#ffd252] text-[#17110a] transition-transform group-hover:scale-105">
+                              <Plus className="size-4" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {grade.length === 0 && (
+                    <p className="mt-6 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] py-6 text-center text-sm text-[#A09A8E]">
+                      Nenhum produto nesta categoria.
+                    </p>
+                  )}
+                </>
+              )}
               {!preview && (erroProdutos || erroCategorias) ? (
                 <p role="alert" className="rounded-xl border border-destructive/60 p-3 text-sm text-destructive">
                   Não foi possível carregar o catálogo. Use “Atualizar dados” para tentar novamente.
                 </p>
-              ) : !preview && (carregandoProdutos || carregandoCategorias) ? (
+              ) : null}
+              {!preview && (carregandoProdutos || carregandoCategorias) ? (
                 <p role="status" className="p-3 text-sm text-muted-foreground">Carregando catálogo…</p>
-              ) : grade.length === 0 ? (
-                <p className="mt-6 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] py-6 text-center text-sm text-[#A09A8E]">
-                  Nenhum produto nesta categoria.
-                </p>
               ) : null}
             </>
           )}
@@ -1004,39 +1675,31 @@ export function PDV({
               <Trash2 className="size-4" />
             </button>
           </div>
-          <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+          <ul data-testid="comanda-lista" className="mt-2 max-h-64 space-y-2 overflow-y-auto">
             {itens.map((i) => (
               <li
-                key={i.produto_id}
-                className="flex items-center gap-2 rounded-xl border border-[#2A2721] bg-[#17150F] p-2"
+                key={i.id}
+                className="space-y-2 rounded-xl border border-[#2A2721] bg-[#17150F] p-2"
               >
-                <img src={i.imagem} alt="" className="size-10 rounded-lg object-cover" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-foreground">{i.nome}</p>
-                  <p className="text-xs text-[#A09A8E]">{brl(i.preco)}</p>
+                <div className="flex items-center gap-2">
+                  <img src={i.imagem || imagemProduto(null, i.categoriaSabor ?? "")} alt="" className="size-10 rounded-lg object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-foreground">{i.nome}</p>
+                    <p className="text-xs text-[#A09A8E]">{brl(i.preco)}</p>
+                  </div>
+                  <b className="text-xs text-[#F2CE6B]">{brl(i.preco * i.quantidade)}</b>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => mudarQtd(i.produto_id, -1)}
-                    className="grid size-8 place-items-center rounded-lg border border-[#D4A94A]/45 bg-[#121110] text-[#F2CE6B] transition-colors hover:bg-[#F2CE6B] hover:text-[#14120C]"
-                    aria-label="Diminuir"
-                  >
-                    <Minus className="size-3.5" />
-                  </button>
-                  <span className="w-8 text-center text-xs font-bold text-foreground">
-                    {i.quantidade}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => mudarQtd(i.produto_id, 1)}
-                    className="grid size-8 place-items-center rounded-lg border border-[#D4A94A]/45 bg-[#121110] text-[#F2CE6B] transition-colors hover:bg-[#F2CE6B] hover:text-[#14120C]"
-                    aria-label="Aumentar"
-                  >
-                    <Plus className="size-3.5" />
-                  </button>
-                </div>
-                <b className="text-xs text-[#F2CE6B]">{brl(i.preco * i.quantidade)}</b>
+                <SeletorQuantidade
+                  id={`comanda-${i.id}`}
+                  rotulo={`Quantidade de ${i.nome}`}
+                  compacto
+                  valor={digitacao[i.id] ?? i.quantidade}
+                  onChange={(texto) => mudarQtd(i.id, texto)}
+                  passo={i.passo}
+                  minimo={i.modalidade === "catalogo" ? 0 : i.passo === PASSO_COMBO ? PASSO_COMBO : 1}
+                  disponivel={i.disponivel}
+                  erro={errosQtd[i.id]}
+                />
               </li>
             ))}
           </ul>

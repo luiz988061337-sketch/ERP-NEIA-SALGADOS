@@ -12,6 +12,7 @@ import {
   ChefHat,
   DollarSign,
   Download,
+  Link2,
   MessageCircle,
   Package,
   Pencil,
@@ -90,6 +91,17 @@ import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
 import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
 import { CadastroCombosAdmin } from "@/components/admin/cadastro-combos-admin";
 import type { ComboCadastro, SaborParaCombo } from "@/lib/combo-cadastro";
+import { saboresEstoque as catalogoSabores, normalizarNomeSabor } from "@/lib/catalogo-sabores-estoque";
+import type { VinculoManual } from "@/lib/vinculos-operacionais";
+import {
+  carregarCombosLocais,
+  carregarVinculos,
+  mapaChaveParaProduto,
+  salvarComboLocal,
+  salvarVinculo,
+  SUGESTOES_CONFIRMADAS,
+  sugestaoParaProduto,
+} from "@/lib/vinculos-operacionais";
 import { FichasAdmin } from "@/components/admin/estoque/fichas-admin";
 import { FornecedoresAdmin } from "@/components/admin/estoque/fornecedores-admin";
 import { ComprasAdmin } from "@/components/admin/estoque/compras-admin";
@@ -287,6 +299,24 @@ function Admin() {
       return (data ?? []) as SaborParaCombo[];
     },
   });
+
+  /** Vínculos confirmados manualmente no navegador, por chave canônica. */
+  const [vinculosLocais, setVinculosLocais] = useState(() => carregarVinculos());
+  const saboresComVinculo = useMemo(() => {
+    const porChave = mapaChaveParaProduto(vinculosLocais);
+    const base = (saboresEstoque ?? []) as SaborParaCombo[];
+    const canonicos: SaborParaCombo[] = catalogoSabores.map(([chave, categoria, nome]) => ({
+      chave,
+      categoria,
+      nome,
+      produto_id: porChave.get(chave) ?? null,
+    }));
+    const porIdRemoto = new Map(base.map((sabor) => [sabor.chave, sabor]));
+    return canonicos.map((sabor) => ({
+      ...sabor,
+      produto_id: porIdRemoto.get(sabor.chave)?.produto_id ?? sabor.produto_id,
+    }));
+  }, [saboresEstoque, vinculosLocais]);
 
   const { data: cupons } = useQuery({
     queryKey: ["admin-cupons"],
@@ -929,7 +959,16 @@ function Admin() {
             onLimparFoco={() => setProdutoFoco("")}
             onEstoque={() => navegarAba("estoque-salgados")}
             onEmbalagens={() => navegarAba("embalagens")}
-            sabores={saboresEstoque ?? []}
+            sabores={saboresComVinculo}
+            onConfirmarVinculo={(vinculo) => {
+              salvarVinculo(vinculo);
+              setVinculosLocais(carregarVinculos());
+              toast.success("Vínculo confirmado localmente. A ativação operacional depende da migration 0129.");
+            }}
+            onSalvarCombo={(combo) => {
+              salvarComboLocal(combo);
+              toast.success("Rascunho salvo localmente e disponível para o PDV após confirmação.");
+            }}
             painelCategorias={<CategoriasAdmin categorias={categorias ?? []} onChange={refreshAll} />}
           />
         </TabsContent>
@@ -1109,10 +1148,18 @@ function Admin() {
         </TabsContent>
 
         <TabsContent value="estoque-salgados" className="mt-4">
-          <SalgadosAdmin onProdutos={(nome) => {
-            setProdutoFoco(nome ?? "");
-            navegarAba("produtos");
-          }} />
+          <SalgadosAdmin
+            vinculos={vinculosLocais}
+            onConfirmarVinculo={(vinculo) => {
+              salvarVinculo(vinculo);
+              setVinculosLocais(carregarVinculos());
+              toast.success("Vínculo confirmado localmente. A ativação operacional depende da migration 0129.");
+            }}
+            onProdutos={(nome) => {
+              setProdutoFoco(nome ?? "");
+              navegarAba("produtos");
+            }}
+          />
         </TabsContent>
 
         <TabsContent value="insumos" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
@@ -1510,6 +1557,8 @@ function ProdutosAdmin({
   onEstoque,
   onEmbalagens,
   sabores,
+  onConfirmarVinculo,
+  onSalvarCombo,
   painelCategorias,
 }: {
   produtos: any[];
@@ -1522,6 +1571,8 @@ function ProdutosAdmin({
   onEstoque: () => void;
   onEmbalagens: () => void;
   sabores: readonly SaborParaCombo[];
+  onConfirmarVinculo: (vinculo: Omit<VinculoManual, "confirmadoEm">) => void;
+  onSalvarCombo: (combo: ComboCadastro) => void;
   painelCategorias: React.ReactNode;
 }) {
   const [editando, setEditando] = useState<any | null>(null);
@@ -1535,7 +1586,7 @@ function ProdutosAdmin({
   const [modalidade, setModalidade] = useState("todas");
   const [produtoSelecionado, setProdutoSelecionado] = useState<string>();
   const [fotosIndisponiveis, setFotosIndisponiveis] = useState<string[]>([]);
-  const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>([]);
+  const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
   const termo = (foco || busca).trim().toLowerCase();
   const emMultiplos = (produto: { tipo_venda?: string | null }) =>
     (produto.tipo_venda ?? "combo_50") === "combo_50";
@@ -1547,6 +1598,27 @@ function ProdutosAdmin({
     (categoria === "todas" || p.categoria_id === categoria) &&
     (modalidade === "todas" || (p.tipo_venda ?? "combo_50") === modalidade) &&
     (abaCatalogo !== "Combos" || emMultiplos(p)),
+  );
+  /** Sugestões nominalmente conferidas; exigem clique explícito do operador. */
+  const sugestoesPendentes = useMemo(
+    () =>
+      SUGESTOES_CONFIRMADAS.flatMap((sugestao) => {
+        const produto = produtos.find(
+          (item) =>
+            normalizarNomeSabor(String(item.nome ?? "")) === normalizarNomeSabor(sugestao.nome),
+        );
+        if (!produto) return [];
+        if (sabores.some((sabor) => sabor.chave === sugestao.chave && sabor.produto_id === produto.id))
+          return [];
+        return [
+          {
+            ...sugestao,
+            produtoId: String(produto.id),
+            nomeProduto: String(produto.nome),
+          },
+        ];
+      }),
+    [produtos, sabores],
   );
   const detalhe = visiveis.find((p) => p.id === produtoSelecionado) ?? visiveis[0];
   const ativos = produtos.filter((p) => p.disponivel).length;
@@ -1560,6 +1632,7 @@ function ProdutosAdmin({
   async function salvar(e: React.FormEvent<HTMLFormElement>, id?: string) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const saborChave = String(f.get("sabor_chave") ?? "");
     const fullPayload: Record<string, any> = {
       nome: String(f.get("nome")),
       descricao: String(f.get("descricao") ?? ""),
@@ -1588,9 +1661,11 @@ function ProdutosAdmin({
     };
     const payloadProduto = { ...fullPayload };
     if (id) delete payloadProduto["estoque"];
-    let { error } = id
+    let produtoInserido: { id?: string }[] | null = null;
+    let { data, error } = id
       ? await supabase.from("produtos").update(payloadProduto).eq("id", id)
-      : await supabase.from("produtos").insert(fullPayload);
+      : await supabase.from("produtos").insert(fullPayload).select("id");
+    produtoInserido = (data ?? null) as { id?: string }[] | null;
     if (error && String(error.message ?? "").includes("column")) {
       // Banco ainda sem migrações 0001/0003/0004/0033 — salva campos legados
       const {
@@ -1615,8 +1690,9 @@ function ProdutosAdmin({
       if (id) delete legacy["estoque"];
       const retry = id
         ? await supabase.from("produtos").update(legacy).eq("id", id)
-        : await supabase.from("produtos").insert(legacy);
+        : await supabase.from("produtos").insert(legacy).select("id");
       error = retry.error;
+      produtoInserido = (retry.data ?? null) as { id?: string }[] | null;
       if (!error) toast.error("Salvo sem campos novos — rode as migrações no Supabase.");
     }
     if (error) toast.error("Erro ao salvar produto.");
@@ -1672,6 +1748,17 @@ function ProdutosAdmin({
       }
       toast.success("Produto salvo!");
       void logAdmin(id ? "produto_alterado" : "produto_criado", String(fullPayload["nome"]));
+      const produtoId = id ?? produtoInserido?.[0]?.id ?? "";
+      if (produtoId && saborChave) {
+        onConfirmarVinculo({
+          chave: saborChave,
+          produtoId,
+          nomeProduto: String(fullPayload["nome"]),
+          origem: "manual",
+        });
+      } else if (!produtoId && saborChave) {
+        toast.info("Produto criado. Confirme o vínculo na listagem após o salvamento.");
+      }
       setEditando(null);
       setNovo(false);
       onChange();
@@ -1714,15 +1801,16 @@ function ProdutosAdmin({
         <CadastroCombosAdmin
           sabores={sabores}
           combos={combosLocais}
-          onSalvar={(combo) =>
+          onSalvar={(combo) => {
             setCombosLocais((atual) => {
               const indice = atual.findIndex((item) => item.id === combo.id);
               if (indice < 0) return [...atual, combo];
               const proximo = [...atual];
               proximo[indice] = combo;
               return proximo;
-            })
-          }
+            });
+            onSalvarCombo(combo);
+          }}
         />
       )}
       {abaCatalogo === "Sabores e categorias" ? (
@@ -1747,6 +1835,39 @@ function ProdutosAdmin({
                 </div>
               ))}
             </div>
+          </PainelVisual>
+          <PainelVisual titulo="Sugestões de vínculo conferidas manualmente" icone={Link2}>
+            <p className="text-sm text-muted-foreground">
+              As sugestões nominais foram conferidas uma a uma. Nenhuma é aplicada automaticamente:
+              confirme apenas se o produto cadastrado corresponder ao sabor oficial.
+            </p>
+            {sugestoesPendentes.length ? (
+              <div data-testid="sugestoes-vinculo" className="space-y-2">
+                {sugestoesPendentes.map((sugestao) => (
+                  <div key={sugestao.chave} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/50 px-3 py-2 text-sm">
+                    <span>
+                      <b>{sugestao.nomeProduto}</b> → <b>{sugestao.rotulo}</b> · chave <code>{sugestao.chave}</code>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        onConfirmarVinculo({
+                          chave: sugestao.chave,
+                          produtoId: sugestao.produtoId,
+                          nomeProduto: sugestao.nomeProduto,
+                          origem: "sugestao-confirmada",
+                        })
+                      }
+                    >
+                      Confirmar sugestão
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-emerald-600">Nenhuma sugestão pendente nesta conferência.</p>
+            )}
           </PainelVisual>
           <PainelVisual titulo="Categorias comerciais" icone={Package}>
             {painelCategorias}
@@ -1856,6 +1977,23 @@ function ProdutosAdmin({
               <option value="combo_50">Combo de 50 (múltiplos de 50)</option>
               <option value="unidade">Venda por unidade</option>
             </select>
+          </div>
+          <div className="space-y-1">
+            <Label>Vínculo com sabor oficial (manual)</Label>
+            <select
+              name="sabor_chave"
+              aria-label="Vínculo com sabor oficial"
+              defaultValue={sabores.find((sabor) => sabor.produto_id === editando?.id)?.chave ?? ""}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            >
+              <option value="">Sem vínculo</option>
+              {sabores.map((sabor) => (
+                <option key={sabor.chave} value={sabor.chave}>{sabor.nome} · {sabor.categoria}</option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Identidade por chave canônica. Nenhum vínculo é criado automaticamente; a ativação depende da migration 0129.
+            </p>
           </div>
           <div className="space-y-1">
             <Label>Promo início (opcional)</Label>

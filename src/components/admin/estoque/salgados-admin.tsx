@@ -44,6 +44,7 @@ import {
 import { EstoqueCategorias, FotoSabor, formatarQuantidade } from "./salgados-categorias";
 import { HistoricoSalgados } from "./salgados-historico";
 import { EstoqueVisualV01, visoesEstoque, type VisaoEstoque } from "./salgados-visual-v01";
+import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import { OrganizadorSabores } from "./salgados-organizador";
 import "./salgados-admin.css";
 
@@ -265,7 +266,15 @@ type Janela =
   | "conferencia"
   | "foto";
 
-export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => void }) {
+export function SalgadosAdmin({
+  vinculos = [],
+  onConfirmarVinculo,
+  onProdutos,
+}: {
+  vinculos?: readonly VinculoManual[];
+  onConfirmarVinculo?: (vinculo: Omit<VinculoManual, "confirmadoEm">) => void;
+  onProdutos: (nome?: string) => void;
+}) {
   const [visao, setVisao] = useState<VisaoEstoque>("Visão geral");
   const [janela, setJanela] = useState<Janela>();
   const [organizando, setOrganizando] = useState(false);
@@ -293,11 +302,18 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
     data?.vinculos ?? null,
     data?.ordens ?? [],
   );
-  const idsConfirmados = new Map(data?.vinculos?.map((s) => [s.chave, s.produto_id]));
-  const linhas = sabores.map((sabor) => ({
-    ...sabor,
-    situacao: lerSituacaoSalgado(sabor.produto, hoje),
-  }));
+  const idsConfirmados = new Map<string, string | null>(
+    (data?.vinculos ?? []).map((sabor) => [sabor.chave, sabor.produto_id]),
+  );
+  // A interface não infere vínculo por nome: somente a confirmação persistida
+  // (0129) ou a confirmação manual local autoriza a associação operacional.
+  for (const vinculo of vinculos) idsConfirmados.set(vinculo.chave, vinculo.produtoId);
+  const produtosPorId = new Map((produtos ?? []).map((produto) => [produto.id, produto]));
+  const linhas = sabores.map((sabor) => {
+    const id = idsConfirmados.get(sabor.chave);
+    const produto = id ? produtosPorId.get(id) : undefined;
+    return { ...sabor, produto, situacao: lerSituacaoSalgado(produto, hoje) };
+  });
   const selecionado = linhas.find((s) => s.chave === chave);
   const produto = selecionado?.produto;
   const situacao = selecionado?.situacao;
@@ -503,9 +519,7 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
     }
     const dado: unknown = resposta.data;
     const status =
-      typeof dado === "object" && dado !== null && "status" in dado
-        ? String(dado.status)
-        : "";
+      typeof dado === "object" && dado !== null && "status" in dado ? String(dado.status) : "";
     if (!["ok", "sem_alteracao"].includes(status))
       throw new Error("O banco não confirmou a nova sequência.");
     toast.success(
@@ -516,14 +530,23 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
   }
 
   return (
-    <div data-testid="estoque-salgados" className={visao === "Visão geral" ? "neia-a01 est-salgados-painel" : "neia-a01 est-salgados-painel visual-v01"}>
+    <div
+      data-testid="estoque-salgados"
+      className={
+        visao === "Visão geral"
+          ? "neia-a01 est-salgados-painel"
+          : "neia-a01 est-salgados-painel visual-v01"
+      }
+    >
       <header className="neia-a01-cabecalho">
         <div className="est-salgados-titulo">
           <span>
             <Snowflake size={26} aria-hidden />
           </span>
           <div>
-            <h1>{visao === "Visão geral" ? "Estoque de Salgados" : "Estoque de Salgados — " + visao}</h1>
+            <h1>
+              {visao === "Visão geral" ? "Estoque de Salgados" : "Estoque de Salgados — " + visao}
+            </h1>
             <p>Controle por sabor, lotes, reservas e movimentações.</p>
           </div>
         </div>
@@ -548,9 +571,19 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
         </div>
       </header>
       {!ehModoDemo() && (
-        <nav className="visual-v01 visual-v01-abas est-salgados-abas-v01" aria-label="Visões do estoque">
+        <nav
+          className="visual-v01 visual-v01-abas est-salgados-abas-v01"
+          aria-label="Visões do estoque"
+        >
           {visoesEstoque.map((item) => (
-            <button key={item} type="button" aria-current={item === visao ? "page" : undefined} onClick={() => setVisao(item)}>{item}</button>
+            <button
+              key={item}
+              type="button"
+              aria-current={item === visao ? "page" : undefined}
+              onClick={() => setVisao(item)}
+            >
+              {item}
+            </button>
           ))}
         </nav>
       )}
@@ -567,7 +600,14 @@ export function SalgadosAdmin({ onProdutos }: { onProdutos: (nome?: string) => v
           visao={visao}
           linhas={linhas}
           hoje={hoje}
-          confirmado={(sabor) => !!sabor.produto && idsConfirmados.get(sabor.chave) === sabor.produto.id}
+          confirmado={(sabor) =>
+            !!sabor.produto && idsConfirmados.get(sabor.chave) === sabor.produto.id
+          }
+          produtosParaVinculo={(produtos ?? []).map((produto) => ({
+            id: produto.id,
+            nome: String(produto.nome ?? ""),
+          }))}
+          onConfirmarVinculo={onConfirmarVinculo}
           podeMovimentar={podeMovimentar}
           abrirCadastroVinculos={(nome) => onProdutos(nome)}
           abrirPerda={() => abrir("perda")}
