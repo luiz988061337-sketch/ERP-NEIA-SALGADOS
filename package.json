@@ -39,6 +39,7 @@
     "teste:pdv-pagamento-posterior": "node --experimental-transform-types scripts/pdv-pagamento-posterior.test.mjs",
     "teste:pdv-correcoes-p0": "node --experimental-transform-types scripts/pdv-correcoes-p0.test.mjs",
     "teste:pdv-estado-interface": "node scripts/pdv-estado-pagamento-interface.test.mjs",
+    "teste:e01-1-layout-pdv": "node scripts/e01-1-pdv-layout-interface.test.mjs",
     "teste:pdv-0144-bundle": "node scripts/verificar-bundle-pdv-0144.mjs",
     "teste:neia": "node --test scripts/neia-inteligencia.test.mjs scripts/neia-recomendacoes-estado.test.mjs",
     "teste:fases": "node scripts/fases.test.mjs",

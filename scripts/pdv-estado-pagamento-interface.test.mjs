@@ -119,7 +119,8 @@ try {
   });
 
   const PRODUTO = 'button[aria-label="Adicionar Kit Reunião 50 Mini"]';
-  const VALOR = 'input[aria-label="Valor do pagamento em reais"]';
+  const VALOR = 'input[aria-label="Valor líquido do pagamento em reais"]';
+  const FORMA_LINHA = 'select[aria-label^="Forma de pagamento:"]';
   const ENTREGUE = 'input[aria-label="Valor entregue pelo cliente em reais"]';
   const PLANEJADA = 'select[aria-label="Forma prevista de pagamento na retirada"]';
   const MODO = 'div[role="group"][aria-label="Momento do pagamento"] button';
@@ -230,7 +231,7 @@ try {
 
   // 2. Nenhuma linha automática de R$ 94,90.
   assert.deepEqual(await valoresPagamento(), [], "nenhuma linha de recebimento automático");
-  assert.match(await textoCorpo(), /Saldo restante R\$ 94,90/);
+  assert.match(await textoCorpo(), /Saldo pendente\s*R\$ 94,90/);
   concluir("selecionar forma prevista não criou linha automática de R$ 94,90");
 
   // 3. Registrar pedido sem pagamento e com aceite operacional automático.
@@ -256,26 +257,23 @@ try {
     assert.equal(await pagina.$eval(PLANEJADA, (el) => el.value), meio);
     assert.deepEqual(await valoresPagamento(), [], `forma prevista ${meio} gerou pagamento`);
   }
-  await clicarTexto("button", "PIX");
-  assert.equal(await pagina.$eval(PLANEJADA, (el) => el.value), "pix");
-  await clicarTexto("button", "Dinheiro");
-  assert.equal(await pagina.$eval(PLANEJADA, (el) => el.value), "dinheiro");
-  await clicarTexto("button", "Cartão");
-  assert.equal(await pagina.$eval(PLANEJADA, (el) => el.value), "credito");
+  // A forma prevista é trocada somente pelo seletor canônico: não existem
+  // atalhos que transformem a previsão em recebimento efetivo.
   assert.deepEqual(await valoresPagamento(), []);
   concluir("Pix, dinheiro, crédito e débito trocam só a forma prevista");
 
-  // 5. Alternância de modos: sugestão automática não vira adiantamento.
+  // 5. Alternância de modos: a linha automática não vira adiantamento confirmado.
   await reiniciar();
   await pagina.click(PRODUTO);
-  await clicarTexto("button", "Dinheiro");
-  assert.deepEqual(await valoresPagamento(), ["94.9"]);
+  await clicarModo("Receber agora");
+  assert.deepEqual(await valoresPagamento(), [""], "Receber agora abre linha automática vazia");
   await clicarModo("Pagar na retirada");
   assert.deepEqual(await valoresPagamento(), []);
   await clicarModo("Receber agora");
   assert.deepEqual(await valoresPagamento(), [""], "Receber agora retoma uma linha vazia");
-  await clicarTexto("button", "PIX");
-  assert.deepEqual(await valoresPagamento(), ["94.9"]);
+  await pagina.select(FORMA_LINHA, "dinheiro");
+  assert.equal(await pagina.$eval(FORMA_LINHA, (el) => el.value), "dinheiro");
+  assert.deepEqual(await valoresPagamento(), [""]);
   await clicarModo("Pagar na retirada");
   assert.deepEqual(await valoresPagamento(), []);
   concluir("alternância de modos descarta só sugestões automáticas não confirmadas");
@@ -284,11 +282,11 @@ try {
   await reiniciar();
   await pagina.click(PRODUTO);
   await clicarModo("Pagar na retirada");
-  await clicarTexto("button", "Dividir pagamento");
+  await clicarTexto("button", "Registrar adiantamento");
   await preencher(VALOR, 0, "40.00");
   await preencher(ENTREGUE, 0, "50.00");
   await marcarConfirmacao(0);
-  assert.match(await textoCorpo(), /Saldo restante R\$ 54,90/);
+  assert.match(await textoCorpo(), /Saldo restante\s*R\$ 54,90/);
   await registrar();
   payload = await ultimoPayload();
   assert.equal(payload.p_dados.modo_recebimento, "retirada");
@@ -302,7 +300,7 @@ try {
   await reiniciar();
   await pagina.click(PRODUTO);
   await clicarModo("Pagar na retirada");
-  await clicarTexto("button", "Dividir pagamento");
+  await clicarTexto("button", "Registrar adiantamento");
   await preencher(VALOR, 0, "40.00");
   await registrar();
   await esperarToast("Confirme efetivamente cada pagamento antes de finalizar.");
@@ -313,7 +311,7 @@ try {
   await reiniciar();
   await pagina.click(PRODUTO);
   await clicarModo("Pagar na retirada");
-  await clicarTexto("button", "Dividir pagamento");
+  await clicarTexto("button", "Registrar adiantamento");
   await clicarTexto("button", "Dividir pagamento");
   await preencher(VALOR, 0, "30.00");
   await preencher(ENTREGUE, 0, "30.00");
@@ -321,7 +319,7 @@ try {
   await preencher(ENTREGUE, 1, "20.00");
   await marcarConfirmacao(0);
   await marcarConfirmacao(1);
-  assert.match(await textoCorpo(), /Saldo restante R\$ 44,90/);
+  assert.match(await textoCorpo(), /Saldo restante\s*R\$ 44,90/);
   await registrar();
   payload = await ultimoPayload();
   assert.equal(payload.p_pagamentos.length, 2);
@@ -334,10 +332,12 @@ try {
   // 9. Receber agora com troco e caixa aberto.
   await reiniciar();
   await pagina.click(PRODUTO);
-  await clicarTexto("button", "Dinheiro");
+  await clicarModo("Receber agora");
+  await pagina.select(FORMA_LINHA, "dinheiro");
+  await preencher(VALOR, 0, "94.90");
   await preencher(ENTREGUE, 0, "100.00");
   await marcarConfirmacao(0);
-  assert.match(await textoCorpo(), /Troco R\$ 5,10/);
+  assert.match(await textoCorpo(), /Troco a devolver\s*R\$ 5,10/);
   await registrar();
   payload = await ultimoPayload();
   assert.equal(payload.p_dados.modo_recebimento, "agora");

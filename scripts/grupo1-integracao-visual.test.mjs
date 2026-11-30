@@ -27,6 +27,17 @@ test("F1-05 a F1-08 — o painel visual do PDV é alimentado pelo estado operaci
   assert.match(pdv, /\+ Dividir pagamento/);
 });
 
+test("E01.1 — catálogo uniforme, comanda rolável e rodapé com total/botão", () => {
+  const css = readFileSync("src/components/admin/visual-v01.css", "utf8");
+  assert.match(css, /\.admin-pdv-l1 \.pdv-grade \{[\s\S]*?grid-template-rows: minmax\(0, 1fr\)/);
+  assert.match(css, /\.pdv-catalogo-lista \{[\s\S]*?grid-auto-rows: minmax\(186px, auto\)[\s\S]*?align-content: start/);
+  assert.match(css, /\.admin-pdv-l1 \.pdv-catalogo-lista > button \{[\s\S]*?justify-content: flex-start/);
+  assert.match(css, /\.pdv-comanda-coluna > \.visual-v01 \{[\s\S]*?min-height: 0/);
+  assert.match(pdv, /className="pdv-acoes-fixas"/);
+  assert.match(pdv, /className="pdv-total-fixo/);
+  assert.equal((pdv.match(/Toque em \+ para montar o pedido\./g) ?? []).length, 1);
+});
+
 test("F1-09 e F1-10 — Central usa indicadores visuais sem trocar as ações canônicas", () => {
   assert.match(central, /RetiradaAtendenteVisualV01/);
   assert.match(central, /PainelVisual titulo="Detalhes financeiros"/);

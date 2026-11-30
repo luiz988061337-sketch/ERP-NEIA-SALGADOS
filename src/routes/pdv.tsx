@@ -1039,11 +1039,6 @@ export function PDV({
                 <b className="text-xs text-[#F2CE6B]">{brl(i.preco * i.quantidade)}</b>
               </li>
             ))}
-            {itens.length === 0 && (
-              <li className="rounded-xl border border-dashed border-[#D4A94A]/40 py-6 text-center text-sm text-[#A09A8E]">
-                Toque em + para montar o pedido.
-              </li>
-            )}
           </ul>
           <div className="mt-3 space-y-1 border-t border-[#D4A94A]/35 pt-2 text-sm">
             <p className="flex justify-between text-[#C9C2B8]">
@@ -1066,10 +1061,6 @@ export function PDV({
                 <b className="text-foreground">{brl(0)}</b>
               )}
             </p>
-          </div>
-          <div className="mt-2 flex items-center justify-between rounded-xl border border-[#4e5861] bg-[#10171d] px-4 py-2.5">
-            <b className="uppercase tracking-wide text-[#bac5cc]">Total do pedido</b>
-            <b className="font-display text-xl text-[#ffd252]">{brl(calc.total)}</b>
           </div>
           <details className="mt-2 rounded-xl border border-[#2A2721] bg-[#17150F] text-sm">
             <summary className="cursor-pointer px-3 py-2 font-semibold text-[#C9C2B8]">
@@ -1362,26 +1353,6 @@ export function PDV({
                 ) : null}
               </div>
             ))}
-            <div className="pdv-resumo-financeiro mt-1 grid gap-1 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm" aria-live="polite">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Recebido confirmado</span>
-                <strong className="text-[#63eb9e]">{brl(avaliacaoPagamento.valorRecebidoCentavos / 100)}</strong>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Saldo restante</span>
-                <strong className={
-                  avaliacaoPagamento.saldoRestanteCentavos > 0
-                    ? "text-[#ffd252]"
-                    : "text-[#63eb9e]"
-                }>{brl(avaliacaoPagamento.saldoRestanteCentavos / 100)}</strong>
-              </div>
-              {trocoTotal > 0 ? (
-                <div className="flex items-center justify-between gap-2 border-t border-border pt-1">
-                  <span className="text-muted-foreground">Troco a devolver</span>
-                  <strong className="text-[#ffd252]">{brl(trocoTotal)}</strong>
-                </div>
-              ) : null}
-            </div>
             {acimaDoTotal ? (
               <p role="alert" className="mt-2 rounded-lg border border-[#ff8790]/60 bg-[#ff8790]/10 px-2 py-1.5 text-sm font-semibold text-[#ff8790]">
                 Valor informado acima do total da comanda. Ajuste antes de finalizar.
@@ -1424,11 +1395,40 @@ export function PDV({
           </div>
             </>
           ) : null}
+              </>
+            }
+          />
           <div className="pdv-acoes-fixas">
+            <div className="pdv-total-fixo flex items-center justify-between rounded-xl border border-[#4e5861] bg-[#10171d] px-4 py-2.5">
+              <b className="uppercase tracking-wide text-[#bac5cc]">Total do pedido</b>
+              <b className="font-display text-xl text-[#ffd252]">{brl(calc.total)}</b>
+            </div>
+            {camposPagamentoVisiveis ? (
+              <div className="pdv-resumo-financeiro mt-1 grid gap-1 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm" aria-live="polite">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Recebido confirmado</span>
+                  <strong className="text-[#63eb9e]">{brl(avaliacaoPagamento.valorRecebidoCentavos / 100)}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Saldo restante</span>
+                  <strong className={
+                    avaliacaoPagamento.saldoRestanteCentavos > 0
+                      ? "text-[#ffd252]"
+                      : "text-[#63eb9e]"
+                  }>{brl(avaliacaoPagamento.saldoRestanteCentavos / 100)}</strong>
+                </div>
+                {trocoTotal > 0 ? (
+                  <div className="flex items-center justify-between gap-2 border-t border-border pt-1">
+                    <span className="text-muted-foreground">Troco a devolver</span>
+                    <strong className="text-[#ffd252]">{brl(trocoTotal)}</strong>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <Button
               onClick={finalizar}
               disabled={enviando || itens.length === 0}
-              className="erp-btn-gold w-full min-h-[56px] rounded-xl border border-[#ffd252] bg-[#ffd252] text-base font-bold uppercase tracking-wide text-[#17110a] hover:brightness-105"
+              className="erp-btn-gold mt-2 w-full min-h-[56px] rounded-xl border border-[#ffd252] bg-[#ffd252] text-base font-bold uppercase tracking-wide text-[#17110a] hover:brightness-105"
             >
               Registrar pedido
             </Button>
@@ -1444,9 +1444,6 @@ export function PDV({
               </Button>
             ) : null}
           </div>
-              </>
-            }
-          />
         </aside>
       </div>
       </div>

@@ -150,7 +150,10 @@
 .visual-v01-resumo-compacto small { display: block; color: var(--visual-suave); font-size: 12px; }
 
 /* PDV — cada coluna usa a própria altura útil; a página inteira não rola. */
-.admin-pdv-l1 .pdv-grade { align-items: stretch; }
+.admin-pdv-l1 .pdv-grade {
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+}
 .pdv-catalogo-coluna,
 .pdv-comanda-coluna {
   display: flex;
@@ -163,12 +166,24 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  grid-auto-rows: minmax(186px, auto);
+  align-content: start;
+}
+.admin-pdv-l1 .pdv-catalogo-lista > button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
 }
 .pdv-comanda-coluna {
   gap: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+.pdv-comanda-coluna > .visual-v01 {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .pdv-comanda-coluna .visual-v01-grade { min-height: 0; }
 .pdv-linha-pagamento input,
@@ -177,8 +192,9 @@
   position: sticky;
   bottom: 0;
   z-index: 3;
+  flex: none;
   padding-top: 8px;
-  background: #131b22;
+  background: var(--neia-painel, #10171d);
 }
 @media (min-width: 1024px) {
   body.erp-admin .pdv-app-frame { height: 100dvh; min-height: 0; overflow: hidden; }
