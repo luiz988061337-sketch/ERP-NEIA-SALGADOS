@@ -1,14 +1,15 @@
 .neia-a01 {
-  --a01-ouro: #ffd252;
-  --a01-painel: #10171d;
-  --a01-linha: #4e5861;
-  --a01-texto: #f5f7fa;
-  --a01-suave: #bac5cc;
+  /* Aliases do A01 canônico; os literais são fallback para entradas isoladas. */
+  --a01-ouro: var(--neia-ouro, #ffd252);
+  --a01-painel: var(--neia-painel, #10171d);
+  --a01-linha: var(--neia-linha, #4e5861);
+  --a01-texto: var(--neia-texto, #f5f7fa);
+  --a01-suave: var(--neia-suave, #bac5cc);
   min-width: 0;
   container: a01 / inline-size;
   padding: 0 16px 20px;
   color: var(--a01-texto);
-  background: #0a1015;
+  background: var(--neia-fundo, #0a1015);
   min-height: 100%;
   font-size: 15px;
 }

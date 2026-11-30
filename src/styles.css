@@ -270,88 +270,86 @@
 }
 
 /* --- Tokens do painel administrativo (aplicados via classe .erp-admin no <html>) ---
-     Identidade clara oficial: fundo #F8F9FA, superfícies brancas, dourado
-     #C49A43 como destaque (não como fundo geral). A loja pública nunca
-     recebe essa classe, então as regras abaixo ficam isoladas do site. */
+     Fallback local alinhado ao A01 aprovado: fundo grafite azulado #0a1015,
+     painéis #10171d e amarelo principal #ffd252. A definição canônica fica em
+     src/erp-dark.css, carregada depois deste arquivo. A loja pública nunca
+     recebe a classe, então as regras abaixo ficam isoladas do site. */
 
 html.erp-admin {
-  /* Paleta bruta da marca */
-  --erp-bg: #F8F9FA;
-  --erp-surface: #FFFFFF;
-  --erp-surface-2: #F1F5F9;
-  --erp-input: #FFFFFF;
-  --erp-gold: #C49A43;
-  --erp-gold-light: #F5EBD2;
-  --erp-green: #21835D;
-  --erp-blue: #2563EB;
-  --erp-orange: #F59E0B;
-  --erp-red: #DC2626;
-  --erp-text: #202B3A;
-  --erp-text-muted: #64748B;
+  --erp-bg: #0a1015;
+  --erp-surface: #10171d;
+  --erp-surface-2: #131b22;
+  --erp-input: #131b22;
+  --erp-gold: #ffd252;
+  --erp-gold-light: rgba(255, 210, 82, 0.14);
+  --erp-green: #63eb9e;
+  --erp-blue: #7dd4ff;
+  --erp-orange: #ffb86b;
+  --erp-red: #ff8790;
+  --erp-text: #f5f7fa;
+  --erp-text-muted: #bac5cc;
 
-  /* Override dos tokens semânticos usados por bg-card, border-border,
-     bg-muted, text-foreground etc. — todo o painel interno fica claro. */
-  --background: #F8F9FA;
-  --foreground: #202B3A;
-  --card: #FFFFFF;
-  --card-foreground: #202B3A;
-  --popover: #FFFFFF;
-  --popover-foreground: #202B3A;
-  --primary: #C49A43;
-  --primary-foreground: #202B3A;
-  --secondary: #F1F5F9;
-  --secondary-foreground: #202B3A;
-  --muted: #F1F5F9;
-  --muted-foreground: #64748B;
-  --accent: #F5EBD2;
-  --accent-foreground: #202B3A;
-  --destructive: #DC2626;
-  --destructive-foreground: #FFFFFF;
-  --success: #21835D;
-  --success-foreground: #FFFFFF;
-  --border: #E5E7EB;
-  --input: #E5E7EB;
-  --ring: #C49A43;
-  --chart-1: #C49A43;
-  --chart-2: #2563EB;
-  --chart-3: #21835D;
-  --chart-4: #F59E0B;
-  --chart-5: #DC2626;
-  --sidebar: #FFFFFF;
-  --sidebar-foreground: #202B3A;
-  --sidebar-primary: #C49A43;
-  --sidebar-primary-foreground: #202B3A;
-  --sidebar-accent: #F5EBD2;
-  --sidebar-accent-foreground: #202B3A;
-  --sidebar-border: #E5E7EB;
-  --sidebar-ring: #C49A43;
-  --radius: 0.75rem;
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px -6px rgba(15, 23, 42, 0.08);
+  --background: #0a1015;
+  --foreground: #f5f7fa;
+  --card: #10171d;
+  --card-foreground: #f5f7fa;
+  --popover: #131b22;
+  --popover-foreground: #f5f7fa;
+  --primary: #ffd252;
+  --primary-foreground: #17110a;
+  --secondary: #131b22;
+  --secondary-foreground: #f5f7fa;
+  --muted: #131b22;
+  --muted-foreground: #bac5cc;
+  --accent: #26313a;
+  --accent-foreground: #f5f7fa;
+  --destructive: #ff8790;
+  --destructive-foreground: #2a0e0e;
+  --success: #63eb9e;
+  --success-foreground: #0a1c12;
+  --border: #4e5861;
+  --input: #4e5861;
+  --ring: #ffd252;
+  --chart-1: #ffd252;
+  --chart-2: #7dd4ff;
+  --chart-3: #63eb9e;
+  --chart-4: #ffb86b;
+  --chart-5: #ff8790;
+  --sidebar: #10171d;
+  --sidebar-foreground: #f5f7fa;
+  --sidebar-primary: #ffd252;
+  --sidebar-primary-foreground: #17110a;
+  --sidebar-accent: rgba(255, 210, 82, 0.14);
+  --sidebar-accent-foreground: #ffd252;
+  --sidebar-border: #4e5861;
+  --sidebar-ring: #ffd252;
+  --radius: 0.875rem;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 30px -16px rgba(0, 0, 0, 0.7);
 }
 
 html.erp-admin body {
-  background-color: #F8F9FA;
-  color: #202B3A;
+  background-color: #0a1015;
+  color: #f5f7fa;
 }
 
-/* Scrollbar clara e fina */
+/* Scrollbar escura e fina */
 html.erp-admin * {
   scrollbar-width: thin;
-  scrollbar-color: #CBD5E1 transparent;
+  scrollbar-color: #4e5861 transparent;
 }
 html.erp-admin *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 html.erp-admin *::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #4e5861;
   border-radius: 999px;
 }
 html.erp-admin *::-webkit-scrollbar-thumb:hover {
-  background: rgba(196, 154, 67, 0.55);
+  background: #ffd252;
 }
 
-/* Seleção de texto com tom dourado */
+/* Seleção de texto com o amarelo principal A01 */
 html.erp-admin ::selection {
-  background: rgba(196, 154, 67, 0.25);
+  background: rgba(255, 210, 82, 0.28);
 }

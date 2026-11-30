@@ -58,7 +58,8 @@
   --shadow-glow: 0 0 24px -4px oklch(0.75 0.15 85 / 0.35);
 }
 
-:root {
+/* Escopo das prévias públicas: nunca sobrescreve o A01 das rotas staff. */
+html:not(.erp-admin) {
   --radius: 0.875rem;
   --background: oklch(0.08 0.01 280);
   --foreground: oklch(0.98 0.01 85);

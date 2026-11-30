@@ -38,6 +38,32 @@ registros versionados, hash de assets e o histórico da branch oficial.
   hipóteses, não como gate: parte de suas asserções descreve layout já
   substituído por aprovações posteriores.
 
+## Atualização E01 — 30/11/2026
+
+A etapa E01 foi executada localmente a partir de `04023b7`, sem push, deploy,
+merge, migration, escrita remota, alteração de flags, permissões ou regras
+financeiras. O relatório completo está em
+`docs/projeto-diretor/checkup-integral/consolidacao-visual-e01.md`. Os itens
+abaixo prevalecem sobre as linhas de diagnóstico que ainda descrevem a base
+`330fcdd`.
+
+| Achado | Situação após E01 |
+| --- | --- |
+| VIS-01/02/07 — tema legado âmbar sobre A01 | Corrigido na camada compartilhada: `erp-dark.css` é a fonte canônica `--neia-*`, com aliases `--erp-*`; fundo `#0a1015`, painéis `#10171d` e amarelo `#ffd252` |
+| VIS-03/04 — degradês e fundos amarronzados em prévias | Corrigido por overrides de alta especificidade em `erp-dark.css`; CSS original de C2–C5/estoque preservado; receita dourada e margem verde mantidas |
+| VIS-05 — tokens A01 duplicados | `visual-v01.css`, `dashboard-a01.css` e `premium.css` agora usam aliases com fallback literal |
+| VIS-06 — `:root` duplicado | `styles-preview.css` escopado em `html:not(.erp-admin)`; `:root` público inalterado |
+| VIS-08 — capturas autenticadas | Ainda pendente; exige sessão manual do proprietário |
+| VIS-09 — modo demo no código | Fora do escopo; homologação segue com `VITE_DEMO_PREVIEW=0` |
+| INT-05 — capacidades financeiras | Corrigido: consulta somente leitura confirmou `conferir_caixa`, `executar_financeiro`, `receber_pagamento` e os quatro booleanos `true` na conta admin de homologação; nenhuma permissão alterada |
+| Suíte legada | Corrigida: as cinco asserções textuais foram substituídas por verificações semânticas; `correcoes-homologacao` passa 19/19 |
+
+Validação local: `tsc` sem erros; consolidação 5/5; grupo1 7/7; PDV 35 + 38
+asserções; `teste:fases` OK; `build:homolog` limpo (401 arquivos, zero
+referências a produção) com `NEIA_EXCECAO_0144=2026-11-28-autorizada`, sem
+alterar flags. Pendem apenas conferência manual no servidor local/alias oficial,
+capturas 1920 × 1080 e autorização de publicação.
+
 ## Grupo 0 — Comparação local × homologação
 
 | Aspecto | Resultado |
@@ -220,7 +246,7 @@ de migration, flag, cutover ou capacidade.
 | INT-02 | Contrato PDV 0144 preparado e desativado por padrão | `src/lib/pdv-venda-atomica.ts:1-14,57-62`; `scripts/verificar-flags-publicacao.mjs:16-27,77-91` | P0 |
 | INT-03 | RPC de lote sem migration canônica | chamada em `salgados-admin.tsx:472`; SQL apenas em `scripts/preparar-operacoes-lotes-salgados.sql:16` | P0 |
 | INT-04 | Composição operacional e migration 0129 pendentes | tabelas `fichas_tecnicas`, `ficha_itens`, `pedido_item_componentes` vazias em homologação; `central-atendente/status.md:30` | P0 |
-| INT-05 | Admin de homologação sem `executar_financeiro`/`conferir_caixa` | `consolidacao-operacional-fase1.md:47-58` | P0 |
+| INT-05 | Admin de homologação sem `executar_financeiro`/`conferir_caixa` — **corrigido em E01**: capacidades já confirmadas por consulta somente leitura; permanece a validação operacional do Caixa | `consolidacao-operacional-fase1.md:47-58`; relatório E01 | P1 (validação operacional) |
 | INT-06 | Cutover do App Motoboy pendente | `src/lib/localizacao-entrega.ts:4`; `src/routes/motoboy.tsx:173-231`; `CONTINUACAO-ERP-NEIA.md:293` | P0 |
 | INT-07 | Sincronização entre painéis incompleta | `src/lib/sincronizacao-paineis.ts:9-16` — Central sem polling; Atendente sem subscription | P1 |
 | INT-08 | A02.1.2 publicada sem aprovação manual; A02.2/A02.3 bloqueadas | `docs/projeto-diretor/A02-neia-inteligencia/status.md:12-17,111-112,151-155` | P1 |
@@ -234,8 +260,10 @@ de ausência total de código.
 ## Grupo 4 — Suíte de testes e risco remoto
 
 Execução diagnóstica de `node --test scripts/correcoes-homologacao.test.mjs`:
-**14 passaram / 5 falharam**. Todas as cinco falhas são asserções textuais ou
-de markup que não acompanharam mudanças aprovadas.
+**14 passaram / 5 falharam**. Todas as cinco falhas eram asserções textuais ou
+de markup que não acompanharam mudanças aprovadas. **Após E01 a suíte passa
+19/19**: as cinco verificações foram reescritas semanticamente, sem remover ou
+flexibilizar regra alguma.
 
 | Teste | Asserção antiga | Classificação | Evidência da mudança aprovada |
 | --- | --- | --- | --- |
@@ -245,11 +273,11 @@ de markup que não acompanharam mudanças aprovadas.
 | P0.08 | `brutas ${brl(entradasBrutasCaixa)}`, `brutas ${brl(saidasBrutasCaixa)}` e `não descontado duas vezes` | **Obsoleta** | valores brutos e nota preservados em `financeiro.tsx:1659-1664,1691` com outro markup, de `5620ab0`/`f70b2bf` |
 | P0.11 | `Troco previsto: {brl(resumoPagamentoCartao.data.eventos...)}` | **Obsoleta** | troco previsto agora vem de `valoresRecebidos.troco` em `central-pedidos.tsx:396,1298`, de `3422932`/`67b1a83` |
 
-Não foi identificada regressão funcional real nessas cinco falhas. O risco é
-diferente: a suíte legada deixou de proteger semanticamente essas regras. Em
-etapa futura autorizada, as asserções devem passar a verificar os conceitos
-(distribuição por linha, aviso de composição, troco por linha, valores brutos e
-troco previsto) sem depender de nomes de variáveis ou markup antigo.
+Não foi identificada regressão funcional real nessas cinco falhas. O risco era
+a suíte legada ter deixado de proteger semanticamente essas regras. Em E01 as
+asserções passaram a verificar os conceitos — distribuição por linha, aviso de
+composição, troco por linha, valores brutos e troco previsto — sem depender de
+nomes de variáveis ou markup antigo.
 
 ### Classificação dos scripts quanto a acesso remoto
 
@@ -305,7 +333,7 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 | F1-05..08 | PDV e recebimento | `/pdv` | F1-05 a F1-08, `e6c8aab` | FI | VF | 0144/0145, ledger, troco | `pdv-correcoes-p0` 35, pagamento posterior 38 | homologação pendente; bloqueios INT-01/INT-02 | P0 |
 | H03/E6 | Produção | `/producao` | H03, E6 | PI | PF | remessas, reserva, impressão | `teste:producao`, `producao-remessas` | composição operacional vazia | P1 |
 | FIN | Financeiro Premium | `/financeiro` | H07, A01 | PI | PF | financeiro, OFX, pagamentos | `financeiro-*`, `teste:fases` | capacidades e conferência pendentes | P0 |
-| F1-01..04 | Caixa | `/financeiro#caixa` | F1-01 a F1-04, `f70b2bf` | PI | AU | sessões, ledger, RPCs | `teste:correcoes-homologacao` 14/5 | faltam `executar_financeiro` e `conferir_caixa`; F1-04 parcial | P0 |
+| F1-01..04 | Caixa | `/financeiro#caixa` | F1-01 a F1-04, `f70b2bf` | PI | PF | sessões, ledger, RPCs | `teste:correcoes-homologacao` 19/19; capacidades confirmadas | capacidades presentes; F1-04 parcial e validação operacional pendente | P0 |
 | FIN-OUTROS | Lançamentos, custos, contas, relatórios | `/financeiro#...` | sem referência específica | PI | PF | `financeiro`, `ofx` | `teste:fases` | captura e regras de relatório pendentes | P1 |
 | A09-ACERTO | Acertos de motoboys | `/financeiro#caixa` | A09 PNG | PI | PF | `entrega`, RPCs de acerto | `teste:fases` | depende de capacidades financeiras | P1 |
 | A11-FISC | Fiscal | `/fiscal` | A11 PNG | PI | PF | `fiscal` | `teste:fases` | captura autenticada pendente | P2 |
@@ -340,13 +368,13 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 | H02/F1-09/H02-AT | `central-pedidos.tsx`, `pedidos-h02.ts`, `recebimento-retirada.ts` | admin/atendente; homologação operacional | validar fluxo real e relatórios/exportações | homologação manual | `3422932`, `330fcdd` |
 | A05/A06/A12 | `admin.tsx`, `salgados-admin.tsx`, `lib/estoque.ts`, `reserva-integracao.ts` | flags de corte, migration 0129, RPC de lotes, fichas técnicas | consolidar migration/RPC e carregar composição operacional | autorização expressa de banco | `36cc5a0`, `fc29bf8` |
 | F1-05..08 | `pdv.tsx`, `pdv-recebimento.ts`, `pdv-venda-atomica.ts` | 0144 ligada por exceção; gates de criação | homologar os checkpoints locais P0 e compactação | publicação autorizada | `8677566`, `e6c8aab` |
-| FIN/F1-01..04 | `financeiro.tsx`, `premium.css`, `lib/financeiro.ts` | `executar_financeiro`, `conferir_caixa`, ledger | conceder capacidades mínimas e validar quatro telas do Caixa | alteração de permissão autorizada | `f70b2bf`, `ab76528` |
+| FIN/F1-01..04 | `financeiro.tsx`, `premium.css`, `lib/financeiro.ts` | capacidades confirmadas, ledger | validar quatro telas do Caixa; F1-04 permanece parcial | conferência operacional autorizada | `f70b2bf`, `ab76528`, E01 |
 | A09/A09-ACERTO/E4/MOTO | `acertos-motoboy.tsx`, `central-entregas.tsx`, `motoboy.tsx`, `central-atribuicao.ts` | `VITE_NEIA_MOTOBOY_RPC`, `VITE_FF_ATRIBUICAO_TX`, cutover | migrar rota legada para RPCs E5 e validar acerto | janela de cutover autorizada | `65ee2cf` |
 | A11/A16 | `fiscal.tsx`, `contador.tsx`, `impressao.tsx`, `admin.tsx` | admin/financeiro/contador/produção | captura autenticada e conferência de identidade | conferência do proprietário | `fc29bf8` |
 | J1-PIX/SITE/AUTH | `pix-reader.ts`, `checkout.tsx`, `session.ts`, `api/public/pix/event.ts` | token de dispositivo, Supabase Auth, PIX real | homologar leitura PIX e login no alias oficial | homologação manual; nada em produção | `cd2bf59`, `ab76528` |
 | H06/C3/PREV-ADM | `preview/comercial/*`, `resultados.css`, `pesquisas-reclamacoes.css`, `sugestoes.css` | prévia com dados ilustrativos | substituir paleta legada e validar C2–C5 como um grupo | nova aprovação de layout | `fc29bf8` |
 | PREV-NAV/PREV-PUB/GESTAO | `preview/l1-*`, `preview.tsx`, `styles-preview.css`, `gestao.tsx` | páginas históricas | manter fora da homologação ou redesenhar com aprovação | decisão do proprietário | `fc29bf8` |
-| Suíte legada | `scripts/correcoes-homologacao.test.mjs` | somente leitura local | trocar 5 asserções textuais por asserções semânticas | mudança de teste local autorizada | nenhuma nesta rodada |
+| Suíte legada | `scripts/correcoes-homologacao.test.mjs` | somente leitura local | 5 asserções textuais trocadas por asserções semânticas | mudança de teste local autorizada | E01 |
 
 ## Grupo 6 — Plano definitivo de conclusão
 
@@ -377,16 +405,20 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 - H02/Central, Caixa F1-01 a F1-04, Estoque A06, A12, A09 e App Motoboy.
 - A ligação das referências F1 ao código está feita, mas nenhuma captura em
   1920 × 1080 de rota autenticada foi registrada.
-- A suíte `correcoes-homologacao.test.mjs` guarda 14 testes válidos e 5
-  asserções obsoletas que precisam ser reescritas semanticamente.
+- A suíte `correcoes-homologacao.test.mjs` passa 19/19 após E01; as cinco
+  asserções obsoletas foram convertidas em verificações semânticas.
 
 ### 3. O que está incorreto
 
-- Tema legado `erp-dark.css` carregado globalmente, com `#0b0a08`, `#151412`
-  e dourado `#d4a94a`, convivendo com o A01 aprovado `#0a1015`/`#ffd252`.
-- `:root` duplicado entre `styles.css` e `styles-preview.css`.
-- Fundos amarronzados e degradês dourados em prévias comerciais e estoque.
-- Tokens e estilos A01 duplicados entre `visual-v01.css` e `dashboard-a01.css`.
+- ~~Tema legado `erp-dark.css` com `#0b0a08`/`#151412`/`#d4a94a` convivendo com
+  A01~~ — **corrigido em E01**: `erp-dark.css` é a camada canônica A01.
+- ~~`:root` duplicado entre `styles.css` e `styles-preview.css`~~ — **corrigido
+  em E01**: preview escopado em `html:not(.erp-admin)`.
+- ~~Fundos amarronzados e degradês dourados em prévias~~ — **corrigido em E01**
+  por compatibilidade de alta especificidade, preservando receita dourada e
+  margem verde.
+- ~~Tokens A01 duplicados entre `visual-v01.css` e `dashboard-a01.css`~~ —
+  **corrigido em E01**: aliases com fallback literal.
 - Matriz v01 anterior contradiz o código ao dizer que F1-05..F1-10 dependem de
   autorização para integração; a integração já existe nos checkpoints locais.
 - Rota legada do App Motoboy ainda grava diretamente em `pedidos`.
@@ -400,7 +432,8 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 - Relatórios e exportações finais da H02.
 - Atribuição dedicada de responsável e prioridade nas recomendações da Néia.
 - Capturas autenticadas da matriz completa de perfis e rotas reais.
-- Asserções semânticas substituindo as cinco verificações textuais antigas.
+- ~~Asserções semânticas substituindo as cinco verificações textuais antigas~~ —
+  **concluído em E01**; permanece a conferência operacional autenticada.
 
 ### 5. O que depende de decisão do proprietário
 
@@ -419,7 +452,7 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 - Carregamento de `fichas_tecnicas`, `ficha_itens` e
   `pedido_item_componentes`.
 - Capacidades `executar_financeiro` e `conferir_caixa` no usuário admin de
-  homologação.
+  homologação — **já confirmadas em E01**; nenhuma alteração foi necessária.
 - Cutover de flags `VITE_NEIA_MOTOBOY_RPC`, `VITE_FF_ATRIBUICAO_TX`,
   `VITE_FF_RESERVA_ATOMICA` e `VITE_FF_CONSUMO_RESERVA`.
 - Nenhuma alteração em produção; nenhuma reaplicação de `20261128071003`.
@@ -427,7 +460,8 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 ### 7. O que impede a utilização real do ERP
 
 1. Os quatro checkpoints locais não estão publicados no alias oficial.
-2. Faltam capacidades financeiras para conferência e fechamento de caixa.
+2. Capacidades financeiras confirmadas; falta a conferência operacional do
+   fechamento de caixa e a validação da F1-04.
 3. Estoque não tem composição operacional carregada em homologação.
 4. Entregas dependem de cutover e ainda possuem rota legada com escrita direta.
 5. Não há validação autenticada de admin/atendente nem capturas das rotas reais.
@@ -440,8 +474,8 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
    lotes, composição operacional e publicação dos 35 + 38 asserções do P0 PDV.
 2. **P0 — operação crítica:** cutover do App Motoboy e unificação da escrita em
    RPCs E4/E5.
-3. **P1 — estrutura visual única:** remover o tema legado global, unificar
-   `:root`, consolidar tokens A01 e corrigir prévias comerciais como um grupo.
+3. **P1 — estrutura visual única:** concluído em E01; resta apenas a conferência
+   manual das telas e prévias após a publicação autorizada.
 4. **P1 — navegação e perfis:** validar menu, F5, acesso direto, logout/login e
    persistência para admin e atendente; corrigir apenas a causa estrutural
    encontrada.
@@ -464,8 +498,8 @@ integração; **AU** = aguardando autorização. Nenhum módulo foi marcado como
 
 ### 10. Estratégia de homologação e publicação
 
-1. Congelar a base local em `330fcdd` e registrar este diagnóstico como
-   checkpoint documental.
+1. Base local congelada em `04023b7`; E01 registrou o diagnóstico e a
+   consolidação em checkpoint documental próprio.
 2. Integrar os quatro checkpoints na branch oficial `resgate-visual-h01-h07-codex`
    somente após conferir a base remota e coordenar com Codex; sem force push.
 3. Aplicar alterações de banco/capacidades em homologação

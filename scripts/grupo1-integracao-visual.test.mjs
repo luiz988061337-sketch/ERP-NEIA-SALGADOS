@@ -115,7 +115,7 @@ test("Financeiro Premium — estrutura superior única e Caixa sem cabeçalhos d
   assert.match(financeiro, /className="fp-resumo-operacional"/);
   assert.match(layout, /className="financeiro-a01 fp-app"/);
   // Fundo contínuo A01 e ausência de faixas/degradês dourados decorativos.
-  assert.match(css, /--fp-fundo: #0a1015/);
+  assert.match(css, /--fp-fundo: var\(--neia-fundo, #0a1015\)/);
   assert.match(css, /background: var\(--fp-fundo\)/);
   assert.doesNotMatch(css, /#050807/);
   assert.doesNotMatch(css, /linear-gradient\(115deg/);

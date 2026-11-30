@@ -37,9 +37,21 @@ test("P0.01 — falha do caixa passa a informar o status devolvido pela RPC", ()
 });
 
 test("P0.02 — PDV preserva a distribuição e não chama a RPC legada", () => {
-  for (const trecho of ["pagtos", "dividirPagamento", "presetPagamento", "observacoes"])
-    assert.ok(pdv.includes(trecho), `PDV não preserva ${trecho}`);
-  assert.doesNotMatch(pdv, /registrar_pagamento_pedido/);
+  const dividir = pdv.match(/function dividirPagamento\(\)\s*\{[\s\S]*?\n  \}/)?.[0] ?? "";
+  assert.ok(dividir, "PDV não preserva a distribuição por linha");
+  assert.match(dividir, /calc\.total - somaPagtos/);
+  assert.match(dividir, /novoPagto\("dinheiro", valor\)/);
+
+  assert.match(pdv, /pagtos\.map\(\(p\) => \(\s*<div key=\{p\.id\}/);
+  assert.match(pdv, /value=\{p\.meio\}/);
+  assert.match(pdv, /confirmado: false/);
+  assert.match(pdv, /pagamentos: pagtos\.map\(\(p\) => \(\{[\s\S]{0,160}confirmado: p\.confirmado/);
+  assert.match(pdv, /avaliacaoPagamento\.pagamentosEfetivos\.map\(/);
+  assert.match(pdv, /pagamentosAoAlternarModo\(prev, destino\)/);
+  assert.match(pdv, /validos\.length > 1 \?/);
+  assert.match(pdv, /Pagtos: \$\{partes\}/);
+  assert.match(pdv, /observacoes: obsBits\.join\(" • "\)/);
+  assert.doesNotMatch(pdv, /registrar_pagamento_pedido(?!_efetivo)/);
   assert.match(sql0142, /'dados_invalidos', 'detalhe', 'forma efetiva inválida'/);
   assert.match(sql0142, /sem_saldo/);
 });
@@ -90,10 +102,16 @@ test("P0.04 — composição ausente é explícita; nenhuma conversão é inferi
     ),
     false,
   );
-  assert.match(central, /semComposicao/);
-  assert.match(central, /composição operacional não cadastrada/);
-  assert.match(central, /combos não registrados na produção/);
-  assert.doesNotMatch(central, /Combos não informados/);
+  const composicao = central.match(/function resumoComposicaoPedido\([\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(composicao, "resumo de composição ausente na Central");
+  assert.match(central, /resumoComposicaoPedido\(detalhe\)/);
+  assert.match(composicao, /composicaoOperacionalPendenteH02\(itens, produtos\)/);
+  assert.match(composicao, /unidadesSalgadosH02\(itens, produtos\)/);
+  assert.match(composicao, /p\.producao_remessas/);
+  assert.match(composicao, /semComposicao \? "Composição operacional não cadastrada\."/i);
+  assert.match(composicao, /: semComposicao\s*\?\s*"Combos não registrados na produção\."/i);
+  assert.match(composicao, /:\s*"Combos não informados\."/);
+  assert.doesNotMatch(composicao, /semComposicao\s*\?\s*"Combos não informados\."/i);
 });
 
 test("P1.02 — padrão aprovado visível e restaurável sem apagar preferências automaticamente", () => {
@@ -211,11 +229,16 @@ test("P0.07 — PDV separa recebimento imediato de pagamento posterior; Central 
   assert.match(pdv, /Registrar pedido/);
   assert.match(pdv, /Recebi agora/);
   assert.match(pdv, /Valor entregue pelo cliente em reais/);
-  assert.match(pdv, /Troco \$\{brl\(trocoLinha\(p\)\)\}/);
+  assert.match(pdv, /p\.meio === "dinheiro" \? trocoRecebimentoPdv\(p\.valor, p\.entregue\) \/ 100 : 0/);
+  assert.match(pdv, /pagtos\.reduce\(\(soma, p\) => soma \+ trocoLinha\(p\), 0\)/);
+  assert.match(pdv, /Troco a devolver[\s\S]{0,180}brl\(trocoLinha\(p\)\)/);
+  assert.match(pdv, /Troco a devolver[\s\S]{0,180}brl\(trocoTotal\)/);
   assert.match(pdv, /step="0\.01"/);
-  assert.match(pdv, /Caixa:/);
+  assert.match(pdv, /caixaAberta: preview \|\| !!sessaoCaixaPdv/);
+  assert.match(pdv, /Caixa \{preview \? "em prévia" : sessaoCaixaPdv \? "aberto" : "fechado"\}/);
   assert.match(pdv, /Comanda vazia/);
-  assert.match(pdv, /Já recebido/);
+  assert.match(pdv, /const situacaoLinhaPagamento = \(p: PagamentoPdv\) =>[\s\S]{0,200}"Recebi agora"/);
+  assert.doesNotMatch(pdv, /Já recebido/);
   assert.match(pdv, /Saldo restante/);
   assert.match(pdv, /Aguardando pagamento/);
   assert.match(pdv, /Pagamento confirmado/);
@@ -237,9 +260,13 @@ test("P0.08 — entradas e saídas brutas preservam o saldo e não descontam o t
   assert.equal(resumo.saidasBrutasCentavos, 2510);
   assert.equal(resumo.entradasBrutasCentavos - resumo.saidasBrutasCentavos, 21980);
   assert.equal(resumo.saldoCentavos, 31980);
-  assert.match(financeiro, /brutas \$\{brl\(entradasBrutasCaixa\)\}/);
-  assert.match(financeiro, /brutas \$\{brl\(saidasBrutasCaixa\)\}/);
-  assert.match(financeiro, /não descontado duas vezes/);
+  assert.match(financeiro, /resumoSessao\.entradasBrutasCentavos \/ 100/);
+  assert.match(financeiro, /resumoSessao\.saidasBrutasCentavos \/ 100/);
+  assert.match(financeiro, /resumoSessao\.trocoCentavos \/ 100/);
+  assert.match(financeiro, /titulo="Entradas brutas"[\s\S]{0,240}brl\(entradasBrutasCaixa\)/);
+  assert.match(financeiro, /titulo="Saídas brutas"[\s\S]{0,240}brl\(saidasBrutasCaixa\)/);
+  assert.match(financeiro, /\+ " · Troco " \+ brl\(trocoCaixa\)/);
+  assert.match(financeiro, /troco não é deduzido duas vezes/i);
 });
 
 test("P0.09 — extrato detalhado vem do ledger, com sessão, pedido, horário e responsável", () => {
@@ -293,7 +320,14 @@ test("P0.11 — modalidade Online é identificada como pagamento, não como cana
   assert.match(detalhes, /Modalidade de pagamento/);
   assert.match(detalhes, /Pagamento online \(confirmação\)/);
   assert.doesNotMatch(detalhes, /"Online"/);
-  assert.match(central, /Troco previsto: \{brl\(resumoPagamentoCartao\.data\.eventos/);
+  const canonico = central.match(/function ResumoPagamentoCanonico\([\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(canonico, "ResumoPagamentoCanonico ausente na Central");
+  assert.match(central, /validarRecebimentoBalcao\(\{/);
+  assert.match(central, /Troco previsto:[\s\S]{0,180}valoresRecebidos\.troco \/ 100/);
+  assert.match(central, /registrado\s+somente após a confirmação do recebimento/);
+  assert.match(canonico, /useRecebimentosPedido\(/);
+  assert.match(canonico, /valor_entregue_centavos[\s\S]{0,120}valor_centavos/);
+  assert.match(canonico, /Troco previsto \/ registrado[\s\S]{0,200}trocoRegistradoCentavos/);
   assert.match(central, /preview=\{preview\}/);
 });
 

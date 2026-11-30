@@ -1,13 +1,14 @@
 .visual-v01 {
-  --visual-fundo: #0a1015;
-  --visual-painel: #10171d;
-  --visual-linha: #4e5861;
-  --visual-divisoria: #34404a;
-  --visual-texto: #f5f7fa;
-  --visual-suave: #bac5cc;
-  --visual-ouro: #ffd252;
-  --visual-sucesso: #63eb9e;
-  --visual-erro: #ff8790;
+  /* Aliases do A01 canônico; os literais são fallback para entradas isoladas. */
+  --visual-fundo: var(--neia-fundo, #0a1015);
+  --visual-painel: var(--neia-painel, #10171d);
+  --visual-linha: var(--neia-linha, #4e5861);
+  --visual-divisoria: var(--neia-divisoria, #34404a);
+  --visual-texto: var(--neia-texto, #f5f7fa);
+  --visual-suave: var(--neia-suave, #bac5cc);
+  --visual-ouro: var(--neia-ouro, #ffd252);
+  --visual-sucesso: var(--neia-sucesso, #63eb9e);
+  --visual-erro: var(--neia-erro, #ff8790);
   --background: var(--visual-fundo);
   --card: var(--visual-painel);
   --popover: var(--visual-painel);

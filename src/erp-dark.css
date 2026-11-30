@@ -1,96 +1,107 @@
 /* ============================================================================
-   ERP Néia Salgados — TEMA ESCURO PREMIUM (replicação da referência aprovada)
-   Fundo preto/grafite + painéis escuros + bordas douradas brilhantes.
-   Escopo estrito: apenas rotas staff (html.erp-admin). A loja pública nunca
-   recebe essa classe, então NADA aqui afeta o site.
+   ERP Néia Salgados — IDENTIDADE OPERACIONAL A01 (camada canônica)
+   Fundo grafite azulado #0a1015, painéis #10171d e amarelo principal #ffd252.
+   Escopo estrito: rotas staff (html.erp-admin). A loja pública nunca recebe
+   essa classe, então NADA aqui afeta o site.
    Carregado depois de styles.css (ver src/routes/__root.tsx).
+   Fonte única dos tokens --neia-* e dos aliases --erp-* usados pelos módulos.
    ========================================================================== */
 
 /* ---------------------------------------------------------------------------
-   1. TOKENS — paleta escura premium + override dos tokens semânticos
+   1. TOKENS — A01 aprovado + compatibilidade dos nomes legados
    ------------------------------------------------------------------------- */
 
 html.erp-admin {
   color-scheme: dark;
 
-  /* Paleta bruta da marca (modo escuro premium) */
-  --erp-bg: #0b0a08;
-  --erp-surface: #151412;
-  --erp-surface-2: #1d1b17;
-  --erp-surface-3: #262319;
-  --erp-input: #100f0d;
-  --erp-gold: #d4a94a;
-  --erp-gold-strong: #f2ce6b;
-  --erp-gold-deep: #a9813a;
-  --erp-gold-light: rgba(212, 169, 74, 0.14);
-  --erp-green: #35c97c;
-  --erp-blue: #5b93f5;
-  --erp-orange: #f5a623;
-  --erp-red: #f16a6a;
-  --erp-purple: #a78bfa;
-  --erp-text: #f4f1ea;
-  --erp-text-muted: #a09a8e;
-  --erp-line: rgba(201, 162, 75, 0.26);
-  --erp-line-strong: rgba(201, 162, 75, 0.45);
+  /* Tokens canônicos A01 — consumidos por visual-v01, dashboard-a01,
+     Financeiro Premium e prévias operacionais. */
+  --neia-fundo: #0a1015;
+  --neia-painel: #10171d;
+  --neia-painel-2: #131b22;
+  --neia-linha: #4e5861;
+  --neia-divisoria: #34404a;
+  --neia-texto: #f5f7fa;
+  --neia-suave: #bac5cc;
+  --neia-ouro: #ffd252;
+  --neia-sucesso: #63eb9e;
+  --neia-erro: #ff8790;
+
+  /* Aliases --erp-* preservam os nomes já usados pelos módulos legados. */
+  --erp-bg: var(--neia-fundo);
+  --erp-surface: var(--neia-painel);
+  --erp-surface-2: var(--neia-painel-2);
+  --erp-surface-3: #1c252d;
+  --erp-input: var(--neia-painel-2);
+  --erp-gold: var(--neia-ouro);
+  --erp-gold-strong: var(--neia-ouro);
+  --erp-gold-deep: #b98c14;
+  --erp-gold-light: rgba(255, 210, 82, 0.14);
+  --erp-green: var(--neia-sucesso);
+  --erp-blue: #7dd4ff;
+  --erp-orange: #ffb86b;
+  --erp-red: var(--neia-erro);
+  --erp-purple: #c4b5fd;
+  --erp-text: var(--neia-texto);
+  --erp-text-muted: var(--neia-suave);
+  --erp-line: var(--neia-linha);
+  --erp-line-strong: rgba(255, 210, 82, 0.45);
 
   /* Override dos tokens semânticos usados por bg-card, border-border,
-     bg-muted, text-foreground etc. — todo o painel interno fica escuro. */
-  --background: var(--erp-bg);
-  --foreground: var(--erp-text);
-  --card: var(--erp-surface);
-  --card-foreground: var(--erp-text);
-  --popover: #1b1915;
-  --popover-foreground: var(--erp-text);
-  --primary: var(--erp-gold);
-  --primary-foreground: #14120c;
-  --secondary: var(--erp-surface-2);
-  --secondary-foreground: var(--erp-text);
-  --muted: var(--erp-surface-2);
-  --muted-foreground: var(--erp-text-muted);
-  --accent: var(--erp-gold-light);
-  --accent-foreground: var(--erp-gold-strong);
-  --destructive: var(--erp-red);
+     bg-muted, text-foreground etc. — todo o painel interno segue o A01. */
+  --background: var(--neia-fundo);
+  --foreground: var(--neia-texto);
+  --card: var(--neia-painel);
+  --card-foreground: var(--neia-texto);
+  --popover: var(--neia-painel-2);
+  --popover-foreground: var(--neia-texto);
+  --primary: var(--neia-ouro);
+  --primary-foreground: #17110a;
+  --secondary: var(--neia-painel-2);
+  --secondary-foreground: var(--neia-texto);
+  --muted: var(--neia-painel-2);
+  --muted-foreground: var(--neia-suave);
+  --accent: #26313a;
+  --accent-foreground: var(--neia-texto);
+  --destructive: var(--neia-erro);
   --destructive-foreground: #2a0e0e;
-  --success: var(--erp-green);
-  --success-foreground: #062b18;
-  --border: var(--erp-line);
-  --input: rgba(201, 162, 75, 0.22);
-  --ring: var(--erp-gold);
-  --chart-1: var(--erp-gold);
+  --success: var(--neia-sucesso);
+  --success-foreground: #0a1c12;
+  --border: var(--neia-linha);
+  --input: var(--neia-linha);
+  --ring: var(--neia-ouro);
+  --chart-1: var(--neia-ouro);
   --chart-2: var(--erp-blue);
-  --chart-3: var(--erp-green);
+  --chart-3: var(--neia-sucesso);
   --chart-4: var(--erp-orange);
-  --chart-5: var(--erp-red);
-  --sidebar: #100f0d;
-  --sidebar-foreground: var(--erp-text);
-  --sidebar-primary: var(--erp-gold);
-  --sidebar-primary-foreground: #14120c;
-  --sidebar-accent: rgba(212, 169, 74, 0.12);
-  --sidebar-accent-foreground: var(--erp-gold-strong);
-  --sidebar-border: rgba(201, 162, 75, 0.22);
-  --sidebar-ring: var(--erp-gold);
-  --radius: 0.8rem;
+  --chart-5: var(--neia-erro);
+  --sidebar: var(--neia-painel);
+  --sidebar-foreground: var(--neia-texto);
+  --sidebar-primary: var(--neia-ouro);
+  --sidebar-primary-foreground: #17110a;
+  --sidebar-accent: var(--erp-gold-light);
+  --sidebar-accent-foreground: var(--neia-ouro);
+  --sidebar-border: var(--neia-linha);
+  --sidebar-ring: var(--neia-ouro);
+  --radius: 0.875rem;
 
-  /* Sombra premium: brilho dourado sutil + profundidade */
+  /* Sombra neutra, com brilho dourado discreto e sem vinheta âmbar. */
   --shadow-card:
     inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 30px -16px rgba(0, 0, 0, 0.7),
-    0 0 26px -12px rgba(212, 169, 74, 0.22);
+    0 0 24px -14px rgba(255, 210, 82, 0.14);
 }
 
-/* Fundo da página: preto profundo com vinheta dourada suave */
+/* Fundo da página: grafite azulado contínuo do A01 aprovado. */
 html.erp-admin body {
-  background-color: var(--erp-bg);
-  background-image:
-    radial-gradient(1100px 640px at 50% -8%, rgba(212, 169, 74, 0.07), transparent 62%),
-    radial-gradient(900px 500px at 100% 100%, rgba(212, 169, 74, 0.04), transparent 60%);
-  background-attachment: fixed;
-  color: var(--erp-text);
+  background-color: var(--neia-fundo);
+  background-image: none;
+  color: var(--neia-texto);
 }
 
 /* Scrollbar escura e fina */
 html.erp-admin * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(201, 162, 75, 0.35) transparent;
+  scrollbar-color: var(--neia-linha) transparent;
 }
 html.erp-admin *::-webkit-scrollbar {
   width: 8px;
@@ -100,16 +111,16 @@ html.erp-admin *::-webkit-scrollbar-track {
   background: transparent;
 }
 html.erp-admin *::-webkit-scrollbar-thumb {
-  background: rgba(201, 162, 75, 0.3);
+  background: var(--neia-linha);
   border-radius: 999px;
 }
 html.erp-admin *::-webkit-scrollbar-thumb:hover {
-  background: rgba(212, 169, 74, 0.55);
+  background: var(--neia-ouro);
 }
 
-/* Seleção de texto com tom dourado */
+/* Seleção de texto com o amarelo principal A01 */
 html.erp-admin ::selection {
-  background: rgba(212, 169, 74, 0.35);
+  background: rgba(255, 210, 82, 0.28);
 }
 
 /* ---------------------------------------------------------------------------
@@ -145,13 +156,11 @@ html.erp-admin .text-\[\#90989C\] {
   color: var(--erp-text-muted);
 }
 
-/* Dourados → mais vivos sobre fundo escuro */
+/* Dourados legados → amarelo principal A01 */
 html.erp-admin .text-\[\#A9813A\],
+html.erp-admin .text-\[\#B45309\],
 html.erp-admin .text-\[\#C49A43\] {
-  color: #e8c15a;
-}
-html.erp-admin .text-\[\#B45309\] {
-  color: #f5b301;
+  color: var(--neia-ouro);
 }
 
 /* Cores de status → versões vivas (verde vivo, azul, vermelho) */
@@ -222,7 +231,7 @@ html.erp-admin .hover\:text-\[\#202B3A\]:hover {
   color: var(--erp-text);
 }
 html.erp-admin .hover\:text-\[\#A9813A\]:hover {
-  color: #e8c15a;
+  color: var(--neia-ouro);
 }
 html.erp-admin .hover\:text-\[\#DC2626\]:hover {
   color: var(--erp-red);
@@ -230,7 +239,7 @@ html.erp-admin .hover\:text-\[\#DC2626\]:hover {
 
 /* Texto placeholder visível no escuro */
 html.erp-admin ::placeholder {
-  color: rgba(160, 154, 142, 0.65);
+  color: rgba(186, 197, 204, 0.65);
 }
 
 /* ---------------------------------------------------------------------------
@@ -238,52 +247,51 @@ html.erp-admin ::placeholder {
    Convertem os chips claros (usados em status, etiquetas e avisos) em
    pastéis escuros com texto vivo — mesma leitura da referência.
    ------------------------------------------------------------------------- */
-html.erp-admin .bg-yellow-100 { background-color: rgba(245, 166, 35, 0.16); }
-html.erp-admin .bg-green-100 { background-color: rgba(53, 201, 124, 0.16); }
-html.erp-admin .bg-blue-100 { background-color: rgba(91, 147, 245, 0.16); }
-html.erp-admin .bg-amber-100 { background-color: rgba(245, 166, 35, 0.16); }
-html.erp-admin .bg-orange-100 { background-color: rgba(245, 166, 35, 0.16); }
-html.erp-admin .bg-red-100 { background-color: rgba(241, 106, 106, 0.16); }
-html.erp-admin .bg-purple-100 { background-color: rgba(167, 139, 250, 0.16); }
+html.erp-admin .bg-yellow-100 { background-color: rgba(255, 210, 82, 0.14); }
+html.erp-admin .bg-green-100 { background-color: rgba(99, 235, 158, 0.14); }
+html.erp-admin .bg-blue-100 { background-color: rgba(125, 212, 255, 0.14); }
+html.erp-admin .bg-amber-100 { background-color: rgba(255, 210, 82, 0.14); }
+html.erp-admin .bg-orange-100 { background-color: rgba(255, 184, 107, 0.14); }
+html.erp-admin .bg-red-100 { background-color: rgba(255, 135, 144, 0.14); }
+html.erp-admin .bg-purple-100 { background-color: rgba(196, 181, 253, 0.14); }
 html.erp-admin .bg-gray-100 { background-color: rgba(255, 255, 255, 0.06); }
-html.erp-admin .bg-amber-50 { background-color: rgba(245, 166, 35, 0.08); }
-html.erp-admin .border-amber-300 { border-color: rgba(212, 169, 74, 0.45); }
-html.erp-admin .border-amber-200 { border-color: rgba(212, 169, 74, 0.35); }
+html.erp-admin .bg-amber-50 { background-color: rgba(255, 210, 82, 0.08); }
+html.erp-admin .border-amber-300 { border-color: rgba(255, 210, 82, 0.45); }
+html.erp-admin .border-amber-200 { border-color: rgba(255, 210, 82, 0.32); }
 
 html.erp-admin .text-yellow-800,
 html.erp-admin .text-yellow-900,
-html.erp-admin .text-amber-800 { color: #f5b301; }
-html.erp-admin .text-green-800 { color: #35c97c; }
-html.erp-admin .text-blue-800 { color: #5b93f5; }
-html.erp-admin .text-orange-800 { color: #f5a623; }
-html.erp-admin .text-red-800 { color: #f16a6a; }
-html.erp-admin .text-purple-800 { color: #a78bfa; }
-html.erp-admin .text-gray-800 { color: #a09a8e; }
+html.erp-admin .text-amber-800 { color: var(--neia-ouro); }
+html.erp-admin .text-green-800 { color: var(--neia-sucesso); }
+html.erp-admin .text-blue-800 { color: var(--erp-blue); }
+html.erp-admin .text-orange-800 { color: var(--erp-orange); }
+html.erp-admin .text-red-800 { color: var(--neia-erro); }
+html.erp-admin .text-purple-800 { color: var(--erp-purple); }
+html.erp-admin .text-gray-800 { color: var(--neia-suave); }
 
 /* ---------------------------------------------------------------------------
    3. DETALHES PREMIUM — molduras com brilho dourado, títulos e gradientes
    ------------------------------------------------------------------------- */
 
-/* Botão dourado com brilho (visual do "Finalizar Pedido") */
+/* Botão principal A01 — fundo plano do amarelo aprovado, sem degradê âmbar. */
 html.erp-admin .erp-btn-gold {
-  background-image: linear-gradient(180deg, #f2ce6b 0%, #d4a94a 55%, #b8892f 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 4px 14px -4px rgba(212, 169, 74, 0.45);
+  background-image: none;
+  background-color: var(--neia-ouro);
+  color: #17110a;
+  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.65);
 }
 
-/* Card com moldura dourada forte (destaques como pedidos urgentes) */
+/* Card em destaque: borda A01 e sombra neutra. */
 html.erp-admin .erp-frame-gold {
   border-color: var(--erp-line-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 0 22px -8px rgba(212, 169, 74, 0.35),
     0 10px 30px -16px rgba(0, 0, 0, 0.7);
 }
 
-/* Barras de rolagem e foco com anel dourado */
+/* Foco com anel do amarelo principal A01 */
 html.erp-admin :focus-visible {
-  outline: 2px solid rgba(212, 169, 74, 0.55);
+  outline: 2px solid var(--neia-ouro);
   outline-offset: 1px;
 }
 
@@ -293,4 +301,173 @@ html.erp-admin :focus-visible {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   4. COMPAT A01 — prévias históricas isoladas
+   Os arquivos C2–C5 e de estoque permanecem intactos como referência. Aqui,
+   apenas as famílias "dourado antigo / fundo amarronzado" são redirecionadas
+   para os tokens A01, com especificidade superior à dos CSS de componente.
+   Estrutura, textos, etiquetas e comportamentos não são alterados.
+   ------------------------------------------------------------------------- */
+
+html.erp-admin .estoques-preview .est-active-tab {
+  background: var(--neia-ouro);
+  color: #17110a;
+}
+
+/* Superfícies com fundo amarronzado nas prévias comerciais. */
+html.erp-admin .comercial-preview :is(
+  .c2-primary, .c2-message-preview, .c2-audience-numbers span,
+  .c3-margin-panel, .c3-margin-pending, .c3-excluidos li, .c3-actions-panel,
+  .c4-heading-icon, .c4-warning, .c4-filters, .c4-tabs button,
+  .c4-card, .c4-review, .c4-case-row, .c4-case-summary span,
+  .c4-description, .c4-model-list button, .c4-question-list > div,
+  .c4-urgent, .c4-button,
+  .c5-heading-icon, .c5-demo-note, .c5-coverage-note, .c5-insufficient,
+  .c5-alert, .c5-alert-summary, .c5-status, .c5-filters,
+  .c5-panel, .c5-formula-flow > div, .c5-detail-stats span,
+  .c5-recovery-grid article, .c5-more-filters, .c5-advanced,
+  .c5-advanced-metrics article, .c5-simple-table tbody tr,
+  .c5-detail-button, .c5-text-button,
+  .c5-table tbody tr:hover, .c5-table tbody tr.is-selected
+) {
+  border-color: var(--erp-line-strong);
+  background: var(--neia-painel-2);
+  color: var(--neia-texto);
+}
+
+/* KPIs: fundo grafite azulado, sem degrade âmbar. */
+html.erp-admin .comercial-preview :is(.c5-kpi, .c4-metric) {
+  border-color: var(--erp-line-strong);
+  background: linear-gradient(145deg, #182027, var(--neia-painel) 65%);
+}
+
+/* Campos preservam o contraste A01. */
+html.erp-admin .comercial-preview :is(
+  .c4-page input, .c4-page select, .c4-page textarea,
+  .c5-filters select, .c3-profile-review select
+) {
+  border-color: var(--neia-linha);
+  background: var(--neia-fundo);
+  color: var(--neia-texto);
+}
+
+/* Textos secundários legíveis sobre o grafite. */
+html.erp-admin .comercial-preview :is(
+  .c5-filters label, .c5-kpi p, .c5-kpi small, .c5-table,
+  .c5-table td small, .c5-alert small, .c5-recovery-grid span,
+  .c5-recovery-grid small, .c5-recovery-note, .c5-chart-row,
+  .c5-comparison-list small, .c4-tabs button,
+  .c4-review-top > div span, .c4-review-bottom > span,
+  .c4-urgent small, .c3-excluidos li, .c3-margin-value span
+) {
+  color: var(--neia-suave);
+}
+
+/* Avisos amarelos e trilhas de gráfico usam o vocabulário A01. */
+html.erp-admin .comercial-preview :is(
+  .c4-status.warning, .c4-rating-pill.acompanhar,
+  .c5-status.warning, .c5-alert-summary, .c5-alert
+) {
+  border-color: var(--erp-line-strong);
+  background: var(--erp-gold-light);
+  color: var(--neia-ouro);
+}
+html.erp-admin .comercial-preview :is(.c5-segment-bar > div, .c4-bar-row > div) {
+  background: #26313a;
+}
+
+/* Dourado antigo de gráficos, ícones, botões e destaques → amarelo A01. */
+html.erp-admin .comercial-preview :is(
+  .c2-primary, .c4-tabs button.is-active, .c4-button-primary,
+  .c5-detail-button, .c5-bars i.revenue, .c5-legend i.revenue,
+  .c5-segment-bar i, .c5-segment-bar > b, .c4-bar-row i,
+  .c5-table th, .c5-demo-badge, .c5-formula-flow > span,
+  .c5-recovery-grid b, .c5-highlights > p svg,
+  .c4-eyebrow, .c4-link-button, .c4-stars-display,
+  .c3-margin-eyebrow
+) {
+  border-color: var(--neia-ouro);
+  background: var(--neia-ouro);
+  color: #17110a;
+}
+html.erp-admin .comercial-preview :is(
+  .c4-eyebrow, .c4-link-button, .c4-stars-display,
+  .c3-margin-eyebrow, .c5-eyebrow, .c5-demo-badge,
+  .c5-formula-flow > span, .c5-recovery-grid b,
+  .c5-highlights > p svg, .c5-segment-bar > b, .c5-table th
+) {
+  background: transparent;
+  color: var(--neia-ouro);
+}
+
+/* Algumas prévias usam selects `html:has(...)` de alta especificidade. A
+   camada A01 espelha essa forma para vencer apenas na paleta, preservando
+   densidade, tipografia, rótulos e comportamento. */
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  .com-kpis > div, .c2-kpis > div, .c3-kpis > div,
+  .c2-list-card, .c3-card, .c4-card, .c5-panel
+) {
+  border-color: var(--neia-linha);
+  background: var(--neia-painel);
+}
+
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  [role="tablist"] [role="tab"]:hover, .c4-tabs button:hover
+) {
+  border-color: var(--erp-line-strong);
+  background: var(--neia-painel-2);
+  color: var(--neia-texto);
+}
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  [role="tablist"] [role="tab"][data-state="active"], .c4-tabs button.is-active
+) {
+  border-color: var(--neia-ouro);
+  background: var(--neia-ouro);
+  color: #17110a;
+  box-shadow: inset 0 -2px 0 var(--neia-ouro);
+}
+
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  .com-kpis > div > div > p:first-child, .com-kpis > button > div > p:first-child,
+  .c2-kpis > div > div > p:first-child, .c3-kpis > div > .min-w-0 > p:first-child,
+  .c4-metric > div > p, .c5-kpi > div > p,
+  .com-filtros > label, .c4-filters label, .c5-filters label,
+  .c4-status-filter label, .c2-form-fields label, .c4-form-grid label,
+  .c2-table td small, .c5-simple-table td small,
+  .com-tabela-simples td small, .com-tabela-card table td small
+) {
+  color: var(--neia-suave);
+}
+
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  .c2-warning, .c3-page .c2-warning, .c4-warning, .c5-demo-note
+) {
+  border-color: var(--erp-line-strong);
+  background: var(--erp-gold-light);
+  color: var(--neia-ouro);
+}
+
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  .c2-table th, .com-tabela th, .com-tabela-simples th,
+  .com-tabela-card table th
+) {
+  border-bottom-color: var(--neia-linha);
+  background: transparent;
+  color: var(--neia-ouro);
+}
+
+html.erp-admin:has(.comercial-preview) .comercial-preview :is(
+  .c2-primary:hover:not(:disabled), .c4-button:hover:not(:disabled),
+  .c5-detail-button:hover:not(:disabled)
+) {
+  border-color: var(--neia-ouro);
+  background: var(--neia-ouro);
+  color: #17110a;
+}
+
+/* Margem continua verde: receita = amarelo A01, margem = verde A01. */
+html.erp-admin .comercial-preview :is(.c5-bars i.margin, .c5-legend i.margin) {
+  background: linear-gradient(90deg, #237648, var(--neia-sucesso));
 }

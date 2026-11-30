@@ -4,12 +4,13 @@
 .fp-admin-shell > div > main { min-width: 0; }
 .fp-app,
 .financeiro-a01 {
-  --fp-gold: #ffd252;
-  --fp-border: #4e5861;
-  --fp-text: #f5f7fa;
-  --fp-muted: #bac5cc;
-  --fp-fundo: #0a1015;
-  --fp-painel: #10171d;
+  /* Aliases do A01 canônico; os literais são fallback para entradas isoladas. */
+  --fp-gold: var(--neia-ouro, #ffd252);
+  --fp-border: var(--neia-linha, #4e5861);
+  --fp-text: var(--neia-texto, #f5f7fa);
+  --fp-muted: var(--neia-suave, #bac5cc);
+  --fp-fundo: var(--neia-fundo, #0a1015);
+  --fp-painel: var(--neia-painel, #10171d);
   min-height: 100vh;
   min-width: 0;
   flex: 1;

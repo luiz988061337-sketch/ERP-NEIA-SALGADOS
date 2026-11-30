@@ -32,6 +32,7 @@
     "teste:central": "node scripts/central-pedidos.test.mjs",
     "teste:recebimento-balcao": "node --test scripts/recebimento-balcao-atendente.test.mjs",
     "teste:correcoes-homologacao": "node --test scripts/correcoes-homologacao.test.mjs",
+    "teste:consolidacao-visual": "node --test scripts/consolidacao-visual-e01.test.mjs",
     "teste:pdv-atomico-proposta": "node --test scripts/pdv-atomico-proposta.test.mjs",
     "teste:pdv-atomico-adaptador": "node scripts/pdv-venda-atomica.test.mjs",
     "teste:pdv-0144-integracao": "node scripts/pdv-0144-integracao.test.mjs",
