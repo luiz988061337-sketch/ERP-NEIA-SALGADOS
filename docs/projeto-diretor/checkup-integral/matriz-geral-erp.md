@@ -520,4 +520,96 @@ Este diagnóstico não declara aprovação definitiva. Ele estabelece a situaç�
 real: existe um único ERP, com núcleos canônicos preservados e correções locais
 prontas, mas ainda com bloqueios de homologação, integração, identidade visual
 e validação autenticada. Nenhuma correção de código, flag, banco, push, deploy
-ou merge foi executada nesta rodada.
+ou merge foi executada nesta rodada do check-up.
+
+A seção abaixo registra a continuação E01.1, já com correções locais e
+checkpoints versionados.
+
+## Atualização E01.1 — 30/11/2026
+
+Base congelada `11c4dd8` (`checkpoint-consolidacao-visual-e01-2026-11-30`),
+worktree `C:\workspace\neia-consolidacao-visual-funcional-v01`, branch local
+`consolidacao-visual-funcional-v01`, servidor `http://127.0.0.1:8172`.
+Checkpoints locais, sem push/deploy/merge:
+
+| Checkpoint | Commit | Tag | Escopo |
+| --- | --- | --- | --- |
+| E01.1-VISUAL | `26677f0` | `checkpoint-e01-1-visual-2026-11-30` | remapeamento A01 em `html.erp-admin`, âncoras com `scroll-margin-top`, cores compartilhadas, rótulos do Caixa |
+| E01.1-PDV | `fa044b1` | `checkpoint-e01-1-pdv-2026-11-30` | altura fixa dos cartões, rolagem independente, rodapé com total/resumo/botão, aviso único, ensaios de interface |
+| E01.1-DIAGNÓSTICO | a registrar | `checkpoint-e01-1-diagnostico-2026-11-30` | leitura somente SELECT em homologação e registro das divergências |
+
+### Evidências e causas corrigidas
+
+- **PDV/catálogo:** `grid-auto-rows: auto` + `align-content: normal` esticavam a
+  única linha da grade até o fundo da coluna. Agora `grid-auto-rows:
+  minmax(186px, auto)`, `align-content: start` e botão com `justify-content:
+  flex-start`. Ensaio em 1440 × 1000: 186 px por cartão e 96 px de foto em
+  `Todos` (8), `Fritos` (2), `Assados` (3), `Pastéis` (1), `Congelados` (1),
+  `Combos` (1) e nas pesquisas de um/dois produtos; quatro colunas em desktop,
+  duas no mobile, tipografia inalterada (14 px nos botões, conforme
+  `l1-a-legibilidade.css:95`).
+- **PDV/rolagem:** `.pdv-grade` passou a `grid-template-rows: minmax(0, 1fr)` e o
+  painel interno recebeu altura útil. `Total do pedido`, resumo financeiro e
+  `Registrar pedido` saíram do painel rolável e ficaram no rodapé sticky da
+  comanda. Ensaio com 8 itens: a coluna chega ao fim do scroll e os três blocos
+  permanecem dentro da viewport no topo e no fim; foco por teclado e toque no
+  cartão confirmados; alvos de 44 px preservados.
+- **Mensagem duplicada:** removido o `<li>` repeating; resta apenas o aviso no
+  cabeçalho da comanda.
+- **Pagamentos:** 11 cenários reais passaram (retirada sem pagamento, Pix,
+  dinheiro, crédito/débito como forma prevista, parcial, múltiplo, troco R$
+  5,10, caixa fechado e falha de aceite) com payload da RPC atômica conferido.
+  As asserções antigas, escritas para atalhos que não existem mais e para o
+  rótulo `Saldo restante` em retirada sem adiantamento, foram atualizadas para
+  os controles e rótulos canônicos atuais.
+- **Visual:** resíduos âmbar/marrom convertidos aos tokens A01 somente dentro de
+  `html.erp-admin`; `ERP_COLORS` usa `#ffd252`; âncoras de Fiscal e de outras
+  rotas com `scroll-margin-top: 104px` para não ficarem sob o cabeçalho sticky.
+  Menu aprovado, 224 px, ordem, item ativo e identidades públicas intactos.
+- **Caixa:** fundo contínuo e entradas/saídas preservados; rótulo `Caixa aberto`
+  quando há sessão; botões `Registrar sangria` e `Registrar suprimento`.
+
+### Diagnóstico remoto (somente leitura)
+
+Homologação `lflzlcqinarrcgncafol`, sempre com `--project-ref` explícito atrás
+da barreira. Produção não foi acessada. Resultado: 26 sabores canônicos com
+`produto_id = null` (o “0 cadastrados” conta vínculos, não registros), 31
+produtos, `fichas_tecnicas`/`ficha_itens`/`pedido_item_componentes` vazias,
+`precificacao_config` ausente (`42P01`), `config_entrega` sem linha e
+`loja_config` com retirada 40–60 e entrega 60–90. A mínima R$ 6,00 e o acréscimo
+de 10 min com assados não estão comprovadamente ativos no resumo. Detalhes e
+SQLs de leitura em `e01-1-diagnostico.md`.
+
+### Pendências E02–E08
+
+Numeração proposta para as frentes seguintes, sujeita a confirmação do
+proprietário; nenhuma foi iniciada nesta etapa.
+
+| Etapa | Pendência | Dependência |
+| --- | --- | --- |
+| E02 | Pagamentos e fechamento de caixa, contratos 0144/0145 e F1-04 | sessão autenticada; sem nova regra financeira |
+| E03 | Central da Atendente, aceite/recebimento e sincronização com o PDV | homologação manual; F1-09 depende de pedido controlado autorizado |
+| E04 | Entregas e App Motoboy: cutover E4/E5 e fila/rota/mapa | janela combinada; rota legada ainda grava em `pedidos` |
+| E05 | Estoque e produção: 26 sabores × 31 produtos, embalagens 15-20-25, vínculos oficiais, fichas técnicas e o caso `3x Mini Esfiha de Carne 20un` exibido como `Total: 3 salgados` | decisão comercial e carga autorizada; nunca reaplicar 0128 |
+| E06 | Fiscal, Contador, Impressão e RH; insumos, fornecedores e configurações; sobreposição de cabeçalho | conferência autenticada das rotas |
+| E07 | Fila de produção com 22 trabalhos, TANCA TP-550 USB e HP Smart Tank 584 | conferência operacional e impressão autorizada |
+| E08 | Néia Inteligência: 24 sabores sem lote, responsável/prioridade das recomendações | decisão do proprietário |
+
+Permanecem bloqueantes: publicação autorizada na branch/alias oficiais,
+conferência manual de admin/atendente em F5, acesso direto, logout/login e
+capturas 1920 × 1080. Capacidades `executar_financeiro`, `conferir_caixa` e
+`receber_pagamento` continuam confirmadas e não foram concedidas novamente.
+
+### Validação E01.1
+
+`npx tsc --noEmit` limpo; consolidação visual 8/8; grupo 1 7/7;
+`teste:correcoes-homologacao` 19/19; `teste:fases` 134/134;
+`teste:pdv-0144-integracao` 25 asserções; `teste:pdv-correcoes-p0` 35 asserções;
+`teste:pdv-estado-interface` 11 cenários; `teste:e01-1-layout-pdv` 4 cenários com
+estilos computados e interação real. `npm run build:homolog` concluído com
+`.vercel/.env.preview.local`, `VITE_DEMO_PREVIEW=0`, `NEIA_AMBIENTE=homologacao`
+e `NEIA_EXCECAO_0144=2026-11-28-autorizada`: 401 arquivos verificados, 12
+referências a homologação, 0 a produção, chave publishable oficial íntegra e
+bundle limpo. O artefato local `node-server` foi reconstruído com o mesmo
+arquivo de homologação e o servidor em `http://127.0.0.1:8172` permanece ativo;
+`/api/versao`, `/admin` e `/pdv` responderam 200. Nenhuma publicação foi feita.

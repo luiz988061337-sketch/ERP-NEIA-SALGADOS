@@ -95,6 +95,51 @@ Nenhuma flag foi alterada.
 - `docs/projeto-diretor/checkup-integral/matriz-geral-erp.md`
 - `docs/projeto-diretor/checkup-integral/consolidacao-visual-e01.md` (este arquivo)
 
+## Continuação E01.1 — 30/11/2026
+
+A etapa E01.1 foi conduzida na mesma worktree e branch local, preservando a
+base `11c4dd8` e o estado aprovado de `07b96de`. Nenhuma alteração foi
+publicada, mesclada, enviada, migrada ou escrita remotamente.
+
+### Checkpoints locais
+
+| Etapa | Commit | Tag | Conteúdo |
+| --- | --- | --- | --- |
+| E01.1-VISUAL | `26677f0` | `checkpoint-e01-1-visual-2026-11-30` | resíduos A01 remapeados apenas em `html.erp-admin`, âncoras abaixo do cabeçalho sticky, `ERP_COLORS` com `#ffd252`, rótulos `Caixa aberto`, `Registrar sangria` e `Registrar suprimento` |
+| E01.1-PDV | `fa044b1` | `checkpoint-e01-1-pdv-2026-11-30` | cartões uniformes, rolagem independente, rodapé com total/resumo/`Registrar pedido`, aviso único, ensaios de layout e pagamento atualizados |
+
+### Correções e evidências
+
+- Catálogo: `grid-auto-rows: minmax(186px, auto)` com `align-content: start` e
+  botão alinhado ao topo; quatro colunas em desktop e duas no mobile. Medições
+  em 1440 × 1000: 186 px por cartão e 96 px de foto em `Todos` (8 produtos),
+  `Fritos` (2), `Assados` (3), `Pastéis` (1), `Congelados` (1), `Combos` (1) e
+  pesquisas com um/dois produtos. A quantidade não altera a altura; a
+  tipologia aprovada (14 px nos botões, `l1-a-legibilidade.css:95`) permanece.
+- Comanda: `.pdv-grade` com `grid-template-rows: minmax(0, 1fr)` e painel com
+  altura útil. `Total do pedido`, resumo financeiro e `Registrar pedido` saíram
+  da área rolável e ficaram no rodapé sticky, visíveis no topo e no fim do
+  scroll com oito itens. Foco por teclado, toque e alvos de 44 px preservados.
+- A mensagem `Toque em + para montar o pedido.` passou a aparecer uma única vez.
+- Pagamentos: 11 cenários com cliques reais e payload da RPC atômica conferido,
+  incluindo retirada sem pagamento, troco de R$ 5,10, parciais, múltiplos e
+  falha de aceite. As asserções antigas, ligadas a atalhos que não existem mais
+  e ao rótulo `Saldo pendente`/`Saldo restante`, foram alinhadas aos controles
+  canônicos atuais sem alterar regras financeiras.
+- Diagnóstico somente leitura em homologação: 26 sabores canônicos sem
+  `produto_id`, 31 produtos, tabelas de ficha/composição vazias,
+  `precificacao_config` ausente e `config_entrega` sem linha. Nenhuma migration
+  foi reaplicada; ver `e01-1-diagnostico.md` e os seis SQLs de `SELECT`.
+
+### Validação E01.1
+
+`npx tsc --noEmit` sem erros; consolidação visual 8/8; grupo 1 7/7;
+`teste:correcoes-homologacao` 19/19; `teste:fases` 134/134;
+`teste:pdv-0144-integracao` 25 asserções; `teste:pdv-correcoes-p0` 35 asserções;
+`teste:pdv-estado-interface` 11 cenários; `teste:e01-1-layout-pdv` 4 cenários
+com estilos computados e interação real. Build de homologação e conferência
+final registrados na matriz geral.
+
 ## Pendências reais
 
 1. Conferência manual do proprietário em `http://127.0.0.1:8172` e no alias
@@ -108,5 +153,6 @@ Nenhuma flag foi alterada.
    foi criado.
 5. Produção `ruioyioynwwwiqbjznoa` permanece protegida e intocada.
 
-**Estado:** E01 concluído localmente, aguardando conferência e aprovação manual.
-Uma demonstração ou teste local não substitui a homologação operacional.
+**Estado:** E01 e E01.1 concluídos localmente, aguardando conferência e
+aprovação manual. Uma demonstração ou teste local não substitui a homologação
+operacional. Nenhuma publicação, merge, push ou escrita remota foi executada.
