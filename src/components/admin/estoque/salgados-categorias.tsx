@@ -7,17 +7,22 @@ import {
   Croissant,
   Eye,
   Flame,
-  History,
   Layers,
   LockKeyhole,
   Package,
-  Pencil,
   Pizza,
-  Search,
-  XCircle,
+  TriangleAlert,
 } from "lucide-react";
-import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
-import { Input } from "@/components/ui/input";
+import {
+  BuscaE02,
+  CampoE02,
+  IndicadorE02,
+  MiniIndicadorE02,
+  PainelE02,
+  SeloE02,
+  SelectE02,
+  VazioE02,
+} from "@/components/admin/e02-7-layout";
 import {
   categoriasSaboresEstoque,
   normalizarNomeSabor,
@@ -41,7 +46,7 @@ export function formatarQuantidade(valor: number | null) {
 export function FotoSabor({ imagem }: { imagem: string | null }) {
   const [falha, setFalha] = useState<string>();
   return (
-    <span className="est-sabor-foto">
+    <span className="est-sabor-foto e02-7-avatar">
       {imagem && falha !== imagem ? (
         <img src={imagem} alt="" loading="lazy" onError={() => setFalha(imagem)} />
       ) : (
@@ -67,76 +72,105 @@ type AcoesSabor = {
 function TabelaSabores({
   linhas,
   onVer,
-  onHistorico,
-  onInventario,
 }: { linhas: LinhaSabor[] } & AcoesSabor) {
   return (
-    <>
-      <p className="est-sabores-rolagem">Deslize a tabela para ver todos os saldos e ações.</p>
-      <DarkTable
-        className="est-sabores-tabela"
-        colunas={[
-          "Sabor",
-          "Estoque físico",
-          "Reservado",
-          "Disponível",
-          "Detalhes",
-        ]}
-      >
-        {linhas.map(({ chave, nome, produto, imagem, situacao }) => (
-          <DarkTableRow key={chave}>
-            <td>
-              <div className="est-sabor-identidade">
-                <FotoSabor imagem={imagem} />
-                <div>
-                  <strong>{nome}</strong>
-                  {produto?.ativo === false && <small>Produto inativo</small>}
+    <div className="est-sabores-tabela e02-7-tabela-rolagem">
+      <table className="e02-7-tabela" style={{ minWidth: 700 }}>
+        <thead>
+          <tr>
+            <th scope="col">Sabor</th>
+            <th scope="col" className="num">Estoque físico</th>
+            <th scope="col" className="num">Reservado</th>
+            <th scope="col" className="num">Disponível</th>
+            <th scope="col">Situação</th>
+            <th scope="col">Detalhes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map(({ chave, nome, produto, imagem, situacao }) => (
+            <tr key={chave}>
+              <td>
+                <div className="e02-7-nome">
+                  <FotoSabor imagem={imagem} />
+                  <div>
+                    <strong>{nome}</strong>
+                    {produto?.ativo === false ? (
+                      <small className="e02-7-suave">Produto inativo</small>
+                    ) : (
+                      <small className="e02-7-suave">
+                        {produto ? "Vinculado ao catálogo" : "Sem vínculo confirmado"}
+                      </small>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </td>
-            <td>
-              {situacao.fisico === null ? (
-                <small className="est-sabor-nao-cadastrado">
-                  {situacoesSalgados.semEstoque.texto}
-                </small>
-              ) : (
-                formatarQuantidade(situacao.fisico)
-              )}
-            </td>
-            <td className="neia-a01-azul">
-              {situacao.reservado === null ? (
-                <small className="est-sabor-nao-cadastrado">—</small>
-              ) : (
-                formatarQuantidade(situacao.reservado)
-              )}
-            </td>
-            <td
-              className={
-                situacao.disponivel === null
-                  ? ""
-                  : situacao.disponivel > 0
-                    ? "neia-a01-verde"
-                    : "neia-a01-vermelho"
-              }
-            >
-              <strong>{formatarQuantidade(situacao.disponivel)}</strong>
-              {situacao.disponivel === null && (
-                <small className="est-sabor-nao-cadastrado">
-                  {situacoesSalgados.semEstoque.texto}
-                </small>
-              )}
-            </td>
-            <td>
-              <div className="est-sabor-acoes">
-                <button aria-label={`Ver detalhes de ${nome}`} title="Estoque mínimo, validade, lotes, movimentações e histórico" onClick={() => onVer(chave)}>
-                  <Eye size={17} /> Detalhes
+              </td>
+              <td className="num">
+                {situacao.fisico === null ? (
+                  <small className="est-sabor-nao-cadastrado">
+                    {situacoesSalgados.semEstoque.texto}
+                  </small>
+                ) : (
+                  formatarQuantidade(situacao.fisico)
+                )}
+              </td>
+              <td className="num e02-7-azul">
+                {situacao.reservado === null ? (
+                  <small className="est-sabor-nao-cadastrado">—</small>
+                ) : (
+                  formatarQuantidade(situacao.reservado)
+                )}
+              </td>
+              <td
+                className={
+                  "num " +
+                  (situacao.disponivel === null
+                    ? ""
+                    : situacao.disponivel > 0
+                      ? "e02-7-verde"
+                      : "e02-7-vermelho")
+                }
+              >
+                <strong>{formatarQuantidade(situacao.disponivel)}</strong>
+                {situacao.disponivel === null && (
+                  <small className="est-sabor-nao-cadastrado">
+                    {situacoesSalgados.semEstoque.texto}
+                  </small>
+                )}
+              </td>
+              <td>
+                {situacao.fisico === null ? (
+                  <SeloE02 tom="cinza">Não cadastrado</SeloE02>
+                ) : situacao.alertas.includes("zerado") ? (
+                  <SeloE02 tom="vermelho" icone={TriangleAlert}>Zerado</SeloE02>
+                ) : situacao.abaixo ? (
+                  <SeloE02 tom="ouro" icone={AlertTriangle}>Abaixo do mínimo</SeloE02>
+                ) : (
+                  <SeloE02 tom="verde" icone={CheckCircle2}>Regular</SeloE02>
+                )}
+              </td>
+              <td>
+                <button
+                  type="button"
+                  className="e02-7-btn e02-7-btn-mini"
+                  aria-label={`Ver detalhes de ${nome}`}
+                  title="Estoque mínimo, validade, lotes, movimentações e histórico"
+                  onClick={() => onVer(chave)}
+                >
+                  <Eye size={15} aria-hidden /> Detalhes
                 </button>
-              </div>
-            </td>
-          </DarkTableRow>
-        ))}
-      </DarkTable>
-    </>
+              </td>
+            </tr>
+          ))}
+          {linhas.length === 0 && (
+            <tr>
+              <td colSpan={6}>
+                <VazioE02>Nenhum sabor encontrado nesta categoria.</VazioE02>
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -209,151 +243,200 @@ export function EstoqueCategorias({
   const k = resumo(sabores);
   const semEstoque = sabores.filter(({ situacao }) => situacao.fisico === null).length;
   const comDados = semEstoque < sabores.length;
-  const indicadores = [
-    { rotulo: "Estoque físico", valor: k.fisico, Icone: Layers, tom: "azul" },
-    { rotulo: "Reservado", valor: k.reservado, Icone: LockKeyhole, tom: "azul" },
-    { rotulo: "Disponível para venda", valor: k.disponivel, Icone: CheckCircle2, tom: "verde" },
-    { rotulo: "Sabores oficiais", valor: sabores.length, Icone: Package, tom: "ouro" },
-  ];
   const pendencias = [
-    { rotulo: "Vínculos confirmados", valor: cadastrados },
-    { rotulo: "Sem estoque cadastrado", valor: semEstoque },
-    { rotulo: "Mínimo não definido", valor: sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length },
-    { rotulo: "Lotes próximos do vencimento", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo, 0) : null },
-    { rotulo: "Lotes vencidos", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencidos, 0) : null },
-    { rotulo: "Reservas acima do físico", valor: comDados ? sabores.filter((s) => s.situacao.alertas.includes("excedente")).length : null },
-    { rotulo: "Abaixo do mínimo", valor: comDados ? k.baixos : null },
-    { rotulo: "Zerados", valor: comDados ? k.zerados : null },
+    { rotulo: "Vínculos confirmados", valor: cadastrados, tom: "verde" as const },
+    { rotulo: "Sem estoque cadastrado", valor: semEstoque, tom: "cinza" as const },
+    { rotulo: "Mínimo não definido", valor: sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length, tom: "ouro" as const },
+    { rotulo: "Lotes próximos do vencimento", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo, 0) : null, tom: "ouro" as const },
+    { rotulo: "Lotes vencidos", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencidos, 0) : null, tom: "vermelho" as const },
+    { rotulo: "Reservas acima do físico", valor: comDados ? sabores.filter((s) => s.situacao.alertas.includes("excedente")).length : null, tom: "vermelho" as const },
+    { rotulo: "Abaixo do mínimo", valor: comDados ? k.baixos : null, tom: "ouro" as const },
+    { rotulo: "Zerados", valor: comDados ? k.zerados : null, tom: "vermelho" as const },
   ];
+  const alertasOperacionais =
+    (comDados ? k.baixos + k.zerados : 0) +
+    (comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo + s.situacao.vencidos, 0) : 0);
 
   return (
     <>
-      <div className="est-sabores-indicadores">
-        {indicadores.map(({ rotulo, valor, Icone, tom }) => (
-          <div className="neia-a01-metrica" key={rotulo}>
-            <span>
-              <Icone size={18} className={`neia-a01-${tom}`} aria-hidden /> {rotulo}
-            </span>
-            <strong>{formatarQuantidade(valor)}</strong>
-          </div>
-        ))}
+      <div className="e02-7-kpis">
+        <IndicadorE02
+          icone={Layers}
+          rotulo="Estoque físico"
+          valor={formatarQuantidade(k.fisico)}
+          detalhe="Somatório das unidades em lotes"
+          tom="azul"
+        />
+        <IndicadorE02
+          icone={LockKeyhole}
+          rotulo="Reservado"
+          valor={formatarQuantidade(k.reservado)}
+          detalhe="Comprometido com pedidos"
+          tom="ouro"
+        />
+        <IndicadorE02
+          icone={CheckCircle2}
+          rotulo="Disponível para venda"
+          valor={formatarQuantidade(k.disponivel)}
+          detalhe="Físico menos reservas"
+          tom="verde"
+        />
+        <IndicadorE02
+          icone={Package}
+          rotulo="Sabores oficiais"
+          valor={sabores.length}
+          detalhe={`${cadastrados} vínculos confirmados`}
+          tom="cinza"
+        />
       </div>
-      <details className="neia-a01-metrica">
-        <summary className="cursor-pointer font-semibold">Pendências e alertas operacionais</summary>
-        <div className="est-sabores-indicadores mt-3">
-          {pendencias.map(({ rotulo, valor }) => (
-            <div key={rotulo}><span>{rotulo}</span><strong>{formatarQuantidade(valor)}</strong></div>
-          ))}
-        </div>
-      </details>
-      <div className="est-sabores-controles">
-        <div
-          className="neia-a02-filtros est-sabores-filtros"
-          role="group"
-          aria-label="Categorias de salgados"
-        >
-          <button aria-pressed={categoria === "todos"} onClick={() => setCategoria("todos")}>
-            Todos ({sabores.length})
-          </button>
-          {grupos.map(({ id, nome, total }) => {
-            const Icone = icones[id];
-            return (
-              <button
-                key={id}
-                aria-pressed={categoria === id}
-                onClick={() => {
-                  setCategoria(id);
-                  setAbertos((atual) => new Set([...atual, id]));
-                }}
-              >
-                <Icone size={17} aria-hidden /> {nome} ({total})
-              </button>
-            );
-          })}
-        </div>
-        <div className="est-sabores-consulta">
-          <label className="neia-a01-busca">
-            <Search size={18} aria-hidden />
-            <Input
-              aria-label="Buscar sabor"
-              placeholder="Buscar sabor"
-              value={busca}
-              onChange={(event) => {
-                setBusca(event.target.value);
-                if (!filtrando) abrirTodos();
-              }}
-            />
-          </label>
-          <select
-            aria-label="Filtrar por situação"
-            value={situacao}
-            onChange={(event) => {
-              setSituacao(event.target.value as typeof situacao);
-              if (!filtrando) abrirTodos();
-            }}
-          >
-            <option value="todos">Todas as situações</option>
-            {Object.entries(situacoesSalgados).map(([chave, item]) => (
-              <option key={chave} value={chave}>
-                {item.texto}
-              </option>
+
+      <PainelE02
+        icone={AlertTriangle}
+        titulo="Pendências e alertas operacionais"
+        descricao={`${alertasOperacionais} ${alertasOperacionais === 1 ? "ocorrência exige" : "ocorrências exigem"} acompanhamento`}
+        corpoClassName="e02-7-sem-espaco"
+      >
+        <details className="est-sabores-pendencias">
+          <summary>Ver todos os indicadores de pendência</summary>
+          <div className="e02-7-minis" style={{ padding: "12px 14px 16px" }}>
+            {pendencias.map(({ rotulo, valor, tom }) => (
+              <MiniIndicadorE02
+                key={rotulo}
+                rotulo={rotulo}
+                valor={formatarQuantidade(valor)}
+                tom={tom}
+              />
             ))}
-          </select>
-        </div>
-      </div>
-      {cadastrados !== sabores.length && (
-        <p className="est-sabores-nota">
-          Cadastro oficial preparado: {sabores.length} sabores no catálogo canônico e {cadastrados}{" "}
-          vínculos confirmados no estoque. {sabores.length - cadastrados} aguardando vínculo.
-        </p>
-      )}
-      <div className="est-sabores-grupos">
-        {gruposVisiveis.map(({ id, nome, total, linhasVisiveis, resumo: totais }) => {
-          const Icone = icones[id];
-          const aberto = abertos.has(id);
-          return (
-            <section className="neia-a01-metrica est-sabores-grupo" key={id} data-categoria={id}>
-              <h2>
-                <button
-                  className="est-sabores-grupo-botao"
-                  aria-expanded={aberto}
-                  aria-controls={`est-sabores-grupo-${id}`}
-                  onClick={() => alternarGrupo(id)}
+          </div>
+        </details>
+      </PainelE02>
+
+      <PainelE02
+        icone={Layers}
+        titulo="Saldos por categoria e sabor"
+        descricao="Estoque físico, reservas e disponibilidade real por sabor oficial."
+      >
+        <div className="e02-7-empilhado">
+          <div className="est-sabores-controles">
+            <div
+              className="neia-a02-filtros est-sabores-filtros"
+              role="group"
+              aria-label="Categorias de salgados"
+            >
+              <button aria-pressed={categoria === "todos"} onClick={() => setCategoria("todos")}>
+                Todos ({sabores.length})
+              </button>
+              {grupos.map(({ id, nome, total }) => {
+                const Icone = icones[id];
+                return (
+                  <button
+                    key={id}
+                    aria-pressed={categoria === id}
+                    onClick={() => {
+                      setCategoria(id);
+                      setAbertos((atual) => new Set([...atual, id]));
+                    }}
+                  >
+                    <Icone size={17} aria-hidden /> {nome} ({total})
+                  </button>
+                );
+              })}
+            </div>
+            <div className="est-sabores-consulta">
+              <BuscaE02
+                ariaLabel="Buscar sabor"
+                placeholder="Buscar sabor"
+                valor={busca}
+                onChange={(valor) => {
+                  setBusca(valor);
+                  if (!filtrando) abrirTodos();
+                }}
+              />
+              <CampoE02 rotulo="Situação">
+                <SelectE02
+                  aria-label="Filtrar por situação"
+                  value={situacao}
+                  onChange={(event) => {
+                    setSituacao(event.target.value as typeof situacao);
+                    if (!filtrando) abrirTodos();
+                  }}
                 >
-                  <span className="est-sabores-grupo-titulo">
-                    <Icone size={23} aria-hidden />
-                    <strong>{nome}</strong>
-                    <small>{total} sabores</small>
-                  </span>
-                  <span className="est-sabores-totais">
-                    <span>
-                      Físico <b>{formatarQuantidade(totais.fisico)}</b>
-                    </span>
-                    <span>
-                      Reservado{" "}
-                      <b className="neia-a01-azul">{formatarQuantidade(totais.reservado)}</b>
-                    </span>
-                    <span>
-                      Disponível <b>{formatarQuantidade(totais.disponivel)}</b>
-                    </span>
-                    <span className={totais.alertas ? "neia-a01-vermelho" : ""}>
-                      <AlertTriangle size={15} aria-hidden />{" "}
-                      {totais.fisico === null
-                        ? "Sem dados"
-                        : `${totais.alertas} ${totais.alertas === 1 ? "alerta" : "alertas"}`}
-                    </span>
-                  </span>
-                  <ChevronDown className="est-sabores-chevron" size={20} aria-hidden />
-                </button>
-              </h2>
-              <div id={`est-sabores-grupo-${id}`} hidden={!aberto}>
-                {aberto && <TabelaSabores linhas={linhasVisiveis} {...acoes} />}
-              </div>
-            </section>
-          );
-        })}
-        {!gruposVisiveis.length && <p role="status">Nenhum sabor encontrado.</p>}
-      </div>
+                  <option value="todos">Todas as situações</option>
+                  {Object.entries(situacoesSalgados).map(([chave, item]) => (
+                    <option key={chave} value={chave}>
+                      {item.texto}
+                    </option>
+                  ))}
+                </SelectE02>
+              </CampoE02>
+            </div>
+          </div>
+          {cadastrados !== sabores.length && (
+            <p className="est-sabores-nota">
+              Cadastro oficial preparado: {sabores.length} sabores no catálogo canônico e {cadastrados}{" "}
+              vínculos confirmados no estoque. {sabores.length - cadastrados} aguardando vínculo.
+            </p>
+          )}
+          <div className="est-sabores-grupos">
+            {gruposVisiveis.map(({ id, nome, total, linhasVisiveis, resumo: totais }) => {
+              const Icone = icones[id];
+              const aberto = abertos.has(id);
+              return (
+                <section
+                  className="e02-7-painel est-sabores-grupo"
+                  key={id}
+                  data-categoria={id}
+                  aria-label={`${nome} · ${total} sabores`}
+                >
+                  <h2 style={{ margin: 0 }}>
+                    <button
+                      className="est-sabores-grupo-botao e02-7-painel-cabecalho"
+                      aria-expanded={aberto}
+                      aria-controls={`est-sabores-grupo-${id}`}
+                      onClick={() => alternarGrupo(id)}
+                    >
+                      <span className="est-sabores-grupo-titulo">
+                        <span className="e02-7-painel-titulo">
+                          <span className="e02-7-kpi-icone e02-7-tom-ouro">
+                            <Icone size={23} aria-hidden />
+                          </span>
+                          <span>
+                            <strong>{nome}</strong>
+                            <small>{total} sabores</small>
+                          </span>
+                        </span>
+                      </span>
+                      <span className="est-sabores-totais">
+                        <span>
+                          Físico <b>{formatarQuantidade(totais.fisico)}</b>
+                        </span>
+                        <span>
+                          Reservado{" "}
+                          <b className="e02-7-azul">{formatarQuantidade(totais.reservado)}</b>
+                        </span>
+                        <span>
+                          Disponível <b className="e02-7-verde">{formatarQuantidade(totais.disponivel)}</b>
+                        </span>
+                        <span className={totais.alertas ? "e02-7-vermelho" : "e02-7-suave"}>
+                          <AlertTriangle size={15} aria-hidden />{" "}
+                          {totais.fisico === null
+                            ? "Sem dados"
+                            : `${totais.alertas} ${totais.alertas === 1 ? "alerta" : "alertas"}`}
+                        </span>
+                      </span>
+                      <ChevronDown className="est-sabores-chevron" size={20} aria-hidden />
+                    </button>
+                  </h2>
+                  <div id={`est-sabores-grupo-${id}`} hidden={!aberto}>
+                    {aberto && <TabelaSabores linhas={linhasVisiveis} {...acoes} />}
+                  </div>
+                </section>
+              );
+            })}
+            {!gruposVisiveis.length && <VazioE02>Nenhum sabor encontrado.</VazioE02>}
+          </div>
+        </div>
+      </PainelE02>
     </>
   );
 }

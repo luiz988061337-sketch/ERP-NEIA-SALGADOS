@@ -11,7 +11,20 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
+import {
+  AvisoE02,
+  BarraFiltrosE02,
+  BuscaE02,
+  CampoE02,
+  DetalheCabecalhoE02,
+  IndicadorE02,
+  ListaInfoE02,
+  PainelE02,
+  SecaoDetalheE02,
+  SeloE02,
+  SelectE02,
+  VazioE02,
+} from "@/components/admin/e02-7-layout";
 import { HistoricoSalgados } from "./salgados-historico";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import { calcularEstoquePeriodo, type PeriodoEstoque } from "@/lib/estoque-periodo";
@@ -65,26 +78,28 @@ function Tabela({
   colunas,
   dados,
   vazio,
+  minimo = 530,
 }: {
   colunas: string[];
-  dados: { id: string; celulas: ReactNode[] }[];
+  dados: { id: string; celulas: ReactNode[]; selecionado?: boolean }[];
   vazio: string;
+  minimo?: number;
 }) {
   return dados.length ? (
-    <div className="overflow-x-auto">
-      <table className="visual-v01-tabela min-w-[530px]">
+    <div className="e02-7-tabela-rolagem">
+      <table className="e02-7-tabela" style={{ minWidth: minimo }}>
         <thead>
           <tr>
             {colunas.map((coluna) => (
-              <th key={coluna} scope="col">
+              <th key={coluna} scope="col" className={/un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo/i.test(coluna) ? "num" : undefined}>
                 {coluna}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {dados.map(({ id, celulas }) => (
-            <tr key={id}>
+          {dados.map(({ id, celulas, selecionado }) => (
+            <tr key={id} data-selecionado={selecionado ? "true" : undefined}>
               {celulas.map((valor, i) => (
                 <td key={i}>{valor}</td>
               ))}
@@ -94,7 +109,7 @@ function Tabela({
       </table>
     </div>
   ) : (
-    <p className="text-muted-foreground">{vazio}</p>
+    <VazioE02>{vazio}</VazioE02>
   );
 }
 
@@ -176,36 +191,28 @@ export function EstoqueVisualV01({
       ),
     );
   const porSabor = linhas.filter((sabor) => sabor.nome.toLocaleLowerCase("pt-BR").includes(termo));
+  const textoBusca =
+    visao === "Lotes"
+      ? "Buscar lote ou sabor"
+      : visao === "Reservas"
+        ? "Buscar pedido ou sabor"
+        : "Buscar sabor";
   const filtro = (
-    <Input
-      aria-label={"Buscar em " + visao}
-      placeholder={
-        visao === "Lotes"
-          ? "Buscar lote ou sabor"
-          : visao === "Reservas"
-            ? "Buscar pedido ou sabor"
-            : "Buscar sabor"
-      }
-      value={busca}
-      onChange={(event) => setBusca(event.target.value)}
-      className="max-w-sm"
+    <BuscaE02
+      ariaLabel={"Buscar em " + visao}
+      placeholder={textoBusca}
+      valor={busca}
+      onChange={setBusca}
     />
   );
   const detalhes = (sabor: SaborVisual) => (
-    <dl className="visual-v01-detalhes">
-      <div>
-        <dt>Físico do sabor</dt>
-        <dd>{sabor.produto?.fisico ?? "—"}</dd>
-      </div>
-      <div>
-        <dt>Reservado do sabor</dt>
-        <dd>{sabor.produto?.reservado ?? "—"}</dd>
-      </div>
-      <div>
-        <dt>Disponível do sabor</dt>
-        <dd>{sabor.produto?.disponivel ?? "—"}</dd>
-      </div>
-    </dl>
+    <ListaInfoE02
+      itens={[
+        ["Físico do sabor", sabor.produto?.fisico ?? "—"],
+        ["Reservado do sabor", sabor.produto?.reservado ?? "—"],
+        ["Disponível do sabor", sabor.produto?.disponivel ?? "—"],
+      ]}
+    />
   );
   if (visao === "Por período") {
     const dataPorPedido = new Map(pedidosParaPeriodo.map((pedido) => [pedido.id, pedido.data]));
@@ -247,147 +254,205 @@ export function EstoqueVisualV01({
       0,
     );
     return (
-      <div className="space-y-3" data-testid="estoque-por-periodo">
-        <div className="visual-v01-cards">
-          <IndicadorVisual icone={Package} titulo="Saldo do período" valor={totalSaldoPeriodo} detalhe="Físico atual − reservas do período" />
-          <IndicadorVisual icone={LockKeyhole} titulo="Reservas do período" valor={totalReservasPeriodo} detalhe="Compromissos protegidos" />
-          <IndicadorVisual icone={CheckCircle2} titulo="Disponível real" valor={totalDisponivelReal} detalhe="Com reserva de segurança" />
-          <IndicadorVisual icone={TriangleAlert} titulo="Precisa fabricar" valor={totalFabricacao} detalhe={`${linhasComFabricacao.length} sabores acima do saldo`} />
+      <div className="e02-7-empilhado" data-testid="estoque-por-periodo">
+        <div className="visual-v01-cards e02-7-kpis">
+          <IndicadorE02 icone={Package} rotulo="Saldo do período" valor={totalSaldoPeriodo} detalhe="Físico atual − reservas do período" tom="ouro" />
+          <IndicadorE02 icone={LockKeyhole} rotulo="Reservas do período" valor={totalReservasPeriodo} detalhe="Compromissos protegidos" tom="azul" />
+          <IndicadorE02 icone={CheckCircle2} rotulo="Disponível real" valor={totalDisponivelReal} detalhe="Com reserva de segurança" tom="verde" />
+          <IndicadorE02 icone={TriangleAlert} rotulo="Precisa fabricar" valor={totalFabricacao} detalhe={`${linhasComFabricacao.length} sabores acima do saldo`} tom="vermelho" />
         </div>
-        <PainelVisual icone={CalendarDays} titulo="Estoque e compromissos por período">
-          <div className="flex flex-wrap items-end gap-2">
-            {(["diario", "semanal", "mensal", "data"] as const).map((opcao) => (
-              <Button key={opcao} type="button" variant={periodo === opcao ? "default" : "outline"} onClick={() => setPeriodo(opcao)}>
-                {opcao === "diario" ? "Diário" : opcao === "semanal" ? "Semanal" : opcao === "mensal" ? "Mensal" : "Data específica"}
-              </Button>
-            ))}
-            <label className="space-y-1 text-xs"><span className="block">Data de referência</span><Input type="date" value={dataPeriodo} onChange={(event) => setDataPeriodo(event.target.value)} /></label>
-            <label className="space-y-1 text-xs"><span className="block">Categoria</span><select className="h-9 rounded-md border border-input bg-background px-2" value={categoriaPeriodo} onChange={(event) => setCategoriaPeriodo(event.target.value)}><option value="todas">Todas</option>{[...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))].map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}</select></label>
-            <label className="space-y-1 text-xs"><span className="block">Margem por sabor</span><Input aria-label="Margem de segurança por sabor" type="number" min={0} step={1} value={margemPeriodo} onChange={(event) => setMargemPeriodo(Math.max(0, Number(event.target.value) || 0))} className="w-28" /></label>
-            <Button
-              type="button"
-              variant={soPrecisaFabricar ? "default" : "outline"}
-              aria-pressed={soPrecisaFabricar}
-              onClick={() => setSoPrecisaFabricar((atual) => !atual)}
-              title="Mostra apenas sabores cujo saldo do período já não cobre a margem de segurança"
-            >
-              <TriangleAlert size={15} aria-hidden /> Só quem precisa fabricar
-            </Button>
-            {filtro}
-          </div>
-          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
-            Saldo do período = físico atual − reservas do período. Disponível para venda considera todas as reservas vigentes. Não é previsão garantida de estoque futuro e não inclui fabricação não confirmada.
-          </p>
-          <Tabela
-            colunas={["Sabor", "Físico atual", "Reservas do período", "Saldo do período", "Disponível real", "Fabricação", "Detalhes"]}
-            vazio="Nenhum sabor neste filtro."
-            dados={linhasExibidas.map((sabor) => {
-              const calculo = avaliar(sabor);
-              return {
-                id: sabor.chave,
-                celulas: [
-                  <b>{sabor.nome}</b>,
-                  calculo.cadastrado ? sabor.produto?.fisico : "Não cadastrado",
-                  calculo.reservasPeriodo ?? "—",
-                  calculo.saldoPeriodo ?? "—",
-                  calculo.disponivelReal ?? "—",
-                  calculo.necessidadeFabricacao ?? "—",
-                  <Button type="button" variant="outline" onClick={() => setSelecao(selecao === sabor.chave ? undefined : sabor.chave)}>Pedidos</Button>,
-                ],
-              };
-            })}
-          />
-          {escolhidoPeriodo && (
-            <section className="rounded-md border border-border/60 p-3 text-sm" data-testid={`compromissos-${escolhidoPeriodo.chave}`}>
-              <h3 className="font-semibold">Compromissos de {escolhidoPeriodo.nome}</h3>
-              <p className="text-xs text-muted-foreground">Compromissos anteriores à data: {avaliar(escolhidoPeriodo).compromissosAnteriores ?? "—"}. Eles permanecem protegidos.</p>
-              <ul className="mt-2 space-y-1">
-                {avaliar(escolhidoPeriodo).compromissosPeriodo.map((compromisso) => (
-                  <li key={`${compromisso.pedidoId}-${compromisso.data}`} className="flex flex-wrap justify-between gap-2">
-                    <span>{pedidoLabel(compromisso.pedidoId)} · {new Date(compromisso.data).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><b>{compromisso.pendente} un.</b>
-                  </li>
-                ))}
-                {!avaliar(escolhidoPeriodo).compromissosPeriodo.length && <li className="text-muted-foreground">Nenhuma reserva pendente no período.</li>}
-              </ul>
-            </section>
-          )}
-        </PainelVisual>
+        <div className="e02-7-grade">
+          <PainelE02 icone={CalendarDays} titulo="Estoque e compromissos por período" descricao="Escolha o período, a categoria e a margem de segurança por sabor.">
+            <div className="e02-7-empilhado">
+              <BarraFiltrosE02>
+                <div className="e02-7-paginas" role="group" aria-label="Período do estoque">
+                  {(["diario", "semanal", "mensal", "data"] as const).map((opcao) => (
+                    <Button key={opcao} type="button" variant={periodo === opcao ? "default" : "outline"} className="e02-7-btn e02-7-btn-mini" onClick={() => setPeriodo(opcao)}>
+                      {opcao === "diario" ? "Diário" : opcao === "semanal" ? "Semanal" : opcao === "mensal" ? "Mensal" : "Data específica"}
+                    </Button>
+                  ))}
+                </div>
+                <CampoE02 rotulo="Data de referência">
+                  <Input type="date" value={dataPeriodo} onChange={(event) => setDataPeriodo(event.target.value)} />
+                </CampoE02>
+                <CampoE02 rotulo="Categoria">
+                  <SelectE02 value={categoriaPeriodo} onChange={(event) => setCategoriaPeriodo(event.target.value)} aria-label="Categoria do período">
+                    <option value="todas">Todas</option>
+                    {[...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))].map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Margem por sabor">
+                  <Input aria-label="Margem de segurança por sabor" type="number" min={0} step={1} value={margemPeriodo} onChange={(event) => setMargemPeriodo(Math.max(0, Number(event.target.value) || 0))} style={{ width: 108 }} />
+                </CampoE02>
+                <div className="e02-7-filtros-acoes">
+                  <Button
+                    type="button"
+                    variant={soPrecisaFabricar ? "default" : "outline"}
+                    className="e02-7-btn e02-7-btn-mini"
+                    aria-pressed={soPrecisaFabricar}
+                    onClick={() => setSoPrecisaFabricar((atual) => !atual)}
+                    title="Mostra apenas sabores cujo saldo do período já não cobre a margem de segurança"
+                  >
+                    <TriangleAlert size={15} aria-hidden /> Só quem precisa fabricar
+                  </Button>
+                </div>
+                {filtro}
+              </BarraFiltrosE02>
+              <AvisoE02 tom="ouro" icone={TriangleAlert}>
+                Saldo do período = físico atual − reservas do período. Disponível para venda considera todas as reservas vigentes. Não é previsão garantida de estoque futuro e não inclui fabricação não confirmada.
+              </AvisoE02>
+              <Tabela
+                colunas={["Sabor", "Físico atual", "Reservas do período", "Saldo do período", "Disponível real", "Fabricação", "Detalhes"]}
+                vazio="Nenhum sabor neste filtro."
+                minimo={820}
+                dados={linhasExibidas.map((sabor) => {
+                  const calculo = avaliar(sabor);
+                  return {
+                    id: sabor.chave,
+                    selecionado: selecao === sabor.chave,
+                    celulas: [
+                      <b>{sabor.nome}</b>,
+                      calculo.cadastrado ? sabor.produto?.fisico : "Não cadastrado",
+                      calculo.reservasPeriodo ?? "—",
+                      calculo.saldoPeriodo ?? "—",
+                      <b className="e02-7-verde">{calculo.disponivelReal ?? "—"}</b>,
+                      (calculo.necessidadeFabricacao ?? 0) > 0 ? <b className="e02-7-vermelho">{calculo.necessidadeFabricacao}</b> : "—",
+                      <Button type="button" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => setSelecao(selecao === sabor.chave ? undefined : sabor.chave)}>Pedidos</Button>,
+                    ],
+                  };
+                })}
+              />
+            </div>
+          </PainelE02>
+          <aside className="e02-7-detalhe">
+            <PainelE02 icone={ClipboardList} titulo={escolhidoPeriodo ? `Compromissos de ${escolhidoPeriodo.nome}` : "Compromissos do período"} descricao="Reservas anteriores permanecem protegidas.">
+              {escolhidoPeriodo ? (
+                <div className="e02-7-empilhado" data-testid={`compromissos-${escolhidoPeriodo.chave}`}>
+                  <DetalheCabecalhoE02
+                    titulo={escolhidoPeriodo.nome}
+                    subtitulo={`${avaliar(escolhidoPeriodo).compromissosAnteriores ?? "—"} un. de compromissos anteriores à data`}
+                    avatar={<LockKeyhole size={28} aria-hidden />}
+                    selos={
+                      <SeloE02 tom={(avaliar(escolhidoPeriodo).necessidadeFabricacao ?? 0) > 0 ? "vermelho" : "verde"}>
+                        {(avaliar(escolhidoPeriodo).necessidadeFabricacao ?? 0) > 0 ? "Precisa fabricar" : "Saldo suficiente"}
+                      </SeloE02>
+                    }
+                  />
+                  <ListaInfoE02
+                    itens={[
+                      ["Saldo do período", avaliar(escolhidoPeriodo).saldoPeriodo ?? "—"],
+                      ["Disponível real", avaliar(escolhidoPeriodo).disponivelReal ?? "—"],
+                      ["Reservas do período", avaliar(escolhidoPeriodo).reservasPeriodo ?? "—"],
+                    ]}
+                  />
+                  <SecaoDetalheE02 icone={ClipboardList} titulo="Pedidos do período">
+                    <ul className="e02-7-info">
+                      {avaliar(escolhidoPeriodo).compromissosPeriodo.map((compromisso) => (
+                        <div key={`${compromisso.pedidoId}-${compromisso.data}`}>
+                          <dt>{pedidoLabel(compromisso.pedidoId)} · {new Date(compromisso.data).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</dt>
+                          <dd>{compromisso.pendente} un.</dd>
+                        </div>
+                      ))}
+                      {!avaliar(escolhidoPeriodo).compromissosPeriodo.length && (
+                        <div><dt>Nenhuma reserva pendente no período.</dt><dd>—</dd></div>
+                      )}
+                    </ul>
+                  </SecaoDetalheE02>
+                </div>
+              ) : (
+                <VazioE02>Selecione “Pedidos” em um sabor para ver os compromissos do período.</VazioE02>
+              )}
+            </PainelE02>
+          </aside>
+        </div>
       </div>
     );
   }
   if (visao === "Lotes") {
     const lote = lotes.find((item) => item.id === selecao) ?? lotes[0];
+    const vencendo = lotesAtivos.filter((item) => proximoVencimento(item.validade)).length;
+    const vencidos = lotesAtivos.filter((item) => item.validade && item.validade < hoje).length;
     return (
-      <div className="space-y-3">
-        <div className="visual-v01-cards">
-          <IndicadorVisual icone={Package} titulo="Lotes ativos" valor={lotesAtivos.length} />
-          <IndicadorVisual
-            icone={CalendarDays}
-            titulo="A vencer em 7 dias"
-            valor={lotesAtivos.filter((item) => proximoVencimento(item.validade)).length}
-          />
-          <IndicadorVisual
-            icone={Snowflake}
-            titulo="Físico total por sabor"
-            valor={totalFisico + " un."}
-          />
-          <IndicadorVisual
-            icone={LockKeyhole}
-            titulo="Reservado por sabor"
-            valor={totalReservado + " un."}
-          />
+      <div className="e02-7-empilhado">
+        <div className="e02-7-kpis">
+          <IndicadorE02 icone={Package} rotulo="Lotes ativos" valor={lotesAtivos.length} detalhe="Com saldo disponível" tom="ouro" />
+          <IndicadorE02 icone={CalendarDays} rotulo="A vencer em 7 dias" valor={vencendo} detalhe="Prioridade FEFO" tom="azul" />
+          <IndicadorE02 icone={Snowflake} rotulo="Físico total por sabor" valor={totalFisico + " un."} detalhe="Somatório dos lotes" tom="verde" />
+          <IndicadorE02 icone={TriangleAlert} rotulo="Lotes vencidos" valor={vencidos} detalhe="Requerem baixa ou inventário" tom="vermelho" />
         </div>
-        <div className="visual-v01-grade">
-          <PainelVisual icone={Package} titulo="Lotes disponíveis">
-            {filtro}
-            <Tabela
-              colunas={["Lote", "Sabor", "Validade", "Físico", "Prioridade"]}
-              vazio="Nenhum lote ativo com saldo neste filtro."
-              dados={lotes.map((item) => ({
-                id: item.id,
-                celulas: [
-                  <button
-                    type="button"
-                    aria-pressed={lote?.id === item.id}
-                    className="font-bold"
-                    onClick={() => setSelecao(item.id)}
-                  >
-                    {item.codigo}
-                  </button>,
-                  item.sabor.nome,
-                  formatoData(item.validade),
-                  item.restante + " un.",
-                  item.validade && item.validade < hoje
-                    ? "Vencido"
-                    : proximoVencimento(item.validade)
-                      ? "Validade próxima"
-                      : item.validade
-                        ? "Válido"
-                        : "Sem validade",
-                ],
-              }))}
-            />
-          </PainelVisual>
-          {lote && (
-            <PainelVisual icone={ClipboardList} titulo={"Lote " + lote.codigo}>
-              <p>{lote.sabor.nome}</p>
-              <dl className="visual-v01-detalhes">
-                <div>
-                  <dt>Validade</dt>
-                  <dd>{formatoData(lote.validade)}</dd>
-                </div>
-                <div>
-                  <dt>Físico no lote</dt>
-                  <dd>{lote.restante} un.</dd>
-                </div>
-              </dl>
-              {detalhes(lote.sabor)}
-              <p className="text-sm text-muted-foreground">A reserva consultada é por sabor.</p>
-              <Button className="visual-v01-acao" onClick={abrirMovimentos}>
-                Ver movimentações
-              </Button>
-            </PainelVisual>
-          )}
+        <div className="e02-7-grade">
+          <PainelE02 icone={Package} titulo={`Lotes disponíveis (${lotes.length})`} descricao="Ordenados por validade para preservar o FEFO.">
+            <div className="e02-7-empilhado">
+              <BarraFiltrosE02>
+                {filtro}
+                <span className="e02-7-legenda-chip"><LockKeyhole size={14} aria-hidden /> Reservado por sabor <b>{totalReservado} un.</b></span>
+              </BarraFiltrosE02>
+              <Tabela
+                colunas={["Lote", "Sabor", "Validade", "Físico", "Prioridade"]}
+                vazio="Nenhum lote ativo com saldo neste filtro."
+                dados={lotes.map((item) => ({
+                  id: item.id,
+                  selecionado: lote?.id === item.id,
+                  celulas: [
+                    <button
+                      type="button"
+                      aria-pressed={lote?.id === item.id}
+                      className="e02-7-azul"
+                      style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750 }}
+                      onClick={() => setSelecao(item.id)}
+                    >
+                      {item.codigo}
+                    </button>,
+                    item.sabor.nome,
+                    formatoData(item.validade),
+                    item.restante + " un.",
+                    item.validade && item.validade < hoje
+                      ? <SeloE02 tom="vermelho">Vencido</SeloE02>
+                      : proximoVencimento(item.validade)
+                        ? <SeloE02 tom="ouro">Validade próxima</SeloE02>
+                        : item.validade
+                          ? <SeloE02 tom="verde">Válido</SeloE02>
+                          : <SeloE02 tom="cinza">Sem validade</SeloE02>,
+                  ],
+                }))}
+              />
+            </div>
+          </PainelE02>
+          <aside className="e02-7-detalhe">
+            {lote ? (
+              <PainelE02 icone={ClipboardList} titulo={"Lote " + lote.codigo} descricao={lote.sabor.nome}>
+                <DetalheCabecalhoE02
+                  titulo={lote.codigo}
+                  subtitulo={lote.sabor.nome}
+                  avatar={<Package size={28} aria-hidden />}
+                  selos={
+                    <SeloE02 tom={lote.validade && lote.validade < hoje ? "vermelho" : proximoVencimento(lote.validade) ? "ouro" : "verde"}>
+                      {lote.validade && lote.validade < hoje ? "Vencido" : proximoVencimento(lote.validade) ? "Validade próxima" : "Válido"}
+                    </SeloE02>
+                  }
+                  acoes={
+                    <Button className="e02-7-btn e02-7-btn-ouro e02-7-btn-mini" onClick={abrirMovimentos}>
+                      Ver movimentações
+                    </Button>
+                  }
+                />
+                <SecaoDetalheE02 icone={CalendarDays} titulo="Validade e saldo">
+                  <ListaInfoE02
+                    itens={[
+                      ["Validade", formatoData(lote.validade)],
+                      ["Físico no lote", lote.restante + " un."],
+                    ]}
+                  />
+                </SecaoDetalheE02>
+                <SecaoDetalheE02 icone={Package} titulo="Saldos do sabor">
+                  {detalhes(lote.sabor)}
+                </SecaoDetalheE02>
+                <p className="e02-7-texto-apoio">A reserva consultada é por sabor.</p>
+              </PainelE02>
+            ) : (
+              <VazioE02>Nenhum lote disponível para detalhar.</VazioE02>
+            )}
+          </aside>
         </div>
       </div>
     );
@@ -395,45 +460,66 @@ export function EstoqueVisualV01({
   if (visao === "Reservas") {
     const reserva = reservas.find((item) => item.id === selecao) ?? reservas[0];
     return (
-      <div className="space-y-3">
-        <div className="visual-v01-cards">
-          <IndicadorVisual
-            icone={LockKeyhole}
-            titulo="Unidades reservadas"
-            valor={totalReservado + " un."}
-          />
-          <IndicadorVisual icone={Package} titulo="Físico por sabor" valor={totalFisico + " un."} />
+      <div className="e02-7-empilhado">
+        <div className="e02-7-kpis">
+          <IndicadorE02 icone={LockKeyhole} rotulo="Unidades reservadas" valor={totalReservado + " un."} detalhe="Comprometidas com pedidos" tom="ouro" />
+          <IndicadorE02 icone={Package} rotulo="Físico por sabor" valor={totalFisico + " un."} detalhe="Saldo físico total" tom="azul" />
+          <IndicadorE02 icone={CheckCircle2} rotulo="Disponível para venda" valor={Math.max(0, totalFisico - totalReservado) + " un."} detalhe="Físico menos reservas" tom="verde" />
+          <IndicadorE02 icone={ClipboardList} rotulo="Reservas ativas" valor={reservas.length} detalhe="Pedidos com saldo pendente" tom="cinza" />
         </div>
-        <div className="visual-v01-grade">
-          <PainelVisual icone={LockKeyhole} titulo="Reservas por pedido e sabor">
-            {filtro}
-            <Tabela
-              colunas={["Pedido", "Sabor", "Reservado", "Consumido", "Pendente"]}
-              vazio="Nenhuma reserva ativa neste filtro."
-              dados={reservas.map((item) => ({
-                id: item.id,
-                celulas: [
-                  <button
-                    type="button"
-                    aria-pressed={reserva?.id === item.id}
-                    className="font-bold"
-                    onClick={() => setSelecao(item.id)}
-                  >
-                    {item.pedido}
-                  </button>,
-                  item.sabor.nome,
-                  item.quantidade,
-                  item.consumido,
-                  item.pendente,
-                ],
-              }))}
-            />
-          </PainelVisual>
-          {reserva && (
-            <PainelVisual icone={ClipboardList} titulo={reserva.pedido}>
-              {detalhes(reserva.sabor)}
-            </PainelVisual>
-          )}
+        <div className="e02-7-grade">
+          <PainelE02 icone={LockKeyhole} titulo={`Reservas por pedido e sabor (${reservas.length})`} descricao="Selecione uma reserva para conferir o compromisso.">
+            <div className="e02-7-empilhado">
+              <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
+              <Tabela
+                colunas={["Pedido", "Sabor", "Reservado", "Consumido", "Pendente"]}
+                vazio="Nenhuma reserva ativa neste filtro."
+                dados={reservas.map((item) => ({
+                  id: item.id,
+                  selecionado: reserva?.id === item.id,
+                  celulas: [
+                    <button
+                      type="button"
+                      aria-pressed={reserva?.id === item.id}
+                      className="e02-7-azul"
+                      style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750 }}
+                      onClick={() => setSelecao(item.id)}
+                    >
+                      {item.pedido}
+                    </button>,
+                    item.sabor.nome,
+                    item.quantidade,
+                    item.consumido,
+                    <b className={item.pendente > 0 ? "e02-7-ouro" : "e02-7-verde"}>{item.pendente}</b>,
+                  ],
+                }))}
+              />
+            </div>
+          </PainelE02>
+          <aside className="e02-7-detalhe">
+            {reserva ? (
+              <PainelE02 icone={ClipboardList} titulo={reserva.pedido} descricao={reserva.sabor.nome}>
+                <DetalheCabecalhoE02
+                  titulo={reserva.pedido}
+                  subtitulo={reserva.sabor.nome}
+                  avatar={<LockKeyhole size={28} aria-hidden />}
+                  selos={<SeloE02 tom="ouro">Reserva ativa</SeloE02>}
+                />
+                <ListaInfoE02
+                  itens={[
+                    ["Reservado", reserva.quantidade + " un."],
+                    ["Consumido", reserva.consumido + " un."],
+                    ["Pendente", reserva.pendente + " un."],
+                  ]}
+                />
+                <SecaoDetalheE02 icone={Package} titulo="Saldos do sabor">
+                  {detalhes(reserva.sabor)}
+                </SecaoDetalheE02>
+              </PainelE02>
+            ) : (
+              <VazioE02>Nenhuma reserva ativa para detalhar.</VazioE02>
+            )}
+          </aside>
         </div>
       </div>
     );
@@ -452,7 +538,7 @@ export function EstoqueVisualV01({
         acoes={
           podeMovimentar && (visao === "Perdas" || visao === "Inventário") ? (
             <Button
-              className="visual-v01-acao"
+              className="e02-7-btn e02-7-btn-ouro"
               onClick={visao === "Perdas" ? abrirPerda : abrirInventario}
             >
               {visao === "Perdas" ? "Registrar perda" : "Abrir inventário"}
@@ -472,49 +558,62 @@ export function EstoqueVisualV01({
     const escolhido = itens.find((sabor) => sabor.chave === selecao) ?? itens[0];
     const semMinimo = pendencias.filter((sabor) => sabor.produto!.minimo <= 0).length;
     return (
-      <div className="space-y-3">
-        <div className="visual-v01-cards">
-          <IndicadorVisual
-            icone={TriangleAlert}
-            titulo="Abaixo do mínimo"
-            valor={pendencias.length - semMinimo}
-          />
-          <IndicadorVisual icone={ClipboardList} titulo="Sem mínimo" valor={semMinimo} />
+      <div className="e02-7-empilhado">
+        <div className="e02-7-kpis">
+          <IndicadorE02 icone={TriangleAlert} rotulo="Abaixo do mínimo" valor={pendencias.length - semMinimo} detalhe="Precisam de reposição" tom="vermelho" />
+          <IndicadorE02 icone={ClipboardList} rotulo="Sem mínimo" valor={semMinimo} detalhe="Cadastro incompleto" tom="ouro" />
+          <IndicadorE02 icone={Package} rotulo="Sabores monitorados" valor={linhas.length} detalhe="Catálogo oficial" tom="azul" />
+          <IndicadorE02 icone={CheckCircle2} rotulo="Acima do mínimo" valor={Math.max(0, linhas.length - pendencias.length)} detalhe="Sem ação necessária" tom="verde" />
         </div>
-        <div className="visual-v01-grade">
-          <PainelVisual icone={Package} titulo="Sabores para revisão">
-            {filtro}
-            <Tabela
-              colunas={["Sabor", "Físico", "Reservado", "Disponível", "Mínimo", "Situação"]}
-              vazio="Nenhum sabor para revisão neste filtro."
-              dados={itens.map(({ chave, nome, produto }) => ({
-                id: chave,
-                celulas: [
-                  <button
-                    type="button"
-                    className="text-left font-bold"
-                    aria-pressed={escolhido?.chave === chave}
-                    onClick={() => setSelecao(chave)}
-                  >
-                    {nome}
-                  </button>,
-                  produto?.fisico,
-                  produto?.reservado,
-                  produto?.disponivel,
-                  produto?.minimo || "—",
-                  produto?.minimo ? "Abaixo do mínimo" : "Sem mínimo",
-                ],
-              }))}
-            />
-          </PainelVisual>
-          {escolhido && (
-            <PainelVisual icone={ClipboardList} titulo={escolhido.nome}>
-              {detalhes(escolhido)}
-              <Button variant="outline" onClick={() => abrirProduto(escolhido.chave)}>
-                Ver detalhes do sabor
-              </Button>
-            </PainelVisual>
-          )}
+        <div className="e02-7-grade">
+          <PainelE02 icone={Package} titulo={`Sabores para revisão (${itens.length})`} descricao="Somente itens com estoque mínimo configurado ou abaixo dele.">
+            <div className="e02-7-empilhado">
+              <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
+              <Tabela
+                colunas={["Sabor", "Físico", "Reservado", "Disponível", "Mínimo", "Situação"]}
+                vazio="Nenhum sabor para revisão neste filtro."
+                minimo={680}
+                dados={itens.map(({ chave, nome, produto }) => ({
+                  id: chave,
+                  selecionado: escolhido?.chave === chave,
+                  celulas: [
+                    <button
+                      type="button"
+                      className="e02-7-azul"
+                      style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750, textAlign: "left" }}
+                      aria-pressed={escolhido?.chave === chave}
+                      onClick={() => setSelecao(chave)}
+                    >
+                      {nome}
+                    </button>,
+                    produto?.fisico,
+                    produto?.reservado,
+                    produto?.disponivel,
+                    produto?.minimo || "—",
+                    produto?.minimo ? <SeloE02 tom="ouro">Abaixo do mínimo</SeloE02> : <SeloE02 tom="cinza">Sem mínimo</SeloE02>,
+                  ],
+                }))}
+              />
+            </div>
+          </PainelE02>
+          <aside className="e02-7-detalhe">
+            {escolhido ? (
+              <PainelE02 icone={ClipboardList} titulo={escolhido.nome} descricao="Saldo do sabor selecionado.">
+                <DetalheCabecalhoE02
+                  titulo={escolhido.nome}
+                  subtitulo="Revisão de estoque mínimo"
+                  avatar={<Package size={28} aria-hidden />}
+                  selos={<SeloE02 tom={escolhido.produto?.minimo ? "ouro" : "cinza"}>{escolhido.produto?.minimo ? "Abaixo do mínimo" : "Sem mínimo"}</SeloE02>}
+                />
+                {detalhes(escolhido)}
+                <Button variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => abrirProduto(escolhido.chave)}>
+                  Ver detalhes do sabor
+                </Button>
+              </PainelE02>
+            ) : (
+              <VazioE02>Nenhum sabor pendente de reposição.</VazioE02>
+            )}
+          </aside>
         </div>
       </div>
     );
@@ -524,106 +623,112 @@ export function EstoqueVisualV01({
   const idSelecionado = produtoEscolhido || vinculoAtual?.produtoId || "";
   const vinculados = linhas.filter(confirmado).length;
   return (
-    <div className="space-y-3">
-      <div className="visual-v01-cards">
-        <IndicadorVisual icone={Package} titulo="Sabores do catálogo" valor={linhas.length} />
-        <IndicadorVisual icone={Link2} titulo="Vínculos confirmados" valor={vinculados} />
-        <IndicadorVisual
-          icone={TriangleAlert}
-          titulo="A revisar"
-          valor={linhas.length - vinculados}
-        />
+    <div className="e02-7-empilhado">
+      <div className="e02-7-kpis">
+        <IndicadorE02 icone={Package} rotulo="Sabores do catálogo" valor={linhas.length} detalhe="Base canônica oficial" tom="ouro" />
+        <IndicadorE02 icone={Link2} rotulo="Vínculos confirmados" valor={vinculados} detalhe="Produto comercial associado" tom="verde" />
+        <IndicadorE02 icone={TriangleAlert} rotulo="A revisar" valor={linhas.length - vinculados} detalhe="Confirmação manual pendente" tom="vermelho" />
+        <IndicadorE02 icone={ClipboardList} rotulo="Produtos candidatos" valor={produtosParaVinculo.length} detalhe="Disponíveis para vínculo" tom="azul" />
       </div>
-      <div className="visual-v01-grade">
-        <PainelVisual icone={ClipboardList} titulo="Vínculos entre catálogo e estoque">
-          {filtro}
-          <p className="text-sm text-muted-foreground">
-            Vínculos não são criados automaticamente. A confirmação operacional depende do contrato
-            de vínculos autorizado; esta tela apenas localiza o produto comercial candidato.
-          </p>
-          <Tabela
-            colunas={["Sabor", "Produto cadastrado", "Situação"]}
-            vazio="Nenhum sabor neste filtro."
-            dados={porSabor.map((sabor) => ({
-              id: sabor.chave,
-              celulas: [
-                <button
-                  type="button"
-                  className="text-left font-bold"
-                  aria-pressed={escolhida?.chave === sabor.chave}
-                  onClick={() => setSelecao(sabor.chave)}
+      <div className="e02-7-grade">
+        <PainelE02 icone={ClipboardList} titulo={`Vínculos entre catálogo e estoque (${porSabor.length})`} descricao="Vínculos não são criados automaticamente.">
+          <div className="e02-7-empilhado">
+            <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
+            <AvisoE02 tom="ouro" icone={TriangleAlert}>
+              A confirmação operacional depende do contrato de vínculos autorizado; esta tela apenas localiza o produto comercial candidato.
+            </AvisoE02>
+            <Tabela
+              colunas={["Sabor", "Produto cadastrado", "Situação"]}
+              vazio="Nenhum sabor neste filtro."
+              dados={porSabor.map((sabor) => ({
+                id: sabor.chave,
+                selecionado: escolhida?.chave === sabor.chave,
+                celulas: [
+                  <button
+                    type="button"
+                    className="e02-7-azul"
+                    style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750, textAlign: "left" }}
+                    aria-pressed={escolhida?.chave === sabor.chave}
+                    onClick={() => setSelecao(sabor.chave)}
+                  >
+                    {sabor.nome}
+                  </button>,
+                  confirmado(sabor) ? sabor.produto?.nome : "—",
+                  confirmado(sabor) ? <SeloE02 tom="verde" icone={CheckCircle2}>Confirmado</SeloE02> : <SeloE02 tom="ouro" icone={TriangleAlert}>Pendente</SeloE02>,
+                ],
+              }))}
+            />
+          </div>
+        </PainelE02>
+        <aside className="e02-7-detalhe">
+          {escolhida ? (
+            <PainelE02 icone={Link2} titulo={escolhida.nome} descricao="Confirmação manual por chave canônica.">
+              <DetalheCabecalhoE02
+                titulo={escolhida.nome}
+                subtitulo="Identidade oficial do sabor"
+                avatar={<Link2 size={28} aria-hidden />}
+                selos={
+                  <SeloE02 tom={confirmado(escolhida) ? "verde" : "ouro"} icone={confirmado(escolhida) ? CheckCircle2 : TriangleAlert}>
+                    {confirmado(escolhida) ? "Vinculado" : "Pendente"}
+                  </SeloE02>
+                }
+              />
+              <ListaInfoE02
+                itens={[
+                  ["Produto cadastrado", confirmado(escolhida) ? escolhida.produto?.nome : "—"],
+                  ["Vínculo de estoque", confirmado(escolhida) ? "Confirmado" : "Pendente"],
+                  ["Chave canônica", <code>{escolhida.chave}</code>],
+                ]}
+              />
+              <SecaoDetalheE02 icone={Link2} titulo="Confirmar vínculo manual">
+                <p className="e02-7-texto-apoio">
+                  Nenhum nome é vinculado automaticamente. Selecione o produto comercial correspondente.
+                </p>
+                <select
+                  aria-label={`Produto comercial para ${escolhida.nome}`}
+                  value={idSelecionado}
+                  onChange={(event) => setProdutoEscolhido(event.target.value)}
+                  className="e02-7-select"
                 >
-                  {sabor.nome}
-                </button>,
-                confirmado(sabor) ? sabor.produto?.nome : "—",
-                confirmado(sabor) ? "Confirmado" : "Pendente",
-              ],
-            }))}
-          />
-        </PainelVisual>
-        {escolhida && (
-          <PainelVisual icone={Link2} titulo={escolhida.nome}>
-            <dl className="visual-v01-detalhes">
-              <div>
-                <dt>Produto cadastrado</dt>
-                <dd>{confirmado(escolhida) ? escolhida.produto?.nome : "—"}</dd>
+                  <option value="">Selecione o produto comercial</option>
+                  {produtosParaVinculo.map((produto) => (
+                    <option key={produto.id} value={produto.id}>
+                      {produto.nome}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="outline"
+                  className="e02-7-btn e02-7-btn-mini"
+                  disabled={!idSelecionado || !onConfirmarVinculo}
+                  onClick={() => {
+                    const produto = produtosParaVinculo.find((item) => item.id === idSelecionado);
+                    if (!produto || !onConfirmarVinculo) return;
+                    onConfirmarVinculo({
+                      chave: escolhida.chave,
+                      produtoId: produto.id,
+                      nomeProduto: produto.nome,
+                      origem: "manual",
+                    });
+                    setProdutoEscolhido("");
+                  }}
+                >
+                  Confirmar vínculo manual
+                </Button>
+              </SecaoDetalheE02>
+              <div className="e02-7-form-acoes">
+                <Button variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => abrirProduto(escolhida.chave)}>
+                  Ver detalhes do sabor
+                </Button>
+                <Button variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => abrirCadastroVinculos(escolhida.nome)}>
+                  Localizar produto comercial
+                </Button>
               </div>
-              <div>
-                <dt>Vínculo de estoque</dt>
-                <dd>{confirmado(escolhida) ? "Confirmado" : "Pendente"}</dd>
-              </div>
-              <div>
-                <dt>Chave canônica</dt>
-                <dd>
-                  <code>{escolhida.chave}</code>
-                </dd>
-              </div>
-            </dl>
-            <div className="space-y-2 rounded-md border border-border/60 bg-background/40 p-2">
-              <p className="text-xs text-muted-foreground">
-                Confirmação manual por chave canônica. Nenhum nome é vinculado automaticamente.
-              </p>
-              <select
-                aria-label={`Produto comercial para ${escolhida.nome}`}
-                value={idSelecionado}
-                onChange={(event) => setProdutoEscolhido(event.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              >
-                <option value="">Selecione o produto comercial</option>
-                {produtosParaVinculo.map((produto) => (
-                  <option key={produto.id} value={produto.id}>
-                    {produto.nome}
-                  </option>
-                ))}
-              </select>
-              <Button
-                variant="outline"
-                disabled={!idSelecionado || !onConfirmarVinculo}
-                onClick={() => {
-                  const produto = produtosParaVinculo.find((item) => item.id === idSelecionado);
-                  if (!produto || !onConfirmarVinculo) return;
-                  onConfirmarVinculo({
-                    chave: escolhida.chave,
-                    produtoId: produto.id,
-                    nomeProduto: produto.nome,
-                    origem: "manual",
-                  });
-                  setProdutoEscolhido("");
-                }}
-              >
-                Confirmar vínculo manual
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => abrirProduto(escolhida.chave)}>
-                Ver detalhes do sabor
-              </Button>
-              <Button variant="outline" onClick={() => abrirCadastroVinculos(escolhida.nome)}>
-                Localizar produto comercial
-              </Button>
-            </div>
-          </PainelVisual>
-        )}
+            </PainelE02>
+          ) : (
+            <VazioE02>Selecione um sabor para conferir o vínculo.</VazioE02>
+          )}
+        </aside>
       </div>
     </div>
   );

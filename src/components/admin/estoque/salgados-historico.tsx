@@ -2,8 +2,17 @@ import { useState, type ReactNode } from "react";
 import { ClipboardList, Clock, History, Package, TriangleAlert } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
-import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
+import {
+  BarraFiltrosE02,
+  CampoE02,
+  DetalheCabecalhoE02,
+  IndicadorE02,
+  ListaInfoE02,
+  PainelE02,
+  SecaoDetalheE02,
+  SeloE02,
+  VazioE02,
+} from "@/components/admin/e02-7-layout";
 
 const operacoes = {
   entrada_manual: "Entrada",
@@ -113,11 +122,10 @@ export function HistoricoSalgados({
       setter(event.target.value);
     };
   const listagem = (
-    <>
-      <div className="est-dialog-grid">
-        <label>
-          Sabor
-          <select value={sabor} onChange={alterar(setSabor)}>
+    <div className="e02-7-empilhado">
+      <BarraFiltrosE02>
+        <CampoE02 rotulo="Sabor">
+          <select aria-label="Filtrar histórico por sabor" value={sabor} onChange={alterar(setSabor)}>
             <option value="">Todos os sabores disponíveis</option>
             {produtos.map((p) => (
               <option key={p.id} value={p.id}>
@@ -125,10 +133,9 @@ export function HistoricoSalgados({
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Operação
-          <select value={operacao} onChange={alterar(setOperacao)}>
+        </CampoE02>
+        <CampoE02 rotulo="Operação">
+          <select aria-label="Filtrar histórico por operação" value={operacao} onChange={alterar(setOperacao)}>
             <option value="">Todas</option>
             {Object.entries(operacoes).map(([id, label]) => (
               <option key={id} value={id}>
@@ -136,77 +143,78 @@ export function HistoricoSalgados({
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          Código exato do lote
+        </CampoE02>
+        <CampoE02 rotulo="Código exato do lote">
           <input value={lote} onChange={alterar(setLote)} />
-        </label>
-        <label>
-          Nome do responsável
+        </CampoE02>
+        <CampoE02 rotulo="Nome do responsável">
           <input value={responsavel} onChange={alterar(setResponsavel)} />
-        </label>
-        <label>
-          De
+        </CampoE02>
+        <CampoE02 rotulo="De">
           <input type="date" value={inicio} onChange={alterar(setInicio)} />
-        </label>
-        <label>
-          Até
+        </CampoE02>
+        <CampoE02 rotulo="Até">
           <input type="date" value={fim} onChange={alterar(setFim)} />
-        </label>
-      </div>
-      {invalido && <p role="alert">A data inicial deve preceder a data final.</p>}
-      {resultado.isFetching && <p role="status">Carregando histórico…</p>}
+        </CampoE02>
+      </BarraFiltrosE02>
+      {invalido && <p role="alert" className="e02-7-vermelho">A data inicial deve preceder a data final.</p>}
+      {resultado.isFetching && <p role="status" className="e02-7-suave">Carregando histórico…</p>}
       {resultado.isError && (
-        <p role="alert">
+        <p role="alert" className="e02-7-vermelho">
           Não foi possível consultar o histórico.{" "}
           <button onClick={() => void resultado.refetch()}>Tentar novamente</button>
         </p>
       )}
       {!invalido && (!ids.length || resultado.isSuccess) && (
-        <DarkTable
-          className="est-dialog-tabela"
-          colunas={[
-            "Data e hora",
-            "Sabor",
-            "Lote",
-            "Operação",
-            "Quantidade",
-            "Saldo",
-            "Responsável",
-            "Observações",
-          ]}
-          vazio={!movimentos.length ? "Nenhuma movimentação encontrada." : undefined}
-        >
-          {registrosPagina.map((m) => (
-            <DarkTableRow key={m.id}>
-              <td>{painel ? (
-                <button type="button" className="text-left font-semibold" aria-pressed={m.id === selecionado?.id}
-                  onClick={() => setMovimentoId(m.id)}>{dataHora.format(new Date(m.created_at))}</button>
-              ) : dataHora.format(new Date(m.created_at))}</td>
-              <td>{produtos.find((p) => p.id === m.produto_id)?.nome ?? "Sabor indisponível"}</td>
-              <td>{m.lotes?.codigo ?? "—"}</td>
-              <td>{operacoes[m.tipo] ?? m.tipo}</td>
-              <td>{m.quantidade}</td>
-              <td>
-                {m.saldo_anterior} → {m.saldo_posterior}
-              </td>
-              <td>{(m.usuario_id && resultado.data?.nomes.get(m.usuario_id)) || "—"}</td>
-              <td>{m.observacao || "—"}</td>
-            </DarkTableRow>
-          ))}
-        </DarkTable>
-      )}
-      {(pagina > 0 || movimentos.length > 25) && (
-        <div className="est-dialog-acoes">
-          <button disabled={!pagina} onClick={() => setPagina(pagina - 1)}>
-            Anterior
-          </button>
-          <button disabled={movimentos.length <= 25} onClick={() => setPagina(pagina + 1)}>
-            Próxima
-          </button>
+        <div className="est-dialog-tabela e02-7-tabela-rolagem">
+          {registrosPagina.length ? (
+            <table className="e02-7-tabela" style={{ minWidth: 1050 }}>
+              <thead>
+                <tr>
+                  {["Data e hora", "Sabor", "Lote", "Operação", "Quantidade", "Saldo", "Responsável", "Observações"].map((coluna) => (
+                    <th key={coluna} scope="col">{coluna}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {registrosPagina.map((m) => (
+                  <tr key={m.id} data-selecionado={m.id === selecionado?.id ? "true" : undefined}>
+                    <td>
+                      {painel ? (
+                        <button type="button" className="e02-7-azul" style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 700, textAlign: "left" }} aria-pressed={m.id === selecionado?.id}
+                          onClick={() => setMovimentoId(m.id)}>{dataHora.format(new Date(m.created_at))}</button>
+                      ) : dataHora.format(new Date(m.created_at))}
+                    </td>
+                    <td>{produtos.find((p) => p.id === m.produto_id)?.nome ?? "Sabor indisponível"}</td>
+                    <td>{m.lotes?.codigo ?? "—"}</td>
+                    <td>{operacoes[m.tipo] ?? m.tipo}</td>
+                    <td>{m.quantidade}</td>
+                    <td>{m.saldo_anterior} → {m.saldo_posterior}</td>
+                    <td>{(m.usuario_id && resultado.data?.nomes.get(m.usuario_id)) || "—"}</td>
+                    <td className="e02-7-suave">{m.observacao || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <VazioE02>Nenhuma movimentação encontrada.</VazioE02>
+          )}
         </div>
       )}
-    </>
+      {(pagina > 0 || movimentos.length > 25) && (
+        <div className="e02-7-rodape-tabela">
+          <span>Página {pagina + 1} · até 25 eventos por página</span>
+          <div className="e02-7-rodape-controles">
+            <button type="button" className="e02-7-btn e02-7-btn-mini" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>
+              Anterior
+            </button>
+            <button type="button" className="e02-7-btn e02-7-btn-mini" disabled={movimentos.length <= 25} onClick={() => setPagina(pagina + 1)}>
+              Próxima
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
   if (!painel) return listagem;
 
@@ -217,35 +225,62 @@ export function HistoricoSalgados({
   const totalPerdas = painel === "Perdas" && operacao === "perda"
     ? registrosPagina.reduce((total, movimento) => total + Math.abs(movimento.quantidade), 0)
     : undefined;
+  const ultimo = registrosPagina[0];
   return (
-    <div className="space-y-3">
-      <div className="visual-v01-cards">
-        <IndicadorVisual icone={History} titulo="Eventos nesta página" valor={pronto ? registrosPagina.length : "—"} />
+    <div className="e02-7-empilhado">
+      <div className="visual-v01-cards e02-7-kpis">
+        <IndicadorE02 icone={History} rotulo="Eventos nesta página" valor={pronto ? registrosPagina.length : "—"} detalhe={operacao ? operacoes[operacao as keyof typeof operacoes] : "Todas as operações"} tom="ouro" />
         {totalPerdas !== undefined ? (
-          <IndicadorVisual icone={TriangleAlert} titulo="Perdas nesta página" valor={pronto ? totalPerdas + " un." : "—"} />
+          <IndicadorE02 icone={TriangleAlert} rotulo="Perdas nesta página" valor={pronto ? totalPerdas + " un." : "—"} detalhe="Somatório absoluto" tom="vermelho" />
         ) : (
-          <IndicadorVisual icone={Package} titulo="Lote em detalhe" valor={selecionado?.lotes?.codigo ?? "—"} />
+          <IndicadorE02 icone={Package} rotulo="Lote em detalhe" valor={selecionado?.lotes?.codigo ?? "—"} detalhe="Evento selecionado" tom="azul" />
         )}
-        <IndicadorVisual icone={Clock} titulo="Evento mais recente da página"
-          valor={registrosPagina[0] ? dataHora.format(new Date(registrosPagina[0].created_at)) : "—"} />
+        <IndicadorE02 icone={Clock} rotulo="Evento mais recente da página"
+          valor={ultimo ? dataHora.format(new Date(ultimo.created_at)) : "—"} detalhe="Data e hora de Brasília" tom="verde" />
+        <IndicadorE02 icone={ClipboardList} rotulo="Página consultada" valor={pagina + 1} detalhe="Até 25 eventos por página" tom="cinza" />
       </div>
-      <div className="visual-v01-grade">
-        <PainelVisual titulo={titulo} icone={History}>{listagem}</PainelVisual>
-        <PainelVisual titulo={painel === "Perdas" ? "Conferência de perda"
-          : painel === "Inventário" ? "Conferência de inventário" : "Detalhe do evento"} icone={ClipboardList}>
-          {selecionado ? (
-            <dl className="visual-v01-detalhes">
-              <div><dt>Movimento</dt><dd>{operacoes[selecionado.tipo] ?? selecionado.tipo}</dd></div>
-              <div><dt>Sabor</dt><dd>{produtos.find((produto) => produto.id === selecionado.produto_id)?.nome ?? "—"}</dd></div>
-              <div><dt>Lote</dt><dd>{selecionado.lotes?.codigo ?? "—"}</dd></div>
-              <div><dt>Quantidade</dt><dd>{selecionado.quantidade} un.</dd></div>
-              <div><dt>Saldo antes → depois</dt><dd>{selecionado.saldo_anterior} → {selecionado.saldo_posterior}</dd></div>
-              <div><dt>Responsável</dt><dd>{(selecionado.usuario_id && resultado.data?.nomes.get(selecionado.usuario_id)) || "—"}</dd></div>
-              <div><dt>Observações</dt><dd>{selecionado.observacao || "—"}</dd></div>
-            </dl>
-          ) : <p className="text-muted-foreground">Nenhum movimento selecionado.</p>}
-          {acoes}
-        </PainelVisual>
+      <div className="e02-7-grade">
+        <PainelE02 icone={History} titulo={titulo} descricao="Filtros combinam sabor, operação, lote, responsável e período.">
+          {listagem}
+        </PainelE02>
+        <aside className="e02-7-detalhe">
+          <PainelE02
+            icone={ClipboardList}
+            titulo={painel === "Perdas" ? "Conferência de perda"
+              : painel === "Inventário" ? "Conferência de inventário" : "Detalhe do evento"}
+            descricao="Registro selecionado na tabela."
+          >
+            {selecionado ? (
+              <div className="e02-7-empilhado">
+                <DetalheCabecalhoE02
+                  titulo={operacoes[selecionado.tipo] ?? selecionado.tipo}
+                  subtitulo={produtos.find((produto) => produto.id === selecionado.produto_id)?.nome ?? "—"}
+                  avatar={<History size={28} aria-hidden />}
+                  selos={
+                    <SeloE02 tom={selecionado.tipo === "perda" || selecionado.tipo === "vencimento" ? "vermelho" : "azul"}>
+                      {selecionado.tipo === "perda" ? "Perda" : "Movimentação"}
+                    </SeloE02>
+                  }
+                />
+                <ListaInfoE02
+                  itens={[
+                    ["Data e hora", dataHora.format(new Date(selecionado.created_at))],
+                    ["Lote", selecionado.lotes?.codigo ?? "—"],
+                    ["Quantidade", `${selecionado.quantidade} un.`],
+                    ["Saldo antes → depois", `${selecionado.saldo_anterior} → ${selecionado.saldo_posterior}`],
+                    ["Responsável", (selecionado.usuario_id && resultado.data?.nomes.get(selecionado.usuario_id)) || "—"],
+                  ]}
+                />
+                <SecaoDetalheE02 icone={ClipboardList} titulo="Observações">
+                  <p className="e02-7-texto-apoio">{selecionado.observacao || "Sem observações registradas."}</p>
+                </SecaoDetalheE02>
+                {acoes}
+              </div>
+            ) : (
+              <VazioE02>Nenhum movimento selecionado.</VazioE02>
+            )}
+          </PainelE02>
+        </aside>
       </div>
     </div>
   );

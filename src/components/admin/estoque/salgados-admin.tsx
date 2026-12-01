@@ -44,6 +44,7 @@ import {
 import { EstoqueCategorias, FotoSabor, formatarQuantidade } from "./salgados-categorias";
 import { HistoricoSalgados } from "./salgados-historico";
 import { EstoqueVisualV01, visoesEstoque, type VisaoEstoque } from "./salgados-visual-v01";
+import { AbasE02, CabecalhoE02 } from "@/components/admin/e02-7-layout";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import { OrganizadorSabores } from "./salgados-organizador";
 import "./salgados-admin.css";
@@ -538,54 +539,39 @@ export function SalgadosAdmin({
           : "neia-a01 est-salgados-painel visual-v01 e02-7-paleta"
       }
     >
-      <header className="neia-a01-cabecalho">
-        <div className="est-salgados-titulo">
-          <span>
-            <Snowflake size={26} aria-hidden />
-          </span>
-          <div>
-            <h1>
-              {visao === "Visão geral" ? "Estoque de Salgados" : "Estoque de Salgados — " + visao}
-            </h1>
-            <p>Controle por sabor, lotes, reservas e movimentações.</p>
+      <CabecalhoE02
+        icone={Snowflake}
+        titulo={visao === "Visão geral" ? "Estoque de Salgados" : "Estoque de Salgados — " + visao}
+        descricao="Controle por sabor, lotes, reservas e movimentações."
+        acoes={
+          <div className="est-salgados-cabecalho-acoes">
+            <button className="e02-7-btn e02-7-btn-ouro" onClick={() => abrir("entrada")}>
+              <Plus size={19} /> Entrada de estoque
+            </button>
+            <button className="e02-7-btn e02-7-btn-ouro" onClick={() => abrir("perda")}>
+              <MinusCircle size={17} /> Registrar perda
+            </button>
+            <button className="e02-7-btn" onClick={() => abrir("ajuste")}>
+              <ClipboardList size={17} /> Inventário
+            </button>
+            <button className="e02-7-btn" onClick={() => abrirHistorico()}>
+              <History size={17} /> Histórico
+            </button>
+            {admin && (
+              <button className="e02-7-btn" onClick={() => setOrganizando(true)}>
+                <ListOrdered size={17} /> Organizar sabores
+              </button>
+            )}
           </div>
-        </div>
-        <div className="est-salgados-cabecalho-acoes">
-          <button className="neia-a01-dourado" onClick={() => abrir("entrada")}>
-            <Plus size={19} /> Entrada de estoque
-          </button>
-          <button className="neia-a01-dourado" onClick={() => abrir("perda")}>
-            <MinusCircle size={17} /> Registrar perda
-          </button>
-          <button className="neia-a01-dourado" onClick={() => abrir("ajuste")}>
-            <ClipboardList size={17} /> Inventário
-          </button>
-          <button className="neia-a01-dourado" onClick={() => abrirHistorico()}>
-            <History size={17} /> Histórico
-          </button>
-          {admin && (
-            <button className="neia-a01-dourado" onClick={() => setOrganizando(true)}>
-              <ListOrdered size={17} /> Organizar sabores
-            </button>
-          )}
-        </div>
-      </header>
+        }
+      />
       {!ehModoDemo() && (
-        <nav
-          className="visual-v01 visual-v01-abas est-salgados-abas-v01"
-          aria-label="Visões do estoque"
-        >
-          {visoesEstoque.map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-current={item === visao ? "page" : undefined}
-              onClick={() => setVisao(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </nav>
+        <AbasE02
+          abas={visoesEstoque}
+          ativa={visao}
+          ariaLabel="Visões do estoque"
+          onSelecionar={(item) => setVisao(item as VisaoEstoque)}
+        />
       )}
       {isPending && <p role="status">Carregando estoque e reservas…</p>}
       {isError && (
