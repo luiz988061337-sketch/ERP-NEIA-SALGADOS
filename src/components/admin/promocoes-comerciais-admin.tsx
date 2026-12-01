@@ -1,12 +1,34 @@
-import { useState } from "react";
-import { Pencil, TicketPercent } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  Pencil,
+  SearchX,
+  TicketPercent,
+  TriangleAlert,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { brl } from "@/lib/format";
 import { isPromoAtiva } from "@/lib/catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PainelVisual } from "@/components/admin/visual-v01";
+import {
+  BarraFiltrosE02,
+  BuscaE02,
+  CampoE02,
+  DetalheCabecalhoE02,
+  IndicadorE02,
+  ListaInfoE02,
+  PaginacaoE02,
+  PainelE02,
+  SecaoDetalheE02,
+  SeloE02,
+  SelectE02,
+  VazioE02,
+  usePaginacao,
+} from "@/components/admin/e02-7-layout";
 
 type ProdutoPromocao = {
   id: string;
@@ -19,6 +41,31 @@ type ProdutoPromocao = {
   disponivel?: boolean | null;
 };
 
+type SituacaoPromocao = "ativa" | "fora" | "inativa" | "sem-preco" | "indisponivel";
+
+function situacaoPromocao(produto: ProdutoPromocao): SituacaoPromocao {
+  if (produto.promo_ativo === false) return "inativa";
+  if (produto.disponivel === false) return "indisponivel";
+  if (produto.preco_promocional == null) return "sem-preco";
+  return isPromoAtiva(produto) ? "ativa" : "fora";
+}
+
+const ROTULO_SITUACAO: Record<SituacaoPromocao, string> = {
+  ativa: "Ativa",
+  fora: "Fora do período",
+  inativa: "Promoção inativa",
+  "sem-preco": "Sem preço promocional",
+  indisponivel: "Produto indisponível",
+};
+
+const TOM_SITUACAO: Record<SituacaoPromocao, "verde" | "ouro" | "cinza" | "vermelho"> = {
+  ativa: "verde",
+  fora: "ouro",
+  inativa: "cinza",
+  "sem-preco": "cinza",
+  indisponivel: "vermelho",
+};
+
 /** Gerencia somente os campos promocionais já existentes, sem novas campanhas. */
 export function PromocoesComerciaisAdmin({
   produtos,
@@ -29,6 +76,25 @@ export function PromocoesComerciaisAdmin({
 }) {
   const [editando, setEditando] = useState<ProdutoPromocao | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<"todas" | SituacaoPromocao>("todas");
+
+  const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const filtrados = useMemo(
+    () =>
+      produtos.filter(
+        (produto) =>
+          (!termo || produto.nome.toLocaleLowerCase("pt-BR").includes(termo)) &&
+          (filtro === "todas" || situacaoPromocao(produto) === filtro),
+      ),
+    [produtos, termo, filtro],
+  );
+  const paginacao = usePaginacao(filtrados, 10);
+
+  const ativas = produtos.filter((produto) => situacaoPromocao(produto) === "ativa").length;
+  const configuradas = produtos.filter((produto) => produto.preco_promocional != null).length;
+  const fora = produtos.filter((produto) => situacaoPromocao(produto) === "fora").length;
+  const semPromocao = produtos.length - configuradas;
 
   async function salvar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -57,107 +123,269 @@ export function PromocoesComerciaisAdmin({
   }
 
   return (
-    <PainelVisual titulo="Promoções dos produtos" icone={TicketPercent}>
-      <p className="text-sm text-muted-foreground">
-        Preço promocional, período e ativação dos produtos existentes. Nenhuma campanha nova é
-        criada automaticamente.
-      </p>
-      <div className="overflow-x-auto">
-        <table className="visual-v01-tabela min-w-[720px]">
-          <thead>
-            <tr>
-              {["Produto", "Preço atual", "Promocional", "Período", "Situação", "Ação"].map(
-                (titulo) => (
-                  <th key={titulo}>{titulo}</th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {produtos.map((produto) => (
-              <tr key={produto.id}>
-                <td>
-                  <b>{produto.nome}</b>
-                </td>
-                <td>{brl(produto.preco)}</td>
-                <td>{produto.preco_promocional ? brl(produto.preco_promocional) : "—"}</td>
-                <td>
-                  {produto.promo_inicio || produto.promo_fim
-                    ? `${produto.promo_inicio?.slice(0, 10) ?? "…"} → ${produto.promo_fim?.slice(0, 10) ?? "…"}`
-                    : "Sem período"}
-                </td>
-                <td>
-                  {produto.promo_ativo === false
-                    ? "Promoção inativa"
-                    : produto.disponivel === false
-                      ? "Produto indisponível"
-                      : produto.preco_promocional == null
-                        ? "Sem preço promocional"
-                        : isPromoAtiva(produto)
-                          ? "Ativa"
-                          : "Configurada — fora do período"}
-                </td>
-                <td>
-                  <Button type="button" variant="outline" onClick={() => setEditando(produto)}>
-                    <Pencil size={15} /> Editar
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="e02-7-empilhado" data-testid="promocoes-admin">
+      <div className="e02-7-kpis">
+        <IndicadorE02
+          icone={TicketPercent}
+          rotulo="Promoções ativas"
+          valor={ativas}
+          detalhe="Dentro do período e disponíveis"
+          tom="verde"
+        />
+        <IndicadorE02
+          icone={CheckCircle2}
+          rotulo="Com preço promocional"
+          valor={configuradas}
+          detalhe={`${produtos.length} produtos no catálogo`}
+          tom="ouro"
+        />
+        <IndicadorE02
+          icone={CalendarClock}
+          rotulo="Fora do período"
+          valor={fora}
+          detalhe="Configuradas, mas não válidas agora"
+          tom="azul"
+        />
+        <IndicadorE02
+          icone={XCircle}
+          rotulo="Sem promoção"
+          valor={semPromocao}
+          detalhe="Preço cheio nos canais"
+          tom="cinza"
+        />
       </div>
-      {editando && (
-        <form
-          key={editando.id}
-          onSubmit={salvar}
-          className="grid gap-3 rounded-lg border border-border p-4 md:grid-cols-4"
-          data-testid="formulario-promocao"
+
+      <div className="e02-7-grade">
+        <PainelE02
+          icone={TicketPercent}
+          titulo={`Promoções dos produtos (${filtrados.length})`}
+          descricao="Preço promocional, período e ativação dos produtos existentes. Nenhuma campanha nova é criada automaticamente."
         >
-          <label className="space-y-1 text-sm">
-            <span>Preço promocional</span>
-            <Input
-              name="preco_promocional"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={editando.preco_promocional ?? ""}
-            />
-          </label>
-          <label className="space-y-1 text-sm">
-            <span>Início</span>
-            <Input
-              name="promo_inicio"
-              type="datetime-local"
-              defaultValue={editando.promo_inicio?.slice(0, 16) ?? ""}
-            />
-          </label>
-          <label className="space-y-1 text-sm">
-            <span>Fim</span>
-            <Input
-              name="promo_fim"
-              type="datetime-local"
-              defaultValue={editando.promo_fim?.slice(0, 16) ?? ""}
-            />
-          </label>
-          <label className="flex items-end gap-2 pb-2 text-sm">
-            <input
-              name="promo_ativo"
-              type="checkbox"
-              defaultChecked={editando.promo_ativo ?? true}
-            />{" "}
-            Promoção ativa
-          </label>
-          <div className="flex gap-2 md:col-span-4">
-            <Button type="submit" disabled={salvando}>
-              Salvar promoção
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setEditando(null)}>
-              Cancelar
-            </Button>
+          <div className="e02-7-empilhado">
+            <BarraFiltrosE02>
+              <BuscaE02
+                valor={busca}
+                onChange={setBusca}
+                placeholder="Buscar produto em promoção…"
+                ariaLabel="Buscar produto em promoção"
+              />
+              <CampoE02 rotulo="Situação">
+                <SelectE02
+                  aria-label="Filtrar promoções por situação"
+                  value={filtro}
+                  onChange={(evento) =>
+                    setFiltro(evento.target.value as "todas" | SituacaoPromocao)
+                  }
+                >
+                  <option value="todas">Todas as situações</option>
+                  <option value="ativa">Ativas</option>
+                  <option value="fora">Fora do período</option>
+                  <option value="inativa">Promoção inativa</option>
+                  <option value="sem-preco">Sem preço promocional</option>
+                  <option value="indisponivel">Produto indisponível</option>
+                </SelectE02>
+              </CampoE02>
+            </BarraFiltrosE02>
+
+            {paginacao.total ? (
+              <>
+                <div className="e02-7-tabela-rolagem">
+                  <table className="e02-7-tabela" style={{ minWidth: 760 }}>
+                    <thead>
+                      <tr>
+                        <th scope="col">Produto</th>
+                        <th scope="col" className="num">Preço atual</th>
+                        <th scope="col" className="num">Promocional</th>
+                        <th scope="col">Período</th>
+                        <th scope="col">Situação</th>
+                        <th scope="col">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginacao.visiveis.map((produto) => {
+                        const situacao = situacaoPromocao(produto);
+                        return (
+                          <tr
+                            key={produto.id}
+                            data-selecionado={editando?.id === produto.id ? "true" : undefined}
+                          >
+                            <td>
+                              <div className="e02-7-nome">
+                                <span className="e02-7-avatar">
+                                  <TicketPercent size={16} aria-hidden />
+                                </span>
+                                <div>
+                                  <strong>{produto.nome}</strong>
+                                  <small>
+                                    {produto.disponivel === false
+                                      ? "Fora de venda"
+                                      : "Disponível para venda"}
+                                  </small>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="num">{brl(produto.preco)}</td>
+                            <td className="num">
+                              {produto.preco_promocional ? (
+                                <b className="e02-7-verde">{brl(produto.preco_promocional)}</b>
+                              ) : (
+                                <span className="e02-7-suave">—</span>
+                              )}
+                            </td>
+                            <td className="e02-7-suave">
+                              {produto.promo_inicio || produto.promo_fim
+                                ? `${produto.promo_inicio?.slice(0, 10) ?? "…"} → ${produto.promo_fim?.slice(0, 10) ?? "…"}`
+                                : "Sem período"}
+                            </td>
+                            <td>
+                              <SeloE02
+                                tom={TOM_SITUACAO[situacao]}
+                                icone={
+                                  situacao === "ativa"
+                                    ? CheckCircle2
+                                    : situacao === "indisponivel"
+                                      ? TriangleAlert
+                                      : CalendarClock
+                                }
+                              >
+                                {ROTULO_SITUACAO[situacao]}
+                              </SeloE02>
+                            </td>
+                            <td>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="e02-7-btn e02-7-btn-mini"
+                                onClick={() => setEditando(produto)}
+                              >
+                                <Pencil size={14} aria-hidden /> Editar
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <PaginacaoE02
+                  total={paginacao.total}
+                  inicio={paginacao.inicio}
+                  quantidade={paginacao.visiveis.length}
+                  porPagina={paginacao.porPagina}
+                  setPorPagina={paginacao.setPorPagina}
+                  pagina={paginacao.pagina}
+                  paginas={paginacao.paginas}
+                  setPagina={paginacao.setPagina}
+                  rotulo="produtos encontrados"
+                />
+              </>
+            ) : (
+              <VazioE02>
+                <SearchX size={22} aria-hidden /> Nenhum produto corresponde aos filtros.
+              </VazioE02>
+            )}
           </div>
-        </form>
-      )}
-    </PainelVisual>
+        </PainelE02>
+
+        <aside className="e02-7-detalhe">
+          <PainelE02
+            icone={Pencil}
+            titulo={editando ? `Editar promoção · ${editando.nome}` : "Editar promoção"}
+            descricao="Somente os campos promocionais já existentes neste produto."
+          >
+            {editando ? (
+              <div className="e02-7-empilhado">
+                <DetalheCabecalhoE02
+                  titulo={editando.nome}
+                  subtitulo="A alteração vale apenas para este produto existente."
+                  avatar={<TicketPercent size={28} aria-hidden />}
+                  selos={
+                    <SeloE02 tom={TOM_SITUACAO[situacaoPromocao(editando)]}>
+                      {ROTULO_SITUACAO[situacaoPromocao(editando)]}
+                    </SeloE02>
+                  }
+                />
+                <ListaInfoE02
+                  itens={[
+                    ["Preço cheio", brl(editando.preco)],
+                    [
+                      "Promocional atual",
+                      editando.preco_promocional ? brl(editando.preco_promocional) : "—",
+                    ],
+                    [
+                      "Desconto",
+                      editando.preco_promocional && editando.preco > 0
+                        ? `${Math.round((1 - editando.preco_promocional / editando.preco) * 100)}%`
+                        : "—",
+                    ],
+                  ]}
+                />
+                <form
+                  key={editando.id}
+                  onSubmit={salvar}
+                  className="e02-7-form"
+                  data-testid="formulario-promocao"
+                >
+                  <label>
+                    <span>Preço promocional</span>
+                    <Input
+                      name="preco_promocional"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      defaultValue={editando.preco_promocional ?? ""}
+                    />
+                  </label>
+                  <label>
+                    <span>Início</span>
+                    <Input
+                      name="promo_inicio"
+                      type="datetime-local"
+                      defaultValue={editando.promo_inicio?.slice(0, 16) ?? ""}
+                    />
+                  </label>
+                  <label>
+                    <span>Fim</span>
+                    <Input
+                      name="promo_fim"
+                      type="datetime-local"
+                      defaultValue={editando.promo_fim?.slice(0, 16) ?? ""}
+                    />
+                  </label>
+                  <label className="e02-7-check">
+                    <input
+                      name="promo_ativo"
+                      type="checkbox"
+                      defaultChecked={editando.promo_ativo ?? true}
+                    />{" "}
+                    Promoção ativa
+                  </label>
+                  <div className="e02-7-form-acoes">
+                    <Button type="submit" className="e02-7-btn e02-7-btn-ouro" disabled={salvando}>
+                      Salvar promoção
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setEditando(null)}>
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+                <SecaoDetalheE02 icone={TicketPercent} titulo="Como a promoção é aplicada">
+                  <p className="e02-7-texto-apoio">
+                    A situação exibida usa a regra canônica <code>isPromoAtiva</code>. Nenhuma
+                    campanha nova é criada automaticamente e os canais que usam este produto
+                    passam a refletir o preço salvo.
+                  </p>
+                </SecaoDetalheE02>
+              </div>
+            ) : (
+              <VazioE02>
+                Selecione “Editar” em um produto para configurar preço promocional, período e
+                ativação.
+              </VazioE02>
+            )}
+          </PainelE02>
+        </aside>
+      </div>
+    </div>
   );
 }

@@ -91,6 +91,23 @@ import { extensaoValida, redimensionarImagem, tamanhoLegivel } from "@/lib/uploa
 import { SlideAdmin } from "@/components/hero-slide-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BlocoVisual, CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
+import {
+  AbasE02,
+  BarraFiltrosE02,
+  BuscaE02,
+  CabecalhoE02,
+  CampoE02,
+  DetalheCabecalhoE02,
+  IndicadorE02,
+  ListaInfoE02,
+  PaginacaoE02,
+  PainelE02,
+  SecaoDetalheE02,
+  SeloE02,
+  SelectE02,
+  VazioE02,
+  usePaginacao,
+} from "@/components/admin/e02-7-layout";
 import { abaAdministrativa, ehAbaAdministrativa } from "@/lib/paineis-staff";
 import { LojaPanel, ResumoLojaV01 } from "@/components/admin/loja-panel";
 import { EntregasConfigPanel } from "@/components/admin/entregas-config-panel";
@@ -1679,11 +1696,31 @@ function ProdutosAdmin({
 
   const ativos = produtos.filter((p) => p.disponivel).length;
   const metricas = [
-    { icone: Package, label: "Produtos cadastrados", valor: produtos.length },
-    { icone: ClipboardList, label: "Cadastrados em múltiplos de 50", valor: produtos.filter(emMultiplos).length },
-    { icone: CheckCircle2, label: "Disponíveis", valor: ativos },
-    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos },
+    { icone: Package, label: "Produtos cadastrados", valor: produtos.length, tom: "ouro" as const, detalhe: "Catálogo comercial completo" },
+    { icone: ClipboardList, label: "Em múltiplos de 50", valor: produtos.filter(emMultiplos).length, tom: "azul" as const, detalhe: "Composição por porção" },
+    { icone: CheckCircle2, label: "Disponíveis", valor: ativos, tom: "verde" as const, detalhe: "Liberados para venda" },
+    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos, tom: "vermelho" as const, detalhe: "Fora dos canais de venda" },
   ];
+  const paginacaoProdutos = usePaginacao(visiveis, 10);
+  const [buscaSabor, setBuscaSabor] = useState("");
+  const [categoriaSabor, setCategoriaSabor] = useState("todas");
+  const saboresFiltrados = useMemo(() => {
+    const termo = buscaSabor.trim().toLocaleLowerCase("pt-BR");
+    return sabores.filter(
+      (sabor) =>
+        (categoriaSabor === "todas" || sabor.categoria === categoriaSabor) &&
+        (!termo ||
+          sabor.nome.toLocaleLowerCase("pt-BR").includes(termo) ||
+          sabor.chave.toLocaleLowerCase("pt-BR").includes(termo)),
+    );
+  }, [sabores, buscaSabor, categoriaSabor]);
+  const paginacaoSabores = usePaginacao(saboresFiltrados, 8);
+  const categoriasDosSabores = useMemo(
+    () => [...new Set(sabores.map((sabor) => sabor.categoria))],
+    [sabores],
+  );
+  const saboresVinculados = sabores.filter((sabor) => !!sabor.produto_id).length;
+  const saboresPendentes = sabores.length - saboresVinculados;
 
   async function selecionarFotoProduto(evento: React.ChangeEvent<HTMLInputElement>) {
     const arquivo = evento.target.files?.[0];
@@ -1860,25 +1897,54 @@ function ProdutosAdmin({
 
   return (
     <BlocoVisual className="space-y-4 e02-7-paleta">
-      <CabecalhoVisual titulo="Cadastro de Produtos e Combos" descricao="Catálogo comercial, composição e vínculo com o estoque por sabor"
-        acoes={abaCatalogo === "Produtos" ? <Button type="button" className="visual-v01-acao" onClick={() => {
-          setNovo(true); setEditando(null);
-        }}><Plus size={16} aria-hidden />Cadastrar produto</Button> : undefined} />
-      <nav className="visual-v01-abas" aria-label="Seções do catálogo">
-        {["Produtos", "Montar Combo", "Combos Prontos", "Promoções", "Sabores e Categorias", "Modalidades"].map((aba) => (
-          <button key={aba} type="button" aria-current={abaCatalogo === aba ? "page" : undefined} onClick={() => {
-            setAbaCatalogo(aba);
-            setModalidade("todas");
-            setNovo(false);
-            setEditando(null);
-            setMovDe(null);
-          }}>{aba}</button>
-        ))}
-        <button type="button" onClick={onEmbalagens}>Embalagens</button>
-      </nav>
-      <div className="visual-v01-cards">
-        {metricas.map((m) => <IndicadorVisual key={m.label} icone={m.icone} titulo={m.label} valor={carregando || erro ? "—" : m.valor} />)}
-      </div>
+      <CabecalhoE02
+        icone={Package}
+        titulo="Cadastro de Produtos e Combos"
+        descricao="Catálogo comercial, composição e vínculo com o estoque por sabor"
+        acoes={
+          abaCatalogo === "Produtos" ? (
+            <Button type="button" className="e02-7-btn e02-7-btn-ouro" onClick={() => {
+              setNovo(true); setEditando(null);
+            }}><Plus size={16} aria-hidden />Cadastrar produto</Button>
+          ) : abaCatalogo === "Combos Prontos" ? (
+            <Button type="button" variant="outline" onClick={() => {
+              setAbaCatalogo("Produtos");
+              setNovo(false);
+              setEditando(null);
+            }}><ClipboardList size={16} aria-hidden />Abrir catálogo</Button>
+          ) : undefined
+        }
+      />
+      <AbasE02
+        abas={["Produtos", "Montar Combo", "Combos Prontos", "Promoções", "Sabores e Categorias", "Modalidades", "Embalagens"]}
+        ativa={abaCatalogo}
+        ariaLabel="Seções do catálogo"
+        onSelecionar={(aba) => {
+          if (aba === "Embalagens") {
+            onEmbalagens();
+            return;
+          }
+          setAbaCatalogo(aba);
+          setModalidade("todas");
+          setNovo(false);
+          setEditando(null);
+          setMovDe(null);
+        }}
+      />
+      {abaCatalogo === "Produtos" && (
+        <div className="e02-7-kpis">
+          {metricas.map((m) => (
+            <IndicadorE02
+              key={m.label}
+              icone={m.icone}
+              rotulo={m.label}
+              valor={carregando || erro ? "—" : m.valor}
+              detalhe={m.detalhe}
+              tom={m.tom}
+            />
+          ))}
+        </div>
+      )}
       {(abaCatalogo === "Montar Combo" || abaCatalogo === "Combos Prontos") && (
         <CadastroCombosAdmin
           key={abaCatalogo}
@@ -1900,92 +1966,205 @@ function ProdutosAdmin({
       {abaCatalogo === "Modalidades" && <ModalidadesComerciaisAdmin />}
       {abaCatalogo === "Promoções" && <PromocoesComerciaisAdmin produtos={produtos} onChange={onChange} />}
       {abaCatalogo === "Sabores e Categorias" ? (
-        <>
-          <PainelVisual titulo="Sabores oficiais do estoque" icone={ClipboardList}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                {sabores.length} sabores canônicos · {sabores.filter((s) => !!s.produto_id).length} vínculos confirmados · {sabores.filter((s) => !s.produto_id).length} pendentes.
-              </p>
-              <Button variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Estoque de Salgados</Button>
-            </div>
-            <div data-testid="sabores-oficiais-lista" className="space-y-1">
-              {sabores.map((sabor) => (
-                <div
-                  key={sabor.chave}
-                  className="flex items-center justify-between gap-3 rounded-md border border-border/50 px-2 py-1 text-sm"
-                >
-                  <span><b>{sabor.nome}</b> · {sabor.categoria}</span>
-                  <span className={sabor.produto_id ? "text-emerald-600" : "text-amber-600"}>
-                    {sabor.produto_id ? "Vinculado" : "Pendente"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </PainelVisual>
-          <PainelVisual titulo="Sugestões de vínculo conferidas manualmente" icone={Link2}>
-            <p className="text-sm text-muted-foreground">
-              As sugestões nominais foram conferidas uma a uma. Nenhuma é aplicada automaticamente:
-              confirme apenas se o produto cadastrado corresponder ao sabor oficial.
-            </p>
-            {sugestoesPendentes.length ? (
-              <div data-testid="sugestoes-vinculo" className="space-y-2">
-                {sugestoesPendentes.map((sugestao) => (
-                  <div key={sugestao.chave} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/50 px-3 py-2 text-sm">
-                    <span>
-                      <b>{sugestao.nomeProduto}</b> → <b>{sugestao.rotulo}</b> · chave <code>{sugestao.chave}</code>
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() =>
-                        onConfirmarVinculo({
-                          chave: sugestao.chave,
-                          produtoId: sugestao.produtoId,
-                          nomeProduto: sugestao.nomeProduto,
-                          origem: "sugestao-confirmada",
-                        })
-                      }
+        <div className="e02-7-empilhado">
+          <div className="e02-7-kpis">
+            <IndicadorE02
+              icone={ClipboardList}
+              rotulo="Sabores oficiais"
+              valor={sabores.length}
+              detalhe="Catálogo canônico de estoque"
+              tom="ouro"
+            />
+            <IndicadorE02
+              icone={CheckCircle2}
+              rotulo="Vínculos confirmados"
+              valor={saboresVinculados}
+              detalhe="Produto oficial associado"
+              tom="verde"
+            />
+            <IndicadorE02
+              icone={TriangleAlert}
+              rotulo="Vínculos pendentes"
+              valor={saboresPendentes}
+              detalhe="Sem associação automática"
+              tom="vermelho"
+            />
+            <IndicadorE02
+              icone={Link2}
+              rotulo="Sugestões conferidas"
+              valor={sugestoesPendentes.length}
+              detalhe="Aguardando confirmação manual"
+              tom="azul"
+            />
+          </div>
+          <div className="e02-7-grade">
+            <PainelE02
+              icone={ClipboardList}
+              titulo={`Sabores oficiais do estoque (${saboresFiltrados.length})`}
+              descricao="Identidade canônica usada pelo Estoque de Salgados e pelo catálogo comercial."
+              acoes={
+                <Button variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Estoque de Salgados</Button>
+              }
+            >
+              <div className="e02-7-empilhado">
+                <BarraFiltrosE02>
+                  <BuscaE02
+                    valor={buscaSabor}
+                    onChange={setBuscaSabor}
+                    placeholder="Buscar sabor oficial…"
+                    ariaLabel="Buscar sabor oficial"
+                  />
+                  <CampoE02 rotulo="Categoria">
+                    <SelectE02
+                      aria-label="Categoria dos sabores oficiais"
+                      value={categoriaSabor}
+                      onChange={(evento) => setCategoriaSabor(evento.target.value)}
                     >
-                      Confirmar sugestão
-                    </Button>
+                      <option value="todas">Todas as categorias</option>
+                      {categoriasDosSabores.map((categoriaSaborItem) => (
+                        <option key={categoriaSaborItem} value={categoriaSaborItem}>
+                          {categoriaSaborItem}
+                        </option>
+                      ))}
+                    </SelectE02>
+                  </CampoE02>
+                </BarraFiltrosE02>
+                <div data-testid="sabores-oficiais-lista">
+                  <div className="e02-7-tabela-rolagem">
+                    <table className="e02-7-tabela">
+                      <thead>
+                        <tr>
+                          <th scope="col">Sabor</th>
+                          <th scope="col">Chave canônica</th>
+                          <th scope="col">Categoria</th>
+                          <th scope="col">Vínculo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {paginacaoSabores.visiveis.map((sabor) => (
+                          <tr key={sabor.chave}>
+                            <td>
+                              <div className="e02-7-nome">
+                                <span className="e02-7-avatar">
+                                  <Package size={16} aria-hidden />
+                                </span>
+                                <strong>{sabor.nome}</strong>
+                              </div>
+                            </td>
+                            <td><code className="e02-7-suave">{sabor.chave}</code></td>
+                            <td>{sabor.categoria}</td>
+                            <td>
+                              <SeloE02
+                                tom={sabor.produto_id ? "verde" : "ouro"}
+                                icone={sabor.produto_id ? CheckCircle2 : TriangleAlert}
+                              >
+                                {sabor.produto_id ? "Vinculado" : "Pendente"}
+                              </SeloE02>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
+                  {saboresFiltrados.length === 0 && (
+                    <VazioE02>Nenhum sabor corresponde aos filtros.</VazioE02>
+                  )}
+                </div>
+                <PaginacaoE02
+                  total={paginacaoSabores.total}
+                  inicio={paginacaoSabores.inicio}
+                  quantidade={paginacaoSabores.visiveis.length}
+                  porPagina={paginacaoSabores.porPagina}
+                  setPorPagina={paginacaoSabores.setPorPagina}
+                  pagina={paginacaoSabores.pagina}
+                  paginas={paginacaoSabores.paginas}
+                  setPagina={paginacaoSabores.setPagina}
+                  rotulo="sabores encontrados"
+                />
               </div>
-            ) : (
-              <p className="text-sm text-emerald-600">Nenhuma sugestão pendente nesta conferência.</p>
-            )}
-          </PainelVisual>
-          <PainelVisual titulo="Categorias comerciais" icone={Package}>
-            {painelCategorias}
-          </PainelVisual>
-        </>
+            </PainelE02>
+            <aside className="e02-7-detalhe">
+              <PainelE02
+                icone={Link2}
+                titulo={`Sugestões de vínculo (${sugestoesPendentes.length})`}
+                descricao="As sugestões nominais foram conferidas uma a uma. Nenhuma é aplicada automaticamente: confirme apenas se o produto cadastrado corresponder ao sabor oficial."
+              >
+                {sugestoesPendentes.length ? (
+                  <div data-testid="sugestoes-vinculo" className="e02-7-opcoes">
+                    {sugestoesPendentes.map((sugestao) => (
+                      <div key={sugestao.chave} className="e02-7-opcao">
+                        <span>
+                          <span>
+                            <b style={{ display: "block" }}>{sugestao.nomeProduto} → {sugestao.rotulo}</b>
+                            <small className="e02-7-suave">chave <code>{sugestao.chave}</code></small>
+                          </span>
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="e02-7-btn e02-7-btn-mini"
+                          onClick={() =>
+                            onConfirmarVinculo({
+                              chave: sugestao.chave,
+                              produtoId: sugestao.produtoId,
+                              nomeProduto: sugestao.nomeProduto,
+                              origem: "sugestao-confirmada",
+                            })
+                          }
+                        >
+                          Confirmar sugestão
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p role="status" className="e02-7-verde" style={{ margin: 0 }}>
+                    Nenhuma sugestão pendente nesta conferência.
+                  </p>
+                )}
+              </PainelE02>
+              <PainelE02 icone={Package} titulo="Categorias comerciais" descricao="Agrupamento usado no catálogo e na vitrine.">
+                {painelCategorias}
+              </PainelE02>
+            </aside>
+          </div>
+        </div>
       ) : abaCatalogo === "Produtos" ? (
-        <div className="visual-v01-grade">
-      <PainelVisual icone={ClipboardList} titulo="Produtos do catálogo comercial">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Buscar produto" aria-label="Pesquisar produtos" value={busca} onChange={(e) => { onLimparFoco?.(); setBusca(e.target.value); }} className="sm:w-52" />
-        <select aria-label="Categoria dos produtos" value={categoria} onChange={(e) => setCategoria(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+        <div className="e02-7-grade">
+      <PainelE02 icone={Package} titulo={`Produtos do catálogo (${visiveis.length})`} descricao="Selecione um produto para ver os detalhes ao lado.">
+      <div className="e02-7-empilhado">
+        <BarraFiltrosE02>
+        <BuscaE02 valor={busca} onChange={(valor) => { onLimparFoco?.(); setBusca(valor); }} placeholder="Buscar produto por nome…" ariaLabel="Pesquisar produtos" />
+        <CampoE02 rotulo="Categoria">
+        <SelectE02 aria-label="Categoria dos produtos" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
           <option value="todas">Todas as categorias</option>
           {categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-        </select>
+        </SelectE02>
+        </CampoE02>
         {abaCatalogo === "Produtos" && (
-          <select aria-label="Modalidade dos produtos" value={modalidade} onChange={(e) => setModalidade(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2">
+          <CampoE02 rotulo="Modalidade">
+          <SelectE02 aria-label="Modalidade dos produtos" value={modalidade} onChange={(e) => setModalidade(e.target.value)}>
             <option value="todas">Todas as modalidades</option>
             <option value="unidade">Unidade</option>
             <option value="combo_50">Múltiplos de 50</option>
-          </select>
+          </SelectE02>
+          </CampoE02>
         )}
-        <select aria-label="Situação dos produtos" value={situacao} onChange={(e) => setSituacao(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+        <CampoE02 rotulo="Situação">
+        <SelectE02 aria-label="Situação dos produtos" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
           <option value="todas">Todas as situações</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option>
-        </select>
+        </SelectE02>
+        </CampoE02>
         {foco ? (
-          <Button size="sm" variant="outline" onClick={onLimparFoco}>
+          <Button type="button" variant="outline" onClick={onLimparFoco}>
             Foco: “{foco}” ✕
           </Button>
         ) : null}
+        <div className="e02-7-filtros-acoes">
         <Button
-          size="sm"
+          type="button"
           variant="outline"
+          className="e02-7-btn e02-7-btn-mini"
           onClick={() =>
             downloadCSV(
               `produtos-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -2002,8 +2181,10 @@ function ProdutosAdmin({
             )
           }
         >
-          CSV
+          Exportar CSV
         </Button>
+        </div>
+        </BarraFiltrosE02>
       </div>
 
       {(novo || editando) && abaCatalogo === "Produtos" && (
@@ -2013,7 +2194,7 @@ function ProdutosAdmin({
             setEditando(null);
           }
         }}>
-          <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-3xl">
+          <DialogContent className="e02-7-paleta max-h-[88vh] overflow-y-auto sm:max-w-3xl">
             <DialogHeader>
               <DialogTitle>{editando ? `Editar ${editando.nome}` : "Cadastrar produto"}</DialogTitle>
               <DialogDescription>
@@ -2023,7 +2204,7 @@ function ProdutosAdmin({
         <form
           key={editando?.id ?? "novo"}
           onSubmit={(e) => salvar(e, editando?.id)}
-          className="grid gap-3 sm:grid-cols-2"
+          className="e02-7-form grid gap-3 sm:grid-cols-2"
         >
           <div className="space-y-1">
             <Label>Nome</Label>
@@ -2270,78 +2451,127 @@ function ProdutosAdmin({
 
       {erro ? <p role="alert" className="mt-4">Falha ao consultar os produtos. <Button type="button" size="sm" variant="outline" onClick={onChange}>Tentar novamente</Button></p>
         : carregando ? <p role="status" className="mt-4">Carregando produtos…</p>
-        : <div className="mt-4 overflow-x-auto">
-          <table className="visual-v01-tabela min-w-[660px]">
+        : <div className="e02-7-tabela-rolagem">
+          <table className="e02-7-tabela" style={{ minWidth: 780 }}>
             <thead><tr>
               {["Nome", "Categoria", "Modalidade", "Preço", "Disponibilidade", "Ações"].map((h) => <th key={h} scope="col">{h}</th>)}
             </tr></thead>
-            <tbody>{visiveis.map((p) => {
+            <tbody>{paginacaoProdutos.visiveis.map((p) => {
               const ehSalgadoVinculado = sabores.some((sabor) => sabor.produto_id === p.id);
               const baixo = !ehSalgadoVinculado && Number(p.estoque_minimo ?? 0) > 0 && Number(p.estoque ?? 0) < Number(p.estoque_minimo);
               return <Fragment key={p.id}>
-                <tr className="hover:bg-accent/50">
-                  <td className="px-3 py-3">
-                    <button type="button" className="flex items-center gap-2 text-left font-bold" aria-pressed={detalhe?.id === p.id} onClick={() => setProdutoSelecionado(p.id)}>
-                      {p.imagem_url && !fotosIndisponiveis.includes(p.imagem_url) && (
-                        <img src={p.imagem_url} alt="" loading="lazy" className="h-11 w-12 shrink-0 rounded-md border border-border object-cover"
+                <tr data-selecionado={detalhe?.id === p.id ? "true" : undefined}>
+                  <td>
+                    <button type="button" className="e02-7-nome text-left" aria-pressed={detalhe?.id === p.id} onClick={() => setProdutoSelecionado(p.id)}>
+                      <span className="e02-7-avatar">
+                      {p.imagem_url && !fotosIndisponiveis.includes(p.imagem_url) ? (
+                        <img src={p.imagem_url} alt="" loading="lazy"
                           onError={() => setFotosIndisponiveis((atuais) => [...atuais, p.imagem_url])} />
+                      ) : (
+                        <Package size={18} aria-hidden />
                       )}
-                      {p.nome}
+                      </span>
+                      <span>
+                        <strong>{p.nome}</strong>
+                        <small>{ehSalgadoVinculado ? "Estoque físico no Estoque de Salgados" : baixo ? `Estoque ${p.estoque} · abaixo do mínimo` : `Estoque próprio ${p.estoque}`}</small>
+                        {!p.ncm && <small className="e02-7-ouro">Sem NCM</small>}
+                      </span>
                     </button>
-                    <small className="block text-muted-foreground">{ehSalgadoVinculado ? "Estoque físico no Estoque de Salgados" : baixo ? `Estoque ${p.estoque} · abaixo do mínimo` : `Estoque próprio ${p.estoque}`}</small>
-                    {!p.ncm && <small className="block text-muted-foreground">Sem NCM</small>}
                   </td>
-                  <td className="px-3 py-3">{p.categorias?.nome ?? "—"}</td>
-                  <td className="px-3 py-3">{nomeModalidade(p)}</td>
-                  <td className="px-3 py-3">
+                  <td>{p.categorias?.nome ?? "—"}</td>
+                  <td>{nomeModalidade(p)}</td>
+                  <td>
                     <b>{ehSalgadoVinculado ? "Preços por modalidade" : `${brl(p.preco_promocional ?? p.preco)} / un.`}</b>
-                    {p.preco_promocional && <small className="block text-muted-foreground">Promoção</small>}
+                    {p.preco_promocional && <small className="e02-7-suave" style={{ display: "block" }}>Promoção</small>}
                   </td>
-                  <td className="px-3 py-3">
+                  <td>
                     <div className="flex items-center gap-2">
                       <Switch aria-label={p.nome + " disponível"} checked={p.disponivel} onCheckedChange={async (v) => {
                         const { error } = await supabase.from("produtos").update({ disponivel: v }).eq("id", p.id);
                         if (error) toast.error("Não foi possível atualizar a disponibilidade.");
                         else onChange();
                       }} />
-                      <span className={p.disponivel ? "text-[var(--visual-sucesso)]" : "text-muted-foreground"}>{p.disponivel ? "Disponível" : "Indisponível"}</span>
+                      <span className={p.disponivel ? "e02-7-verde" : "e02-7-suave"}>{p.disponivel ? "Disponível" : "Indisponível"}</span>
                     </div>
                     {/* E02.7: ativo (status geral) × efetivamente disponível em cada canal. */}
-                    <small className="block text-muted-foreground">
+                    <small className="e02-7-suave" style={{ display: "block" }}>
                       {p.disponivel
                         ? `PDV ${configuracoesProdutos[p.id]?.disponivelPdv === false ? "não" : "sim"} · Cardápio ${configuracoesProdutos[p.id]?.disponivelCardapio === false ? "não" : "sim"}`
                         : "Fora de venda nos dois canais"}
                     </small>
-                    {!p.disponivel && <small className="block text-[var(--visual-erro)]">Indisponível nos canais</small>}
+                    {!p.disponivel && <small className="e02-7-vermelho" style={{ display: "block" }}>Indisponível nos canais</small>}
                   </td>
-                  <td className="px-3 py-3"><div className="flex items-center gap-2">
+                  <td><div className="e02-7-acoes">
                     <Button type="button" size="sm" variant="outline" aria-expanded={movDe === p.id} onClick={() => setMovDe(movDe === p.id ? null : p.id)}>Estoque</Button>
-                    <Button type="button" size="icon" variant="outline" aria-label={"Editar " + p.nome} onClick={() => { setProdutoSelecionado(p.id); setEditando(p); setNovo(false); }}><Pencil size={16} aria-hidden /></Button>
-                    <Button type="button" size="icon" variant="ghost" aria-label={"Excluir " + p.nome} onClick={() => excluir(p.id, p.nome)}><Trash2 size={16} aria-hidden /></Button>
+                    <button type="button" className="e02-7-icone-acao" aria-label={"Editar " + p.nome} onClick={() => { setProdutoSelecionado(p.id); setEditando(p); setNovo(false); }}><Pencil size={16} aria-hidden /></button>
+                    <button type="button" className="e02-7-icone-acao" aria-label={"Excluir " + p.nome} onClick={() => excluir(p.id, p.nome)}><Trash2 size={16} aria-hidden /></button>
                   </div></td>
                 </tr>
                 {movDe === p.id && <tr><td colSpan={6} className="px-3"><MovEstoque produto={p} onChange={() => { setMovDe(null); onChange(); }} /></td></tr>}
               </Fragment>;
             })}</tbody>
           </table>
-          {visiveis.length === 0 && <p className="p-4 text-center text-muted-foreground">Nenhum produto encontrado.</p>}
+          {visiveis.length === 0 && <VazioE02>Nenhum produto encontrado com os filtros atuais.</VazioE02>}
         </div>}
-      </PainelVisual>
+        <PaginacaoE02
+          total={paginacaoProdutos.total}
+          inicio={paginacaoProdutos.inicio}
+          quantidade={paginacaoProdutos.visiveis.length}
+          porPagina={paginacaoProdutos.porPagina}
+          setPorPagina={paginacaoProdutos.setPorPagina}
+          pagina={paginacaoProdutos.pagina}
+          paginas={paginacaoProdutos.paginas}
+          setPagina={paginacaoProdutos.setPagina}
+          rotulo="produtos encontrados"
+        />
+      </PainelE02>
           {!carregando && !erro && detalhe && (
-            <aside className="space-y-3">
-              <PainelVisual titulo={detalhe.nome} icone={ClipboardList}>
-                <dl className="visual-v01-detalhes">
-                  <div><dt>Categoria</dt><dd>{detalhe.categorias?.nome ?? "—"}</dd></div>
-                  <div><dt>Modalidade</dt><dd>{nomeModalidade(detalhe)}</dd></div>
-                  <div><dt>Embalagem</dt><dd>Vínculo indisponível no cadastro</dd></div>
-                  <div><dt>Custo cadastrado</dt><dd>{detalhe.custo == null ? "—" : brl(detalhe.custo)}</dd></div>
-                </dl>
-                {emMultiplos(detalhe) && <p className="visual-v01-aviso">A composição por sabor não está disponível neste cadastro.</p>}
-                <Button type="button" className="visual-v01-acao" onClick={() => { setEditando(detalhe); setNovo(false); }}>Revisar cadastro</Button>
-              </PainelVisual>
-              <PainelVisual titulo="Composição personalizada" icone={Package}>
-                <Button type="button" variant="outline" onClick={onEstoque}><Snowflake size={17} aria-hidden /> Consultar estoque por sabor</Button>
-              </PainelVisual>
+            <aside className="e02-7-detalhe">
+              <PainelE02 icone={ClipboardList} titulo="Detalhes do produto" descricao="Informações comerciais e operacionais do item selecionado.">
+                <DetalheCabecalhoE02
+                  titulo={detalhe.nome}
+                  subtitulo={detalhe.categorias?.nome ?? "Sem categoria"}
+                  avatar={
+                    detalhe.imagem_url && !fotosIndisponiveis.includes(detalhe.imagem_url) ? (
+                      <img src={detalhe.imagem_url} alt="" onError={() => setFotosIndisponiveis((atuais) => [...atuais, detalhe.imagem_url])} />
+                    ) : (
+                      <Package size={30} aria-hidden />
+                    )
+                  }
+                  selos={
+                    <>
+                      <SeloE02 tom={detalhe.disponivel ? "verde" : "vermelho"} icone={detalhe.disponivel ? CheckCircle2 : TriangleAlert}>
+                        {detalhe.disponivel ? "Disponível" : "Indisponível"}
+                      </SeloE02>
+                      {emMultiplos(detalhe) && <SeloE02 tom="azul">Múltiplos de 50</SeloE02>}
+                    </>
+                  }
+                  acoes={
+                    <Button type="button" className="e02-7-btn e02-7-btn-ouro e02-7-btn-mini" onClick={() => { setEditando(detalhe); setNovo(false); }}>
+                      <Pencil size={14} aria-hidden /> Revisar cadastro
+                    </Button>
+                  }
+                />
+                <ListaInfoE02
+                  itens={[
+                    ["Categoria", detalhe.categorias?.nome ?? "—"],
+                    ["Modalidade", nomeModalidade(detalhe)],
+                    ["Preço atual", emMultiplos(detalhe) ? "Por modalidade" : brl(detalhe.preco_promocional ?? detalhe.preco)],
+                    ["Custo cadastrado", detalhe.custo == null ? "—" : brl(detalhe.custo)],
+                    ["Embalagem", "Vínculo indisponível no cadastro"],
+                  ]}
+                />
+                <SecaoDetalheE02 icone={Link2} titulo="Estoque e composição">
+                  <p className="e02-7-texto-apoio">
+                    {emMultiplos(detalhe)
+                      ? "A composição por sabor não está disponível neste cadastro. Consulte o Estoque de Salgados."
+                      : "Este item possui estoque próprio, independente do Estoque de Salgados."}
+                  </p>
+                  <Button type="button" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={onEstoque}>
+                    <Snowflake size={15} aria-hidden /> Consultar estoque por sabor
+                  </Button>
+                </SecaoDetalheE02>
+              </PainelE02>
             </aside>
           )}
         </div>

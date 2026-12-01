@@ -1,8 +1,27 @@
 import { useState } from "react";
-import { ClipboardList, Save, Settings2 } from "lucide-react";
+import {
+  ClipboardList,
+  Layers,
+  Save,
+  Settings2,
+  Snowflake,
+  Store,
+  TicketPercent,
+  Wallet,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PainelVisual } from "@/components/admin/visual-v01";
+import {
+  DetalheCabecalhoE02,
+  IndicadorE02,
+  ListaInfoE02,
+  MiniIndicadorE02,
+  PainelE02,
+  SecaoDetalheE02,
+  SeloE02,
+  AvisoE02,
+} from "@/components/admin/e02-7-layout";
+import { brl } from "@/lib/format";
 import {
   categoriasSaboresEstoque,
   type CategoriaSaborEstoque,
@@ -19,31 +38,36 @@ import {
   type ConfiguracaoModalidades,
 } from "@/lib/configuracao-comercial";
 
-const MODALIDADES: Array<{ id: ModalidadePDV; nome: string; detalhe: string }> = [
+const MODALIDADES: Array<{ id: ModalidadePDV; nome: string; detalhe: string; icone: typeof Store }> = [
   {
     id: "monte-combo",
     nome: "Monte seu Combo",
     detalhe: "Escolha sabor a sabor; total físico em múltiplos de 50.",
+    icone: Layers,
   },
   {
     id: "sabor-50",
     nome: "Venda por sabor",
     detalhe: "Quantidade central informativa; sem venda avulsa.",
+    icone: Store,
   },
   {
     id: "congelado",
     nome: "Congelados",
     detalhe: "Preço próprio por unidade e destino à separação/embalagem.",
+    icone: Snowflake,
   },
   {
     id: "combo-pronto",
     nome: "Combos prontos",
     detalhe: "Somente composição fixa, confirmada e com vínculos.",
+    icone: TicketPercent,
   },
   {
     id: "bebida",
     nome: "Refrigerantes",
     detalhe: "Estoque próprio; nunca consome estoque de salgados.",
+    icone: Wallet,
   },
 ];
 
@@ -106,94 +130,157 @@ export function ModalidadesComerciaisAdmin() {
     setMensagem("Configuração comercial salva neste navegador. Nenhum preço remoto foi alterado.");
   }
 
-  return (
-    <div className="space-y-4" data-testid="configuracao-modalidades">
-      <PainelVisual titulo="Regras das cinco modalidades" icone={Settings2}>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {MODALIDADES.map((modalidade) => {
-            const regra = regraQuantidadeModalidade(modalidade.id);
-            return (
-              <section
-                key={modalidade.id}
-                className="rounded-md border border-border/60 bg-background/40 p-3"
-              >
-                <h3 className="font-semibold">{modalidade.nome}</h3>
-                <p className="mt-1 text-xs text-muted-foreground">{modalidade.detalhe}</p>
-                <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-                  <div>
-                    <dt className="text-muted-foreground">Mínimo</dt>
-                    <dd className="font-bold">{regra.minimo}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Passo</dt>
-                    <dd className="font-bold">{regra.passo}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Digitação</dt>
-                    <dd className="font-bold">{regra.permitirDigitacao ? "Sim" : "Não"}</dd>
-                  </div>
-                </dl>
-              </section>
-            );
-          })}
-        </div>
-      </PainelVisual>
+  const grupos = [
+    ["monteCombo", "Monte seu Combo — preço por 50", true],
+    ["vendaSabor50", "Venda por sabor — preço por 50", true],
+    ["congelados", "Congelados — preço padrão por unidade", false],
+  ] as const;
+  const configurados = grupos.reduce(
+    (total, [grupo]) =>
+      total +
+      categoriasSaboresEstoque.filter((categoria) => rascunho[grupo][categoria.id] !== "").length,
+    0,
+  );
 
-      <PainelVisual titulo="Preços padrão por categoria" icone={ClipboardList}>
-        <p className="text-sm text-muted-foreground">
-          Monte seu Combo, venda por sabor e congelados são independentes. Exceções por sabor ficam
-          no Cadastro de Produtos.
-        </p>
-        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
-          Referências por 50: Fritos R$ 42,50 · Mini Pastéis R$ 45,00 · Assados R$ 50,00 · Mini
-          Pizzas R$ 54,00 · Mini Empadas R$ 54,00. Referência não é gravação automática e não
-          sobrescreve preço existente.
-        </p>
-        {(
-          [
-            ["monteCombo", "Monte seu Combo — preço por 50", true],
-            ["vendaSabor50", "Venda por sabor — preço por 50", true],
-            ["congelados", "Congelados — preço padrão por unidade", false],
-          ] as const
-        ).map(([grupo, titulo, temReferencia]) => (
-          <fieldset key={grupo} className="space-y-2 rounded-md border border-border/60 p-3">
-            <legend className="px-1 text-sm font-semibold">{titulo}</legend>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              {categoriasSaboresEstoque.map((categoria) => (
-                <label key={categoria.id} className="space-y-1 text-xs">
-                  <span className="font-semibold">
-                    {categoria.id === "empadas" ? "Mini Empadas" : categoria.nome}
-                  </span>
-                  <Input
-                    aria-label={`${titulo}: ${categoria.nome}`}
-                    inputMode="decimal"
-                    value={rascunho[grupo][categoria.id]}
-                    onChange={(e) => alterar(grupo, categoria.id, e.target.value)}
-                    placeholder={
-                      temReferencia
-                        ? `Ref. ${REFERENCIA_50[categoria.id].toFixed(2).replace(".", ",")}`
-                        : "Não configurado"
-                    }
+  return (
+    <div className="e02-7-empilhado" data-testid="configuracao-modalidades">
+      <div className="e02-7-kpis">
+        <IndicadorE02
+          icone={Settings2}
+          rotulo="Modalidades comerciais"
+          valor={MODALIDADES.length}
+          detalhe="Regras fixas e independentes"
+          tom="ouro"
+        />
+        <IndicadorE02
+          icone={Layers}
+          rotulo="Categorias de sabor"
+          valor={categoriasSaboresEstoque.length}
+          detalhe="Base canônica do catálogo"
+          tom="azul"
+        />
+        <IndicadorE02
+          icone={Wallet}
+          rotulo="Preços configurados"
+          valor={`${configurados}/${grupos.length * categoriasSaboresEstoque.length}`}
+          detalhe="Somente neste navegador"
+          tom="verde"
+        />
+        <IndicadorE02
+          icone={TicketPercent}
+          rotulo="Grupos de preço"
+          valor={grupos.length}
+          detalhe="Monte, por sabor e congelados"
+          tom="cinza"
+        />
+      </div>
+
+      <div className="e02-7-grade">
+        <PainelE02
+          icone={Settings2}
+          titulo="Regras das cinco modalidades"
+          descricao="Quantidade mínima, passo e digitação são definidos pela regra canônica do PDV."
+        >
+          <div className="e02-7-minis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px), 1fr))" }}>
+            {MODALIDADES.map((modalidade) => {
+              const regra = regraQuantidadeModalidade(modalidade.id);
+              const Icone = modalidade.icone;
+              return (
+                <section key={modalidade.id} className="e02-7-detalhe-secao">
+                  <header>
+                    <h4>
+                      <Icone size={16} aria-hidden /> {modalidade.nome}
+                    </h4>
+                  </header>
+                  <p className="e02-7-texto-apoio">{modalidade.detalhe}</p>
+                  <ListaInfoE02
+                    itens={[
+                      ["Mínimo", regra.minimo],
+                      ["Passo", regra.passo],
+                      ["Digitação", regra.permitirDigitacao ? "Permitida" : "Bloqueada"],
+                    ]}
                   />
-                </label>
+                </section>
+              );
+            })}
+          </div>
+        </PainelE02>
+
+        <aside className="e02-7-detalhe">
+          <PainelE02
+            icone={ClipboardList}
+            titulo="Referências por 50"
+            descricao="Valores de referência do catálogo, sem gravação automática."
+          >
+            <DetalheCabecalhoE02
+              titulo="Tabela oficial"
+              subtitulo="Fonte única compartilhada com o PDV e o cardápio digital."
+              avatar={<Wallet size={28} aria-hidden />}
+              selos={<SeloE02 tom="ouro">Referência</SeloE02>}
+            />
+            <div className="e02-7-minis">
+              {categoriasSaboresEstoque.map((categoria) => (
+                <MiniIndicadorE02
+                  key={categoria.id}
+                  icone={Layers}
+                  rotulo={categoria.id === "empadas" ? "Mini Empadas" : categoria.nome}
+                  valor={brl(REFERENCIA_50[categoria.id])}
+                  detalhe="por 50 unidades"
+                  tom="azul"
+                />
               ))}
             </div>
-          </fieldset>
-        ))}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" className="visual-v01-acao" onClick={salvar}>
-            <Save size={16} aria-hidden /> Salvar configuração local
-          </Button>
-          <span className="text-xs text-muted-foreground">
-            Persistência canônica depende de autorização de migration e contrato.
-          </span>
+            <AvisoE02 tom="ouro" icone={Settings2}>
+              Referência não é gravação automática e não sobrescreve preço existente. Exceções por
+              sabor ficam no Cadastro de Produtos.
+            </AvisoE02>
+          </PainelE02>
+        </aside>
+      </div>
+
+      <PainelE02
+        icone={ClipboardList}
+        titulo="Preços padrão por categoria"
+        descricao="Monte seu Combo, venda por sabor e congelados são independentes."
+      >
+        <div className="e02-7-form">
+          {grupos.map(([grupo, titulo, temReferencia]) => (
+            <SecaoDetalheE02 key={grupo} icone={grupo === "congelados" ? Snowflake : Wallet} titulo={titulo}>
+              <div className="e02-7-form-grade">
+                {categoriasSaboresEstoque.map((categoria) => (
+                  <label key={categoria.id}>
+                    <span>{categoria.id === "empadas" ? "Mini Empadas" : categoria.nome}</span>
+                    <Input
+                      aria-label={`${titulo}: ${categoria.nome}`}
+                      inputMode="decimal"
+                      value={rascunho[grupo][categoria.id]}
+                      onChange={(e) => alterar(grupo, categoria.id, e.target.value)}
+                      placeholder={
+                        temReferencia
+                          ? `Ref. ${REFERENCIA_50[categoria.id].toFixed(2).replace(".", ",")}`
+                          : "Não configurado"
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </SecaoDetalheE02>
+          ))}
+          <div className="e02-7-form-acoes">
+            <Button type="button" className="e02-7-btn e02-7-btn-ouro" onClick={salvar}>
+              <Save size={16} aria-hidden /> Salvar configuração local
+            </Button>
+            <span className="e02-7-texto-apoio">
+              Persistência canônica depende de autorização de migration e contrato.
+            </span>
+          </div>
+          {mensagem && (
+            <p role="status" className="e02-7-verde" style={{ margin: 0 }}>
+              {mensagem}
+            </p>
+          )}
         </div>
-        {mensagem && (
-          <p role="status" className="text-sm text-emerald-600">
-            {mensagem}
-          </p>
-        )}
-      </PainelVisual>
+      </PainelE02>
     </div>
   );
 }
