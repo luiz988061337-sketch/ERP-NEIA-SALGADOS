@@ -100,6 +100,8 @@ salvarConfiguracaoProduto({
   monteCombo: true,
   vendaSabor50: true,
   vendaCongelada: true,
+  disponivelPdv: true,
+  disponivelCardapio: true,
   precoSabor50: null,
   precoCongelado: 1.1,
 });
@@ -116,7 +118,17 @@ function BancoDeEnsaio() {
   return (
     <div className="pdv-app-frame flex min-h-screen flex-col">
       <main className="flex-1">
-        <PDV preview={false} produtosInjetados={PRODUTOS} categoriasInjetadas={CATEGORIAS} />
+        <PDV
+          preview={false}
+          produtosInjetados={PRODUTOS}
+          categoriasInjetadas={CATEGORIAS}
+          saldosInjetados={Object.fromEntries(
+            vinculosFixture.map(([chave, indice]) => [
+              chave,
+              Number(PRODUTOS[indice]?.estoque ?? 0),
+            ]),
+          )}
+        />
         <Toaster position="top-center" richColors />
       </main>
     </div>

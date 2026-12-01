@@ -141,9 +141,10 @@ await conferir("03 · Monte seu Combo 13 + 12 + 9 + 8 + 8 = 50", () => {
   assert.deepEqual(validacao.erros, []);
 });
 
-await conferir("04 · 49 unidades bloqueadas, sem arredondamento silencioso", () => {
-  assert.equal(validarQuantidadeModalidade("sabor-50", "49").ok, false);
-  assert.match(validarQuantidadeModalidade("sabor-50", "49").erro, /mínima é 50|múltiplos de 50/);
+await conferir("04 · quantidades inválidas bloqueadas, sem arredondamento silencioso", () => {
+  assert.equal(validarQuantidadeModalidade("sabor-50", "0").ok, false);
+  assert.match(validarQuantidadeModalidade("sabor-50", "0").erro, /mínima é 1/);
+  assert.equal(validarQuantidadeModalidade("sabor-50", "49").ok, true);
   assert.equal(validarQuantidadeModalidade("monte-combo", "49").ok, false);
   assert.equal(validarQuantidadeModalidade("congelado", "1.7").ok, false);
   assert.equal(validarQuantidadeModalidade("bebida", "dois").ok, false);
@@ -164,14 +165,14 @@ await conferir("05 · categorias diferentes não entram no mesmo combo", () => {
   assert.match(pdv, /Descartar e trocar/);
 });
 
-await conferir("06 · 50, 150 e múltiplos sem teto artificial", () => {
-  for (const valor of ["50", "100", "150", "1000"]) {
+await conferir("06 · 1, 2, 3 e 20 porções sem teto artificial", () => {
+  for (const valor of ["1", "2", "3", "20"]) {
     const resultado = validarQuantidadeModalidade("sabor-50", valor, 2000);
     assert.equal(resultado.ok, true, valor);
     assert.equal(resultado.valor, Number(valor));
   }
   assert.doesNotMatch(pdv, /max={50}|limiteDeCombos|tetoDeCombos/);
-  assert.equal(regraQuantidadeModalidade("sabor-50").passo, PASSO_COMBO);
+  assert.equal(regraQuantidadeModalidade("sabor-50").passo, 1);
 });
 
 await conferir("07 · múltiplos combos de categorias diferentes na comanda", () => {
@@ -224,7 +225,7 @@ await conferir("08 · venda por sabor usa −/+ de 50, sem digitação, e vário
   assert.equal(b.quantidade, 50);
   assert.notEqual(a.id, b.id);
   assert.match(pdv, /const chave = `sabor:\$\{sabor\.chave\}`/);
-  assert.match(pdv, /id: chave,/);
+  assert.match(pdv, /id: `\$\{chave\}:p\$\{Math\.round\(sabor\.preco50 \* 100\)\}`/);
 });
 
 await conferir("09 · congelados: 26 sabores, unidade, preço próprio e digitação", () => {
@@ -551,16 +552,18 @@ try {
   assert.equal(await pagina.$eval("[data-testid='seletor-coxinha-frango'] input", (el) => el.readOnly), true);
   await aumentar("coxinha-frango", 2);
   await clicarTexto("[data-testid='cartao-sabor-coxinha-frango'] button", "Adicionar");
-  assert.match(await textoComanda(), /Coxinha de frango — 150 un\./);
+  assert.match(await textoComanda(), /Coxinha de frango\s+3 × 50 un\./);
   await aumentar("coxinha-frango", 5);
+  assert.equal(await pagina.$eval("[data-testid='seletor-coxinha-frango'] input", (el) => el.value), "5");
   await clicarTexto("[data-testid='cartao-sabor-coxinha-frango'] button", "Adicionar");
-  assert.match((await alertas()).join(" "), /Estoque insuficiente|Somente 400/);
-  console.log("OK   19 · interface: −/+ de 50, campo informativo e saldo agregado bloqueado");
+  assert.match(await textoComanda(), /Coxinha de frango\s+8 × 50 un\./);
+  assert.equal(await pagina.$eval("[data-testid='cartao-sabor-coxinha-frango'] button:last-child", (el) => el.disabled), true);
+  console.log("OK   19 · interface: porções de 50, campo informativo e bloqueio antecipado");
 
   await clicarTexto("[data-testid='cartao-sabor-bolinha-queijo'] button", "Adicionar");
   const comandaSabores = await textoComanda();
-  assert.match(comandaSabores, /Coxinha de frango — 150 un\./);
-  assert.match(comandaSabores, /Bolinha de queijo — 50 un\./);
+  assert.match(comandaSabores, /Coxinha de frango\s+8 × 50 un\./);
+  assert.match(comandaSabores, /Bolinha de queijo\s+1 × 50 un\./);
   console.log("OK   20 · interface: vários sabores na mesma comanda");
 
   // Modalidade A — digitação por sabor, edição e rascunho por categoria.
@@ -576,28 +579,21 @@ try {
   assert.match(painelMonte, /Selecionado: 50 · Combos inteiros: 1/);
   assert.doesNotMatch(painelMonte, /1\.02 combo/);
   await clicarTexto("[aria-label='Monte seu Combo'] button", "Adicionar combo");
-  assert.match(await textoComanda(), /Monte seu Combo — Fritos — 1 combo de 50/);
+  assert.match(await textoComanda(), /Combo de fritos\s+1 × 50 un\./);
   await clicarTexto("[aria-label='Monte seu Combo'] button", "Mini Pastéis");
   assert.match(await raizTexto(), /Faltam 50 para o próximo combo/);
   await definir("monte-pastel-carne", "50");
   await clicarTexto("[aria-label='Monte seu Combo'] button", "Adicionar combo");
-  assert.match(await textoComanda(), /Monte seu Combo — Mini Pastéis — 1 combo de 50/);
+  assert.match(await textoComanda(), /Combo de mini pastéis\s+1 × 50 un\./);
 
-  await clicarTexto("[data-testid='comanda-lista'] button", "Editar composição");
-  const editarSabor = async (nome, valor) => {
-    const seletor = `[data-testid^='edicao-monte-'] input[aria-label^='Editar ${nome}']`;
-    await pagina.click(seletor, { clickCount: 3 });
-    await pagina.keyboard.down("Control");
-    await pagina.keyboard.press("KeyA");
-    await pagina.keyboard.up("Control");
-    await pagina.keyboard.type(String(valor));
-    await espera(100);
-  };
-  await editarSabor("Coxinha de frango", "14");
-  await editarSabor("Bolinha de queijo", "11");
-  await clicarTexto("[data-testid^='edicao-monte-'] button", "Salvar composição");
-  assert.match(await textoComanda(), /Monte seu Combo — Fritos — 1 combo de 50/);
+  await clicarTexto("[data-testid='comanda-lista'] button", "Editar");
+  await definir("monte-coxinha-frango", "14");
+  await definir("monte-bolinha-queijo", "11");
+  await clicarTexto("[aria-label='Monte seu Combo'] button", "Salvar composição");
+  assert.match(await textoComanda(), /Combo de fritos\s+1 × 50 un\./);
+  assert.equal(await pagina.$eval("[data-testid='comanda-lista']", (el) => el.querySelectorAll(":scope > li").length), 2);
 
+  await clicarTexto("[aria-label='Monte seu Combo'] button", "Mini Pastéis");
   await definir("monte-pastel-carne", "10");
   await clicarTexto("[aria-label='Monte seu Combo'] button", "Fritos");
   await clicarTexto("[aria-label='Monte seu Combo'] button", "Preservar e trocar");
@@ -612,11 +608,11 @@ try {
   const chaveCongelado = "bolinho-azeitona";
   await definir(`cong-${chaveCongelado}`, "1");
   await clicarTexto(`[data-testid='cartao-congelado-${chaveCongelado}'] button`, "Adicionar");
-  assert.match(await textoComanda(), /Bolinho de azeitona congelado — 1 un\./);
+  assert.match(await textoComanda(), /Bolinho de azeitona congelado\s+1 un\./);
   await limpar();
   await definir(`cong-${chaveCongelado}`, "0017");
   await clicarTexto(`[data-testid='cartao-congelado-${chaveCongelado}'] button`, "Adicionar");
-  assert.match(await textoComanda(), /Bolinho de azeitona congelado — 17 un\./);
+  assert.match(await textoComanda(), /Bolinho de azeitona congelado\s+17 un\./);
   console.log("OK   22 · interface: 26 sabores congelados e quantidades 1/17");
 
   // Modalidade D — 2 e 3 combos completos, sem digitação.
@@ -625,10 +621,10 @@ try {
   await clicarTexto("[data-testid='cartao-combo-combo-teste-fritos'] button", "Confirmar para venda");
   await aumentar("combo-teste-fritos");
   await clicarTexto("[data-testid='cartao-combo-combo-teste-fritos'] button", "Adicionar combo completo");
-  assert.match(await textoComanda(), /TESTE 50 FRITOS — 2 combos de 50/);
-  assert.equal(await pagina.$eval("[data-testid='seletor-comanda-combo:combo-teste-fritos'] input", (el) => el.readOnly), true);
-  await aumentar("comanda-combo:combo-teste-fritos");
-  assert.match(await textoComanda(), /TESTE 50 FRITOS — 3 combos de 50/);
+  assert.match(await textoComanda(), /TESTE 50 FRITOS\s+2 × 50 un\./);
+  assert.equal(await pagina.$eval("[data-testid='seletor-comanda-combo:combo-teste-fritos:p4250'] input", (el) => el.readOnly), true);
+  await aumentar("comanda-combo:combo-teste-fritos:p4250");
+  assert.match(await textoComanda(), /TESTE 50 FRITOS\s+3 × 50 un\./);
   console.log("OK   23 · interface: combo pronto em unidades de combo e física exata");
 
   // Modalidade E — refrigerantes por unidade, sem digitação.
@@ -637,7 +633,7 @@ try {
   const idBebida = "44444444-4444-4444-8444-000000000009";
   await aumentar(`beb-${idBebida}`, 2);
   await clicarTexto(`[data-testid='cartao-bebida-${idBebida}'] button`, "Adicionar");
-  assert.match(await textoComanda(), /Coca-Cola 2L — 3 un\./);
+  assert.match(await textoComanda(), /Coca-Cola 2L\s+3 un\./);
   console.log("OK   24 · interface: refrigerantes por unidade e sem digitação");
 
   assert.deepEqual(errosPagina, [], `erros de página: ${errosPagina.join(" | ")}`);

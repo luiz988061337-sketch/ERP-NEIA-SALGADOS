@@ -222,6 +222,11 @@ export type ItemCriacao = {
   nome?: string | undefined;
   quantidade: number;
   observacao?: string | undefined;
+  /** Indicativo apenas; o servidor continua autoridade de preço. */
+  preco?: number | undefined;
+  modalidade?: string | undefined;
+  saborChave?: string | undefined;
+  comboChave?: string | undefined;
   /** Combo/montagem: produtos e quantidades que compoem este item. */
   componentes?: import("./combo-componentes").ComponenteCombo[] | undefined;
 };
@@ -413,12 +418,16 @@ export function interpretarCriacao(data: unknown): ResultadoCriacao {
 // ---------------------------------------------------------------------------
 // Execução e wrapper com gate.
 // ---------------------------------------------------------------------------
-function mapearItens(itens: ItemCriacao[]): Array<Record<string, unknown>> {
+export function mapearItensCriacao(itens: readonly ItemCriacao[]): Array<Record<string, unknown>> {
   return itens.map((i) => {
     const item: Record<string, unknown> = { quantidade: i.quantidade };
     if (i.produtoId !== undefined) item["produto_id"] = i.produtoId;
     if (i.nome !== undefined) item["nome"] = i.nome;
     if (i.observacao !== undefined) item["observacao"] = i.observacao;
+    if (i.preco !== undefined) item["preco"] = i.preco;
+    if (i.modalidade !== undefined) item["modalidade"] = i.modalidade;
+    if (i.saborChave !== undefined) item["sabor_chave"] = i.saborChave;
+    if (i.comboChave !== undefined) item["combo_chave"] = i.comboChave;
     if (i.componentes !== undefined) {
       item["componentes"] = i.componentes.map((c) => ({
         produto_id: c.produtoId,
@@ -456,7 +465,7 @@ export async function executarCriacaoAtomica(
     p_id: entrada.pedidoId,
     p_canal: entrada.canal,
     p_dados: entrada.dados,
-    p_itens: mapearItens(entrada.itens),
+    p_itens: mapearItensCriacao(entrada.itens),
   });
   if (error) return erroTecnicoCriacao(error);
   return interpretarCriacao(data);

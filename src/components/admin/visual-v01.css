@@ -160,6 +160,25 @@
   flex-direction: column;
   min-height: 0;
 }
+.pdv-catalogo-conteudo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--visual-ouro, #d4a94a) var(--neia-painel, #121110);
+}
+.pdv-catalogo-conteudo::-webkit-scrollbar,
+.pdv-comanda-coluna::-webkit-scrollbar { width: 10px; }
+.pdv-catalogo-conteudo::-webkit-scrollbar-thumb,
+.pdv-comanda-coluna::-webkit-scrollbar-thumb {
+  background: var(--visual-ouro, #d4a94a);
+  border: 2px solid var(--neia-painel, #121110);
+  border-radius: 999px;
+}
+.pdv-catalogo-conteudo::-webkit-scrollbar-track,
+.pdv-comanda-coluna::-webkit-scrollbar-track { background: var(--neia-painel, #121110); }
 .pdv-catalogo-lista {
   flex: 1 1 auto;
   min-height: 0;

@@ -13,6 +13,8 @@
 import { normalizarNomeSabor } from "./catalogo-sabores-estoque";
 import type { ComboCadastro } from "./combo-cadastro";
 import type { ComponenteCombo } from "./combo-componentes";
+import { COMBOS_PRONTOS_PREPARADOS } from "./catalogo-comercial-preparado";
+import { avisarCanaisLocais } from "./configuracao-comercial";
 
 const CHAVE_VINCULOS = "neia.e02.2.vinculos.v1";
 const CHAVE_COMBOS = "neia.e02.2.combos.v1";
@@ -66,6 +68,7 @@ function gravar<T>(chave: string, dados: T[]) {
   if (!storage) return;
   try {
     storage.setItem(chave, JSON.stringify(dados));
+    avisarCanaisLocais();
   } catch {
     /* armazenamento indisponível: o estado em memória da tela permanece */
   }
@@ -118,9 +121,16 @@ export function mapaChaveParaProduto(vinculos: readonly VinculoManual[] = carreg
 }
 
 export function carregarCombosLocais(): ComboCadastro[] {
-  return ler<ComboCadastro>(CHAVE_COMBOS).filter(
+  const gravados = ler<ComboCadastro>(CHAVE_COMBOS).filter(
     (combo) => typeof combo?.id === "string" && typeof combo?.nome === "string",
   );
+  const porId = new Map(gravados.map((combo) => [combo.id, combo]));
+  // Os 25 rascunhos são código versionado; edições locais prevalecem pelo ID.
+  // Não há gravação automática nem ativação: `disponivel` continua falso até
+  // uma ação explícita com vínculos, preço e estoque canônico válidos.
+  const preparados = COMBOS_PRONTOS_PREPARADOS.map((combo) => porId.get(combo.id) ?? combo);
+  const idsPreparados = new Set(COMBOS_PRONTOS_PREPARADOS.map((combo) => combo.id));
+  return [...preparados, ...gravados.filter((combo) => !idsPreparados.has(combo.id))];
 }
 
 export function salvarComboLocal(combo: ComboCadastro): ComboCadastro[] {

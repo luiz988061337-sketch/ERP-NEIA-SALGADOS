@@ -9,6 +9,7 @@ import { useCart } from "@/lib/cart";
 import { MINIMO_COMBO } from "@/lib/totals";
 import { regraQuantidade } from "@/lib/quantidade";
 import { cn } from "@/lib/utils";
+import type { ConfiguracaoComercialProduto } from "@/lib/configuracao-comercial";
 
 type Props = {
   produto: Produto;
@@ -16,13 +17,20 @@ type Props = {
   nota?: number | null | undefined;
   favorito?: boolean | undefined;
   onToggleFavorito?: (() => void) | undefined;
+  configuracao?: ConfiguracaoComercialProduto | undefined;
+  saborChave?: string | undefined;
+  preco50?: number | null | undefined;
+  estoqueCanonico?: number | null | undefined;
 };
 
-export function ProductCard({ produto, slugCategoria, nota, favorito, onToggleFavorito }: Props) {
+export function ProductCard({ produto, slugCategoria, nota, favorito, onToggleFavorito, configuracao, saborChave, preco50, estoqueCanonico }: Props) {
   const { add } = useCart();
-  const preco = precoFinal(produto);
-  const promo = produto.preco_promocional != null && isPromoAtiva(produto);
-  const indisponivel = !produto.disponivel || produto.estoque <= 0;
+  const precoBase = precoFinal(produto);
+  const preco = saborChave && preco50 != null ? preco50 / 50 : precoBase;
+  const promo = !saborChave && produto.preco_promocional != null && isPromoAtiva(produto);
+  const indisponivel = !produto.disponivel || configuracao?.disponivelCardapio === false || (saborChave
+    ? preco50 == null || estoqueCanonico == null || estoqueCanonico < 50
+    : produto.estoque <= 0);
   const regra = regraQuantidade(produto, slugCategoria);
   const ehCombo = regra.tipoVenda === "combo_50";
   const adicionando = useRef(false);
@@ -33,19 +41,21 @@ export function ProductCard({ produto, slugCategoria, nota, favorito, onToggleFa
     // Combo entra com 50 unidades (regra dos múltiplos). Congelados/unidade: 1.
     add(
       {
-        id: produto.id,
+        id: saborChave ? `${produto.id}:p${Math.round((preco50 ?? 0) * 100)}` : produto.id,
         nome: produto.nome,
         preco,
         imagem: produto.imagem_url,
         produtoId: produto.id,
         combo: ehCombo,
         regra,
-        estoque: produto.estoque,
+        estoque: saborChave ? estoqueCanonico : produto.estoque,
       },
       regra.minimo,
     );
     toast.success(
-      ehCombo
+      saborChave
+        ? `1 porção de 50 unidades de ${produto.nome} adicionada.`
+        : ehCombo
         ? `${MINIMO_COMBO} unidades de ${produto.nome} adicionadas — combos saem de ${MINIMO_COMBO} em ${MINIMO_COMBO}.`
         : `${produto.nome} adicionado ao pedido`,
     );
@@ -87,7 +97,7 @@ export function ProductCard({ produto, slugCategoria, nota, favorito, onToggleFa
         <h3 className="font-display text-base leading-tight">{produto.nome}</h3>
         <p className="line-clamp-2 text-xs text-muted-foreground">{produto.descricao}</p>
         <p className="text-[11px] font-medium text-muted-foreground">
-          {ehCombo ? `Venda em múltiplos de ${MINIMO_COMBO} • mínimo ${MINIMO_COMBO}un` : "Venda por unidade"}
+          {saborChave ? "1 porção comercial = 50 salgados físicos" : ehCombo ? `Venda em múltiplos de ${MINIMO_COMBO} • mínimo ${MINIMO_COMBO}un` : "Venda por unidade"}
         </p>
 
         {nota ? (
@@ -101,7 +111,7 @@ export function ProductCard({ produto, slugCategoria, nota, favorito, onToggleFa
             {promo ? (
               <span className="text-xs text-muted-foreground line-through">{brl(produto.preco)}</span>
             ) : null}
-            <span className="font-display text-lg text-primary">{brl(preco)}</span>
+            <span className="font-display text-lg text-primary">{saborChave && preco50 != null ? `${brl(preco50)} / 50 un.` : brl(preco)}</span>
           </div>
           <Button
             size="sm"
@@ -110,7 +120,7 @@ export function ProductCard({ produto, slugCategoria, nota, favorito, onToggleFa
             onClick={adicionar}
             aria-label={`Adicionar ${produto.nome} ao pedido`}
           >
-            {indisponivel ? "Esgotado" : <><Plus className="mr-1 size-4" /> {ehCombo ? `+${MINIMO_COMBO}un` : "Adicionar"}</>}
+            {indisponivel ? "Indisponível" : <><Plus className="mr-1 size-4" /> {saborChave ? "+1 porção" : ehCombo ? `+${MINIMO_COMBO}un` : "Adicionar"}</>}
           </Button>
         </div>
       </div>

@@ -8,7 +8,7 @@ import { HeroCarousel, useHeroCarousel } from "@/components/hero-carousel";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/product-card";
-import { isPromoAtiva, useAvaliacoes, useCategorias, useProdutos } from "@/lib/catalog";
+import { isPromoAtiva, precoFinal, useAvaliacoes, useCategorias, useProdutos } from "@/lib/catalog";
 import { useSession, useStaffOnly } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { useCart } from "@/lib/cart";
@@ -16,6 +16,11 @@ import { useCalculadoraConfig } from "@/lib/calculadora-salgados";
 import { brl, TAXA_ENTREGA, whatsappLink } from "@/lib/format";
 import { prazosAtendimento, useLojaConfig } from "@/lib/loja";
 import { cn } from "@/lib/utils";
+import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
+import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
+import { saboresEstoque, type CategoriaSaborEstoque } from "@/lib/catalogo-sabores-estoque";
+import { precoPositivo } from "@/lib/configuracao-comercial";
+import { CombosProntosCardapio } from "@/components/combos-prontos-cardapio";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -40,6 +45,7 @@ function Home() {
   const { data: categorias, isLoading: loadingCats } = useCategorias();
   const { data: produtos, isLoading: loadingProds } = useProdutos();
   const { data: avaliacoes } = useAvaliacoes();
+  const { configuracoesProdutos, configuracaoModalidades, vinculos } = useCatalogoComercialLocal();
   const { user } = useSession();
   const { staffOnly, painel } = useStaffOnly();
   const navigate = useNavigate();
@@ -96,6 +102,15 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
     },
   });
 
+  const idsVinculados = useMemo(() => vinculos.map((vinculo) => vinculo.produtoId).sort(), [vinculos]);
+  const { data: saldosCanonicos } = useQuery({
+    queryKey: ["cardapio-saldos-canonicos", idsVinculados],
+    enabled: idsVinculados.length > 0,
+    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsVinculados, signal),
+  });
+  const chavePorProduto = useMemo(() => new Map(vinculos.map((vinculo) => [vinculo.produtoId, vinculo.chave])), [vinculos]);
+  const categoriaPorChave = useMemo(() => new Map<string, CategoriaSaborEstoque>(saboresEstoque.map(([chave, categoria]) => [chave, categoria])), []);
+
   const notas = useMemo(() => {
     const map = new Map<string, { soma: number; qtd: number }>();
     for (const a of avaliacoes ?? []) {
@@ -120,15 +135,30 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
 
   const termo = busca.trim().toLowerCase();
   const listaFiltrada = (produtos ?? []).filter((p) =>
-    termo
+    configuracoesProdutos[p.id]?.disponivelCardapio !== false &&
+    (termo
       ? p.nome.toLowerCase().includes(termo) || (p.descricao ?? "").toLowerCase().includes(termo)
-      : true,
+      : true),
   );
 
   const catsVisiveis = (categorias ?? []).filter((c) => !catAtiva || c.id === catAtiva);
   const slugPorId = useMemo(() => new Map((categorias ?? []).map((c) => [c.id, c.slug])), [categorias]);
-  const ofertas = useMemo(() => (produtos ?? []).filter((p) => isPromoAtiva(p) && p.disponivel), [produtos]);
-  const destaques = useMemo(() => (produtos ?? []).filter((p) => p.destaque && p.disponivel), [produtos]);
+  const ofertas = useMemo(() => (produtos ?? []).filter((p) => isPromoAtiva(p) && p.disponivel && configuracoesProdutos[p.id]?.disponivelCardapio !== false), [produtos, configuracoesProdutos]);
+  const destaques = useMemo(() => (produtos ?? []).filter((p) => p.destaque && p.disponivel && configuracoesProdutos[p.id]?.disponivelCardapio !== false), [produtos, configuracoesProdutos]);
+  function propsComercial(p: NonNullable<typeof produtos>[number]) {
+    const saborChave = chavePorProduto.get(p.id);
+    const configuracao = configuracoesProdutos[p.id];
+    const categoria = saborChave ? categoriaPorChave.get(saborChave) : undefined;
+    const base = precoPositivo(precoFinal(p));
+    return {
+      configuracao,
+      saborChave,
+      preco50: saborChave && configuracao?.vendaSabor50 !== false
+        ? precoPositivo(configuracao?.precoSabor50) ?? (categoria ? precoPositivo(configuracaoModalidades.vendaSabor50[categoria]) : null) ?? (base === null ? null : base * 50)
+        : null,
+      estoqueCanonico: saborChave ? saldosCanonicos?.[p.id]?.disponivel ?? null : undefined,
+    };
+  }
 
   if (staffOnly) {
     return <p className="p-10 text-center text-muted-foreground">Abrindo seu painel...</p>;
@@ -316,6 +346,7 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
                       nota={(() => { const n = notas.get(p.id); return n ? n.soma / n.qtd : null; })()}
                       favorito={favoritos?.includes(p.id)}
                       onToggleFavorito={() => toggleFavorito(p.id)}
+                       {...propsComercial(p)}
                     />
                   ))}
                 </div>
@@ -333,6 +364,7 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
                       nota={(() => { const n = notas.get(p.id); return n ? n.soma / n.qtd : null; })()}
                       favorito={favoritos?.includes(p.id)}
                       onToggleFavorito={() => toggleFavorito(p.id)}
+                       {...propsComercial(p)}
                     />
                   ))}
                 </div>
@@ -340,6 +372,7 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
             ) : null}
           </>
         ) : null}
+        {!carregando && !termo && !catAtiva ? <CombosProntosCardapio /> : null}
         {!carregando
           ? catsVisiveis.map((cat) => {
               const itens = listaFiltrada.filter((p) => p.categoria_id === cat.id);
@@ -358,6 +391,7 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
                           nota={n ? n.soma / n.qtd : null}
                           favorito={favoritos?.includes(p.id)}
                           onToggleFavorito={() => toggleFavorito(p.id)}
+                       {...propsComercial(p)}
                         />
                       );
                     })}

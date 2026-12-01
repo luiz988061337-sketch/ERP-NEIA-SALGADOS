@@ -13,8 +13,11 @@ export type ComboCadastro = {
   nome: string;
   categoria: string;
   descricao: string;
+  imagemUrl?: string | null;
   preco: number;
   disponivel: boolean;
+  disponivelPdv?: boolean;
+  disponivelCardapio?: boolean;
   composicao: "fixa" | "personalizada";
   /** Somente combos fixos têm quantidades fechadas por sabor. */
   quantidades: Record<string, number>;

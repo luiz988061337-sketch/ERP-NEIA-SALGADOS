@@ -91,6 +91,7 @@ import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
 import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
 import { CadastroCombosAdmin } from "@/components/admin/cadastro-combos-admin";
 import { ModalidadesComerciaisAdmin } from "@/components/admin/modalidades-comerciais-admin";
+import { PromocoesComerciaisAdmin } from "@/components/admin/promocoes-comerciais-admin";
 import type { ComboCadastro, SaborParaCombo } from "@/lib/combo-cadastro";
 import {
   saboresEstoque as catalogoSabores,
@@ -1602,6 +1603,8 @@ function ProdutosAdmin({
   const [categoriaFormId, setCategoriaFormId] = useState("");
   const [configComercialForm, setConfigComercialForm] =
     useState<ConfiguracaoComercialProduto>(() => configuracaoProdutoPadrao(""));
+  const [imagemFormUrl, setImagemFormUrl] = useState("");
+  const [enviandoImagemProduto, setEnviandoImagemProduto] = useState(false);
   const termo = (foco || busca).trim().toLowerCase();
   const emMultiplos = (produto: { tipo_venda?: string | null }) =>
     (produto.tipo_venda ?? "combo_50") === "combo_50";
@@ -1611,8 +1614,7 @@ function ProdutosAdmin({
     String(p.nome ?? "").toLowerCase().includes(termo) &&
     (situacao === "todas" || !!p.disponivel === (situacao === "ativo")) &&
     (categoria === "todas" || p.categoria_id === categoria) &&
-    (modalidade === "todas" || (p.tipo_venda ?? "combo_50") === modalidade) &&
-    (abaCatalogo !== "Combos" || emMultiplos(p)),
+    (modalidade === "todas" || (p.tipo_venda ?? "combo_50") === modalidade),
   );
   /** Sugestões nominalmente conferidas; exigem clique explícito do operador. */
   const sugestoesPendentes = useMemo(
@@ -1651,6 +1653,7 @@ function ProdutosAdmin({
     setConfigComercialForm(configuracoes[produtoId] ?? configuracaoProdutoPadrao(produtoId));
     setSaborFormChave(sabores.find((sabor) => sabor.produto_id === produtoId)?.chave ?? "");
     setCategoriaFormId(String(editando?.categoria_id ?? categorias[0]?.id ?? ""));
+    setImagemFormUrl(String(editando?.imagem_url ?? ""));
   }, [editando, novo, categorias, sabores]);
 
   const ativos = produtos.filter((p) => p.disponivel).length;
@@ -1661,6 +1664,34 @@ function ProdutosAdmin({
     { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos },
   ];
 
+  async function selecionarFotoProduto(evento: React.ChangeEvent<HTMLInputElement>) {
+    const arquivo = evento.target.files?.[0];
+    evento.target.value = "";
+    if (!arquivo) return;
+    if (!extensaoValida(arquivo) || arquivo.size > 12 * 1024 * 1024) {
+      toast.error("Escolha JPG, PNG, WebP ou AVIF de até 12 MB.");
+      return;
+    }
+    setEnviandoImagemProduto(true);
+    try {
+      const { blob, type } = await redimensionarImagem(arquivo);
+      const extensao = type === "image/png" ? "png" : "jpg";
+      const caminho = `produtos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extensao}`;
+      const { error } = await supabase.storage.from("produtos").upload(caminho, blob, { contentType: type });
+      if (error) {
+        toast.error("Não foi possível enviar a fotografia. A imagem atual foi preservada.");
+        return;
+      }
+      const { data } = supabase.storage.from("produtos").getPublicUrl(caminho);
+      setImagemFormUrl(data.publicUrl);
+      toast.success("Fotografia preparada. Salve o produto para confirmar.");
+    } catch {
+      toast.error("Não foi possível preparar a fotografia. A imagem atual foi preservada.");
+    } finally {
+      setEnviandoImagemProduto(false);
+    }
+  }
+
   async function salvar(e: React.FormEvent<HTMLFormElement>, id?: string) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -1669,7 +1700,6 @@ function ProdutosAdmin({
       nome: String(f.get("nome")),
       descricao: String(f.get("descricao") ?? ""),
       preco: Number(f.get("preco")),
-      preco_promocional: f.get("preco_promocional") ? Number(f.get("preco_promocional")) : null,
       categoria_id: String(f.get("categoria_id")),
       custo: f.get("custo") ? Number(f.get("custo")) : null,
       tempo_fritura_s: f.get("tempo_fritura_s") ? Number(f.get("tempo_fritura_s")) : null,
@@ -1677,9 +1707,6 @@ function ProdutosAdmin({
       imagem_url: String(f.get("imagem_url") ?? "") || null,
       tipo_venda: String(f.get("tipo_venda") ?? "combo_50"),
       destaque: f.get("destaque") === "on",
-      promo_inicio: String(f.get("promo_inicio") ?? "") || null,
-      promo_fim: String(f.get("promo_fim") ?? "") || null,
-      promo_ativo: f.get("promo_ativo") === "on",
       descricao_fiscal: String(f.get("descricao_fiscal") ?? "") || null,
       ncm: String(f.get("ncm") ?? "").replace(/\D/g, "") || null,
       cest: String(f.get("cest") ?? "").replace(/\D/g, "") || null,
@@ -1705,9 +1732,6 @@ function ProdutosAdmin({
       const {
         tipo_venda: _tv,
         destaque: _d,
-        promo_inicio: _pi,
-        promo_fim: _pf,
-        promo_ativo: _pa,
         estoque_minimo: _em,
         custo: _cu,
         tempo_fritura_s: _tf,
@@ -1816,11 +1840,11 @@ function ProdutosAdmin({
   return (
     <BlocoVisual className="space-y-4">
       <CabecalhoVisual titulo="Cadastro de Produtos e Combos" descricao="Catálogo comercial, composição e vínculo com o estoque por sabor"
-        acoes={<Button type="button" className="visual-v01-acao" onClick={() => {
-          setAbaCatalogo("Produtos"); setNovo(true); setEditando(null);
-        }}><Plus size={16} aria-hidden />Cadastrar produto</Button>} />
+        acoes={abaCatalogo === "Produtos" ? <Button type="button" className="visual-v01-acao" onClick={() => {
+          setNovo(true); setEditando(null);
+        }}><Plus size={16} aria-hidden />Cadastrar produto</Button> : undefined} />
       <nav className="visual-v01-abas" aria-label="Seções do catálogo">
-        {["Produtos", "Combos", "Sabores e categorias", "Modalidades"].map((aba) => (
+        {["Produtos", "Montar Combo", "Combos Prontos", "Promoções", "Sabores e Categorias", "Modalidades"].map((aba) => (
           <button key={aba} type="button" aria-current={abaCatalogo === aba ? "page" : undefined} onClick={() => {
             setAbaCatalogo(aba);
             setModalidade("todas");
@@ -1834,8 +1858,10 @@ function ProdutosAdmin({
       <div className="visual-v01-cards">
         {metricas.map((m) => <IndicadorVisual key={m.label} icone={m.icone} titulo={m.label} valor={carregando || erro ? "—" : m.valor} />)}
       </div>
-      {abaCatalogo === "Combos" && (
+      {(abaCatalogo === "Montar Combo" || abaCatalogo === "Combos Prontos") && (
         <CadastroCombosAdmin
+          key={abaCatalogo}
+          modo={abaCatalogo === "Montar Combo" ? "monte" : "prontos"}
           sabores={sabores}
           combos={combosLocais}
           onSalvar={(combo) => {
@@ -1851,7 +1877,8 @@ function ProdutosAdmin({
         />
       )}
       {abaCatalogo === "Modalidades" && <ModalidadesComerciaisAdmin />}
-      {abaCatalogo === "Sabores e categorias" ? (
+      {abaCatalogo === "Promoções" && <PromocoesComerciaisAdmin produtos={produtos} onChange={onChange} />}
+      {abaCatalogo === "Sabores e Categorias" ? (
         <>
           <PainelVisual titulo="Sabores oficiais do estoque" icone={ClipboardList}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1911,16 +1938,16 @@ function ProdutosAdmin({
             {painelCategorias}
           </PainelVisual>
         </>
-      ) : abaCatalogo !== "Modalidades" ? (
+      ) : abaCatalogo === "Produtos" ? (
         <div className="visual-v01-grade">
-      <PainelVisual icone={ClipboardList} titulo={abaCatalogo === "Combos" ? "Venda em múltiplos de 50" : "Produtos e combos"}>
+      <PainelVisual icone={ClipboardList} titulo="Produtos do catálogo comercial">
       <div className="flex flex-wrap items-center gap-2">
         <Input placeholder="Buscar produto" aria-label="Pesquisar produtos" value={busca} onChange={(e) => { onLimparFoco?.(); setBusca(e.target.value); }} className="sm:w-52" />
         <select aria-label="Categoria dos produtos" value={categoria} onChange={(e) => setCategoria(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
           <option value="todas">Todas as categorias</option>
           {categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
-        {abaCatalogo !== "Combos" && (
+        {abaCatalogo === "Produtos" && (
           <select aria-label="Modalidade dos produtos" value={modalidade} onChange={(e) => setModalidade(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2">
             <option value="todas">Todas as modalidades</option>
             <option value="unidade">Unidade</option>
@@ -1987,36 +2014,26 @@ function ProdutosAdmin({
             <Label>Descrição</Label>
             <Textarea name="descricao" defaultValue={editando?.descricao ?? ""} />
           </div>
-          <div className="space-y-1">
-            <Label>Preço</Label>
-            <Input
-              name="preco"
-              type="number"
-              step="0.01"
-              defaultValue={editando?.preco ?? ""}
-              required
-            />
-          </div>
-          <div className="space-y-1">
-            <Label>Preço promocional (opcional)</Label>
-            <Input
-              name="preco_promocional"
-              type="number"
-              step="0.01"
-              defaultValue={editando?.preco_promocional ?? ""}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label>Tipo de venda</Label>
-            <select
-              name="tipo_venda"
-              defaultValue={editando?.tipo_venda ?? "combo_50"}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-            >
-              <option value="combo_50">Combo de 50 (múltiplos de 50)</option>
-              <option value="unidade">Venda por unidade</option>
-            </select>
-          </div>
+          {ehSalgadoForm ? (
+            <>
+              <input type="hidden" name="preco" value={Number(editando?.preco ?? 0)} />
+              <input type="hidden" name="tipo_venda" value={editando?.tipo_venda ?? "combo_50"} />
+            </>
+          ) : (
+            <>
+              <div className="space-y-1">
+                <Label>Preço por unidade</Label>
+                <Input name="preco" type="number" min={0} step="0.01" defaultValue={editando?.preco ?? ""} required />
+              </div>
+              <div className="space-y-1">
+                <Label>Tipo de venda</Label>
+                <select name="tipo_venda" defaultValue={editando?.tipo_venda ?? "unidade"} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  <option value="unidade">Venda por unidade</option>
+                  <option value="combo_50">Porção de 50</option>
+                </select>
+              </div>
+            </>
+          )}
           <div className="space-y-1">
             <Label>Vínculo com sabor oficial (manual)</Label>
             <select
@@ -2050,6 +2067,14 @@ function ProdutosAdmin({
                 <input type="checkbox" checked={configComercialForm.vendaCongelada} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, vendaCongelada: e.target.checked }))} />
                 Venda congelada por unidade
               </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={configComercialForm.disponivelPdv} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, disponivelPdv: e.target.checked }))} />
+                Disponível no PDV
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={configComercialForm.disponivelCardapio} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, disponivelCardapio: e.target.checked }))} />
+                Disponível no cardápio digital
+              </label>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
@@ -2063,24 +2088,6 @@ function ProdutosAdmin({
             </div>
             <p className="text-xs text-muted-foreground">Exceções e participação são salvas somente neste navegador nesta etapa. O preço comercial atual não é sobrescrito.</p>
           </fieldset>
-          <div className="space-y-1">
-            <Label>Promo início (opcional)</Label>
-            <Input
-              name="promo_inicio"
-              type="datetime-local"
-              defaultValue={
-                editando?.promo_inicio ? String(editando.promo_inicio).slice(0, 16) : ""
-              }
-            />
-          </div>
-          <div className="space-y-1">
-            <Label>Promo fim (opcional)</Label>
-            <Input
-              name="promo_fim"
-              type="datetime-local"
-              defaultValue={editando?.promo_fim ? String(editando.promo_fim).slice(0, 16) : ""}
-            />
-          </div>
           {ehSalgadoForm ? (
             <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm sm:col-span-2">
               <b>Estoque físico por sabor</b>
@@ -2099,6 +2106,9 @@ function ProdutosAdmin({
               </div>
             </>
           )}
+          <details className="sm:col-span-2 rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Informações técnicas, operacionais e fiscais</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label>Custo (margem estimada, opcional)</Label>
             <Input name="custo" type="number" step="0.01" defaultValue={editando?.custo ?? ""} />
@@ -2113,14 +2123,17 @@ function ProdutosAdmin({
               defaultValue={editando?.tempo_fritura_s ?? ""}
             />
           </div>
-          <div className="space-y-1">
-            <Label>Imagem URL (opcional)</Label>
-            <Input name="imagem_url" defaultValue={editando?.imagem_url ?? ""} />
+          <div className="space-y-2 sm:col-span-2">
+            <Label>Fotografia</Label>
+            <input type="hidden" name="imagem_url" value={imagemFormUrl} />
+            <div className="flex flex-wrap items-center gap-3">
+              {imagemFormUrl && <img src={imagemFormUrl} alt="Fotografia atual do produto" className="h-20 w-24 rounded-md border border-border object-cover" />}
+              <Input aria-label="Selecionar fotografia do computador" type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={enviandoImagemProduto} onChange={selecionarFotoProduto} className="max-w-sm" />
+            </div>
+            <Input aria-label="URL da fotografia" value={imagemFormUrl} onChange={(e) => setImagemFormUrl(e.target.value)} placeholder="URL existente (opcional)" />
           </div>
-          <details className="sm:col-span-2 rounded-lg border border-border p-3">
-            <summary className="cursor-pointer text-sm font-semibold">
-              Dados fiscais (contador) — sem NCM a NF-e bloqueia
-            </summary>
+          <section className="sm:col-span-2 rounded-lg border border-border p-3">
+            <h3 className="text-sm font-semibold">Dados fiscais (contador) — sem NCM a NF-e bloqueia</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div className="space-y-1 sm:col-span-2">
                 <Label>Descrição fiscal (opcional)</Label>
@@ -2188,6 +2201,8 @@ function ProdutosAdmin({
                 <Input name="gtin" inputMode="numeric" defaultValue={editando?.gtin ?? ""} />
               </div>
             </div>
+          </section>
+            </div>
           </details>
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -2200,14 +2215,6 @@ function ProdutosAdmin({
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="destaque" defaultChecked={editando?.destaque ?? false} />{" "}
             ⭐ Destaque (Mais pedidos)
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="promo_ativo"
-              defaultChecked={editando?.promo_ativo ?? true}
-            />{" "}
-            Promo ativa
           </label>
           <div className="flex gap-2 sm:col-span-2">
             <Button type="submit">Salvar</Button>
@@ -2233,7 +2240,8 @@ function ProdutosAdmin({
               {["Nome", "Categoria", "Modalidade", "Preço", "Disponibilidade", "Ações"].map((h) => <th key={h} scope="col">{h}</th>)}
             </tr></thead>
             <tbody>{visiveis.map((p) => {
-              const baixo = Number(p.estoque_minimo ?? 0) > 0 && Number(p.estoque ?? 0) < Number(p.estoque_minimo);
+              const ehSalgadoVinculado = sabores.some((sabor) => sabor.produto_id === p.id);
+              const baixo = !ehSalgadoVinculado && Number(p.estoque_minimo ?? 0) > 0 && Number(p.estoque ?? 0) < Number(p.estoque_minimo);
               return <Fragment key={p.id}>
                 <tr className="hover:bg-accent/50">
                   <td className="px-3 py-3">
@@ -2244,13 +2252,13 @@ function ProdutosAdmin({
                       )}
                       {p.nome}
                     </button>
-                    <small className="block text-muted-foreground">{baixo ? `Estoque ${p.estoque} · abaixo do mínimo` : `Estoque ${p.estoque}`}</small>
+                    <small className="block text-muted-foreground">{ehSalgadoVinculado ? "Estoque físico no Estoque de Salgados" : baixo ? `Estoque ${p.estoque} · abaixo do mínimo` : `Estoque próprio ${p.estoque}`}</small>
                     {!p.ncm && <small className="block text-muted-foreground">Sem NCM</small>}
                   </td>
                   <td className="px-3 py-3">{p.categorias?.nome ?? "—"}</td>
                   <td className="px-3 py-3">{nomeModalidade(p)}</td>
                   <td className="px-3 py-3">
-                    <b>{brl(p.preco_promocional ?? p.preco)} / un. avulsa</b>
+                    <b>{ehSalgadoVinculado ? "Preços por modalidade" : `${brl(p.preco_promocional ?? p.preco)} / un.`}</b>
                     {p.preco_promocional && <small className="block text-muted-foreground">Promoção</small>}
                   </td>
                   <td className="px-3 py-3"><div className="flex items-center gap-2">

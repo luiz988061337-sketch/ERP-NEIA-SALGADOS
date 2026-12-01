@@ -56,17 +56,17 @@ conferir("26 sabores oficiais e categorias canônicas", () => {
 });
 
 conferir("cadastro específico existe e é exclusivo da aba Combos", () => {
-  assert.match(cadastro, /Cadastro de combos/);
+  assert.match(cadastro, /Combos Prontos de composição fixa/);
   assert.match(cadastro, /Cadastrar combo/);
-  assert.match(cadastro, /Personalizada aprovada/);
-  assert.match(admin, /abaCatalogo === "Combos"/);
+  assert.match(cadastro, /Personalizado por 50, sem quantidades fixas/);
+  assert.match(admin, /abaCatalogo === "Combos Prontos"/);
   assert.match(admin, /<CadastroCombosAdmin/);
   assert.match(admin, /setNovo\(false\)/);
   assert.match(admin, /setEditando\(null\)/);
   assert.match(admin, /setMovDe\(null\)/);
   assert.match(admin, /\(novo \|\| editando\) && abaCatalogo === "Produtos"/);
   assert.match(admin, /<ProdutosAdmin/);
-  assert.ok(admin.indexOf('abaCatalogo === "Combos"') > admin.indexOf("<ProdutosAdmin"));
+  assert.ok(admin.indexOf('abaCatalogo === "Combos Prontos"') > admin.indexOf("<ProdutosAdmin"));
 });
 
 conferir("combos de teste fecham em 50 sabores com 5 sabores oficiais", () => {

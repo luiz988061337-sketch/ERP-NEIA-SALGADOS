@@ -1,0 +1,1177 @@
+{
+  "escopo": "E02.5 — somente registros locais de conferência; sem escrita remota",
+  "produtosSabores": [
+    {
+      "chaveLocal": "preparado:coxinha-frango",
+      "saborChave": "coxinha-frango",
+      "categoria": "fritos",
+      "nome": "Coxinha de frango",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:bolinha-queijo",
+      "saborChave": "bolinha-queijo",
+      "categoria": "fritos",
+      "nome": "Bolinha de queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:risoles-presunto-queijo",
+      "saborChave": "risoles-presunto-queijo",
+      "categoria": "fritos",
+      "nome": "Risoles de presunto e queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:croquete",
+      "saborChave": "croquete",
+      "categoria": "fritos",
+      "nome": "Croquete",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:bolinho-calabresa",
+      "saborChave": "bolinho-calabresa",
+      "categoria": "fritos",
+      "nome": "Bolinho de calabresa",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:bolinho-milho-queijo",
+      "saborChave": "bolinho-milho-queijo",
+      "categoria": "fritos",
+      "nome": "Bolinho de milho com queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:bolinho-azeitona",
+      "saborChave": "bolinho-azeitona",
+      "categoria": "fritos",
+      "nome": "Bolinho de azeitona",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:trouxinha-milho-catupiry",
+      "saborChave": "trouxinha-milho-catupiry",
+      "categoria": "fritos",
+      "nome": "Trouxinha de milho com catupiry",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:kibe",
+      "saborChave": "kibe",
+      "categoria": "fritos",
+      "nome": "Kibe",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pastel-carne",
+      "saborChave": "pastel-carne",
+      "categoria": "mini-pasteis",
+      "nome": "Mini pastel de carne",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pastel-queijo",
+      "saborChave": "pastel-queijo",
+      "categoria": "mini-pasteis",
+      "nome": "Mini pastel de queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pastel-pizza",
+      "saborChave": "pastel-pizza",
+      "categoria": "mini-pasteis",
+      "nome": "Mini pastel de pizza",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pastel-palmito",
+      "saborChave": "pastel-palmito",
+      "categoria": "mini-pasteis",
+      "nome": "Mini pastel de palmito",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:esfirra-carne",
+      "saborChave": "esfirra-carne",
+      "categoria": "assados",
+      "nome": "Esfirra de carne",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:esfirra-frango",
+      "saborChave": "esfirra-frango",
+      "categoria": "assados",
+      "nome": "Esfirra de frango",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:esfirra-brocolis",
+      "saborChave": "esfirra-brocolis",
+      "categoria": "assados",
+      "nome": "Esfirra de brócolis",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:enroladinho-presunto-queijo",
+      "saborChave": "enroladinho-presunto-queijo",
+      "categoria": "assados",
+      "nome": "Enroladinho de presunto e queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:hamburguinho",
+      "saborChave": "hamburguinho",
+      "categoria": "assados",
+      "nome": "Hamburguinho",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:ricota-zaatar",
+      "saborChave": "ricota-zaatar",
+      "categoria": "assados",
+      "nome": "Ricota com zaatar",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:empada-palmito",
+      "saborChave": "empada-palmito",
+      "categoria": "empadas",
+      "nome": "Mini empada de palmito",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:empada-frango",
+      "saborChave": "empada-frango",
+      "categoria": "empadas",
+      "nome": "Mini empada de frango",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pizza-calabresa",
+      "saborChave": "pizza-calabresa",
+      "categoria": "mini-pizzas",
+      "nome": "Mini pizza de calabresa",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pizza-queijo",
+      "saborChave": "pizza-queijo",
+      "categoria": "mini-pizzas",
+      "nome": "Mini pizza de queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:pizza-presunto-queijo",
+      "saborChave": "pizza-presunto-queijo",
+      "categoria": "mini-pizzas",
+      "nome": "Mini pizza de presunto e queijo",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:trouxinha-calabresa",
+      "saborChave": "trouxinha-calabresa",
+      "categoria": "assados",
+      "nome": "Trouxinha de calabresa",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    },
+    {
+      "chaveLocal": "preparado:enroladinho-salsicha",
+      "saborChave": "enroladinho-salsicha",
+      "categoria": "assados",
+      "nome": "Enroladinho de salsicha",
+      "descricao": "",
+      "imagemUrl": null,
+      "precoSabor50": null,
+      "precoCongelado": null,
+      "disponivelPdv": false,
+      "disponivelCardapio": false
+    }
+  ],
+  "refrigerantes": [
+    {
+      "chaveLocal": "preparado:coca-cola-2l",
+      "nome": "Coca-Cola 2L",
+      "preco": 18
+    },
+    {
+      "chaveLocal": "preparado:fanta-laranja-2l",
+      "nome": "Fanta Laranja 2L",
+      "preco": 15
+    },
+    {
+      "chaveLocal": "preparado:vedete-taubaina-2l",
+      "nome": "Vedete Taubaína 2L",
+      "preco": 12
+    }
+  ],
+  "combos": [
+    {
+      "nome": "Clássico da Néia",
+      "descricao": "Os sabores mais tradicionais.",
+      "quantidades": {
+        "coxinha-frango": 20,
+        "bolinha-queijo": 15,
+        "risoles-presunto-queijo": 15
+      },
+      "id": "e02-5-fritos-01",
+      "categoria": "Fritos",
+      "preco": 42.5,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "coxinha-frango",
+          "nome": "Coxinha de frango",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "bolinha-queijo",
+          "nome": "Bolinha de queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "risoles-presunto-queijo",
+          "nome": "Risoles de presunto e queijo",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Festa de Fritos",
+      "descricao": "Calabresa, kibe, croquete e coxinha.",
+      "quantidades": {
+        "bolinho-calabresa": 15,
+        "kibe": 15,
+        "croquete": 10,
+        "coxinha-frango": 10
+      },
+      "id": "e02-5-fritos-02",
+      "categoria": "Fritos",
+      "preco": 42.5,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "bolinho-calabresa",
+          "nome": "Bolinho de calabresa",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "kibe",
+          "nome": "Kibe",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "croquete",
+          "nome": "Croquete",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "coxinha-frango",
+          "nome": "Coxinha de frango",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Queijo e Milho",
+      "descricao": "Seleção cremosa de queijo e milho.",
+      "quantidades": {
+        "bolinha-queijo": 20,
+        "bolinho-milho-queijo": 15,
+        "trouxinha-milho-catupiry": 15
+      },
+      "id": "e02-5-fritos-03",
+      "categoria": "Fritos",
+      "preco": 42.5,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "bolinha-queijo",
+          "nome": "Bolinha de queijo",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "bolinho-milho-queijo",
+          "nome": "Bolinho de milho com queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "trouxinha-milho-catupiry",
+          "nome": "Trouxinha de milho com catupiry",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Da Casa",
+      "descricao": "Cinco sabores em partes iguais.",
+      "quantidades": {
+        "bolinho-azeitona": 10,
+        "coxinha-frango": 10,
+        "risoles-presunto-queijo": 10,
+        "bolinho-calabresa": 10,
+        "kibe": 10
+      },
+      "id": "e02-5-fritos-04",
+      "categoria": "Fritos",
+      "preco": 42.5,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "bolinho-azeitona",
+          "nome": "Bolinho de azeitona",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "coxinha-frango",
+          "nome": "Coxinha de frango",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "risoles-presunto-queijo",
+          "nome": "Risoles de presunto e queijo",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "bolinho-calabresa",
+          "nome": "Bolinho de calabresa",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "kibe",
+          "nome": "Kibe",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Sortido Completo",
+      "descricao": "Os nove sabores oficiais de fritos.",
+      "quantidades": {
+        "coxinha-frango": 8,
+        "bolinha-queijo": 8,
+        "risoles-presunto-queijo": 6,
+        "croquete": 6,
+        "bolinho-calabresa": 6,
+        "bolinho-milho-queijo": 5,
+        "bolinho-azeitona": 4,
+        "trouxinha-milho-catupiry": 4,
+        "kibe": 3
+      },
+      "id": "e02-5-fritos-05",
+      "categoria": "Fritos",
+      "preco": 42.5,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "coxinha-frango",
+          "nome": "Coxinha de frango",
+          "quantidade": 8
+        },
+        {
+          "saborChave": "bolinha-queijo",
+          "nome": "Bolinha de queijo",
+          "quantidade": 8
+        },
+        {
+          "saborChave": "risoles-presunto-queijo",
+          "nome": "Risoles de presunto e queijo",
+          "quantidade": 6
+        },
+        {
+          "saborChave": "croquete",
+          "nome": "Croquete",
+          "quantidade": 6
+        },
+        {
+          "saborChave": "bolinho-calabresa",
+          "nome": "Bolinho de calabresa",
+          "quantidade": 6
+        },
+        {
+          "saborChave": "bolinho-milho-queijo",
+          "nome": "Bolinho de milho com queijo",
+          "quantidade": 5
+        },
+        {
+          "saborChave": "bolinho-azeitona",
+          "nome": "Bolinho de azeitona",
+          "quantidade": 4
+        },
+        {
+          "saborChave": "trouxinha-milho-catupiry",
+          "nome": "Trouxinha de milho com catupiry",
+          "quantidade": 4
+        },
+        {
+          "saborChave": "kibe",
+          "nome": "Kibe",
+          "quantidade": 3
+        }
+      ]
+    },
+    {
+      "nome": "Pastéis da Festa",
+      "descricao": "Quatro sabores para compartilhar.",
+      "quantidades": {
+        "pastel-carne": 20,
+        "pastel-queijo": 15,
+        "pastel-pizza": 10,
+        "pastel-palmito": 5
+      },
+      "id": "e02-5-mini-pasteis-01",
+      "categoria": "Mini Pastéis",
+      "preco": 45,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pastel-carne",
+          "nome": "Mini pastel de carne",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "pastel-queijo",
+          "nome": "Mini pastel de queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pastel-pizza",
+          "nome": "Mini pastel de pizza",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "pastel-palmito",
+          "nome": "Mini pastel de palmito",
+          "quantidade": 5
+        }
+      ]
+    },
+    {
+      "nome": "Carne e Queijo",
+      "descricao": "Metade carne, metade queijo.",
+      "quantidades": {
+        "pastel-carne": 25,
+        "pastel-queijo": 25
+      },
+      "id": "e02-5-mini-pasteis-02",
+      "categoria": "Mini Pastéis",
+      "preco": 45,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pastel-carne",
+          "nome": "Mini pastel de carne",
+          "quantidade": 25
+        },
+        {
+          "saborChave": "pastel-queijo",
+          "nome": "Mini pastel de queijo",
+          "quantidade": 25
+        }
+      ]
+    },
+    {
+      "nome": "Pizza e Palmito",
+      "descricao": "Seleção leve e saborosa.",
+      "quantidades": {
+        "pastel-pizza": 20,
+        "pastel-palmito": 15,
+        "pastel-carne": 10,
+        "pastel-queijo": 5
+      },
+      "id": "e02-5-mini-pasteis-03",
+      "categoria": "Mini Pastéis",
+      "preco": 45,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pastel-pizza",
+          "nome": "Mini pastel de pizza",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "pastel-palmito",
+          "nome": "Mini pastel de palmito",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pastel-carne",
+          "nome": "Mini pastel de carne",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "pastel-queijo",
+          "nome": "Mini pastel de queijo",
+          "quantidade": 5
+        }
+      ]
+    },
+    {
+      "nome": "Palmito Especial",
+      "descricao": "Palmito em destaque.",
+      "quantidades": {
+        "pastel-palmito": 25,
+        "pastel-queijo": 15,
+        "pastel-pizza": 10
+      },
+      "id": "e02-5-mini-pasteis-04",
+      "categoria": "Mini Pastéis",
+      "preco": 45,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pastel-palmito",
+          "nome": "Mini pastel de palmito",
+          "quantidade": 25
+        },
+        {
+          "saborChave": "pastel-queijo",
+          "nome": "Mini pastel de queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pastel-pizza",
+          "nome": "Mini pastel de pizza",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Quatro Sabores",
+      "descricao": "Seleção equilibrada de mini pastéis.",
+      "quantidades": {
+        "pastel-carne": 15,
+        "pastel-queijo": 15,
+        "pastel-pizza": 10,
+        "pastel-palmito": 10
+      },
+      "id": "e02-5-mini-pasteis-05",
+      "categoria": "Mini Pastéis",
+      "preco": 45,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pastel-carne",
+          "nome": "Mini pastel de carne",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pastel-queijo",
+          "nome": "Mini pastel de queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pastel-pizza",
+          "nome": "Mini pastel de pizza",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "pastel-palmito",
+          "nome": "Mini pastel de palmito",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Esfirras da Casa",
+      "descricao": "Carne, frango e presunto com queijo.",
+      "quantidades": {
+        "esfirra-carne": 20,
+        "esfirra-frango": 15,
+        "enroladinho-presunto-queijo": 15
+      },
+      "id": "e02-5-assados-01",
+      "categoria": "Assados",
+      "preco": 50,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "esfirra-carne",
+          "nome": "Esfirra de carne",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "esfirra-frango",
+          "nome": "Esfirra de frango",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "enroladinho-presunto-queijo",
+          "nome": "Enroladinho de presunto e queijo",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Assados do Chef",
+      "descricao": "Brócolis, ricota e clássicos assados.",
+      "quantidades": {
+        "esfirra-brocolis": 15,
+        "ricota-zaatar": 15,
+        "hamburguinho": 10,
+        "enroladinho-salsicha": 10
+      },
+      "id": "e02-5-assados-02",
+      "categoria": "Assados",
+      "preco": 50,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "esfirra-brocolis",
+          "nome": "Esfirra de brócolis",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "ricota-zaatar",
+          "nome": "Ricota com zaatar",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "hamburguinho",
+          "nome": "Hamburguinho",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "enroladinho-salsicha",
+          "nome": "Enroladinho de salsicha",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Calabresa e Salsicha",
+      "descricao": "Trouxinhas e enroladinhos assados.",
+      "quantidades": {
+        "trouxinha-calabresa": 20,
+        "enroladinho-salsicha": 15,
+        "esfirra-carne": 15
+      },
+      "id": "e02-5-assados-03",
+      "categoria": "Assados",
+      "preco": 50,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "trouxinha-calabresa",
+          "nome": "Trouxinha de calabresa",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "enroladinho-salsicha",
+          "nome": "Enroladinho de salsicha",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "esfirra-carne",
+          "nome": "Esfirra de carne",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Hamburguinho e Cia",
+      "descricao": "Assados para a festa inteira.",
+      "quantidades": {
+        "hamburguinho": 20,
+        "enroladinho-presunto-queijo": 15,
+        "esfirra-frango": 15
+      },
+      "id": "e02-5-assados-04",
+      "categoria": "Assados",
+      "preco": 50,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "hamburguinho",
+          "nome": "Hamburguinho",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "enroladinho-presunto-queijo",
+          "nome": "Enroladinho de presunto e queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "esfirra-frango",
+          "nome": "Esfirra de frango",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Sortido de Assados",
+      "descricao": "Os oito sabores oficiais de assados.",
+      "quantidades": {
+        "esfirra-carne": 8,
+        "esfirra-frango": 8,
+        "esfirra-brocolis": 7,
+        "enroladinho-presunto-queijo": 7,
+        "hamburguinho": 6,
+        "ricota-zaatar": 5,
+        "trouxinha-calabresa": 5,
+        "enroladinho-salsicha": 4
+      },
+      "id": "e02-5-assados-05",
+      "categoria": "Assados",
+      "preco": 50,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "esfirra-carne",
+          "nome": "Esfirra de carne",
+          "quantidade": 8
+        },
+        {
+          "saborChave": "esfirra-frango",
+          "nome": "Esfirra de frango",
+          "quantidade": 8
+        },
+        {
+          "saborChave": "esfirra-brocolis",
+          "nome": "Esfirra de brócolis",
+          "quantidade": 7
+        },
+        {
+          "saborChave": "enroladinho-presunto-queijo",
+          "nome": "Enroladinho de presunto e queijo",
+          "quantidade": 7
+        },
+        {
+          "saborChave": "hamburguinho",
+          "nome": "Hamburguinho",
+          "quantidade": 6
+        },
+        {
+          "saborChave": "ricota-zaatar",
+          "nome": "Ricota com zaatar",
+          "quantidade": 5
+        },
+        {
+          "saborChave": "trouxinha-calabresa",
+          "nome": "Trouxinha de calabresa",
+          "quantidade": 5
+        },
+        {
+          "saborChave": "enroladinho-salsicha",
+          "nome": "Enroladinho de salsicha",
+          "quantidade": 4
+        }
+      ]
+    },
+    {
+      "nome": "Empadas Meio a Meio",
+      "descricao": "Palmito e frango em partes iguais.",
+      "quantidades": {
+        "empada-palmito": 25,
+        "empada-frango": 25
+      },
+      "id": "e02-5-empadas-01",
+      "categoria": "Mini Empadas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "empada-palmito",
+          "nome": "Mini empada de palmito",
+          "quantidade": 25
+        },
+        {
+          "saborChave": "empada-frango",
+          "nome": "Mini empada de frango",
+          "quantidade": 25
+        }
+      ]
+    },
+    {
+      "nome": "Mais Frango",
+      "descricao": "Frango em maior proporção.",
+      "quantidades": {
+        "empada-frango": 30,
+        "empada-palmito": 20
+      },
+      "id": "e02-5-empadas-02",
+      "categoria": "Mini Empadas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "empada-frango",
+          "nome": "Mini empada de frango",
+          "quantidade": 30
+        },
+        {
+          "saborChave": "empada-palmito",
+          "nome": "Mini empada de palmito",
+          "quantidade": 20
+        }
+      ]
+    },
+    {
+      "nome": "Mais Palmito",
+      "descricao": "Palmito em maior proporção.",
+      "quantidades": {
+        "empada-palmito": 30,
+        "empada-frango": 20
+      },
+      "id": "e02-5-empadas-03",
+      "categoria": "Mini Empadas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "empada-palmito",
+          "nome": "Mini empada de palmito",
+          "quantidade": 30
+        },
+        {
+          "saborChave": "empada-frango",
+          "nome": "Mini empada de frango",
+          "quantidade": 20
+        }
+      ]
+    },
+    {
+      "nome": "Frango Especial",
+      "descricao": "Seleção com destaque para frango.",
+      "quantidades": {
+        "empada-frango": 35,
+        "empada-palmito": 15
+      },
+      "id": "e02-5-empadas-04",
+      "categoria": "Mini Empadas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "empada-frango",
+          "nome": "Mini empada de frango",
+          "quantidade": 35
+        },
+        {
+          "saborChave": "empada-palmito",
+          "nome": "Mini empada de palmito",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Palmito Especial",
+      "descricao": "Seleção com destaque para palmito.",
+      "quantidades": {
+        "empada-palmito": 35,
+        "empada-frango": 15
+      },
+      "id": "e02-5-empadas-05",
+      "categoria": "Mini Empadas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "empada-palmito",
+          "nome": "Mini empada de palmito",
+          "quantidade": 35
+        },
+        {
+          "saborChave": "empada-frango",
+          "nome": "Mini empada de frango",
+          "quantidade": 15
+        }
+      ]
+    },
+    {
+      "nome": "Pizzas da Festa",
+      "descricao": "Calabresa, queijo e presunto com queijo.",
+      "quantidades": {
+        "pizza-calabresa": 20,
+        "pizza-queijo": 20,
+        "pizza-presunto-queijo": 10
+      },
+      "id": "e02-5-mini-pizzas-01",
+      "categoria": "Mini Pizzas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pizza-calabresa",
+          "nome": "Mini pizza de calabresa",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "pizza-queijo",
+          "nome": "Mini pizza de queijo",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "pizza-presunto-queijo",
+          "nome": "Mini pizza de presunto e queijo",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Calabresa e Queijo",
+      "descricao": "Dois sabores em partes iguais.",
+      "quantidades": {
+        "pizza-calabresa": 25,
+        "pizza-queijo": 25
+      },
+      "id": "e02-5-mini-pizzas-02",
+      "categoria": "Mini Pizzas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pizza-calabresa",
+          "nome": "Mini pizza de calabresa",
+          "quantidade": 25
+        },
+        {
+          "saborChave": "pizza-queijo",
+          "nome": "Mini pizza de queijo",
+          "quantidade": 25
+        }
+      ]
+    },
+    {
+      "nome": "Presunto e Queijo",
+      "descricao": "Presunto e queijo em destaque.",
+      "quantidades": {
+        "pizza-presunto-queijo": 25,
+        "pizza-calabresa": 15,
+        "pizza-queijo": 10
+      },
+      "id": "e02-5-mini-pizzas-03",
+      "categoria": "Mini Pizzas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pizza-presunto-queijo",
+          "nome": "Mini pizza de presunto e queijo",
+          "quantidade": 25
+        },
+        {
+          "saborChave": "pizza-calabresa",
+          "nome": "Mini pizza de calabresa",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pizza-queijo",
+          "nome": "Mini pizza de queijo",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Muito Queijo",
+      "descricao": "Queijo em maior proporção.",
+      "quantidades": {
+        "pizza-queijo": 30,
+        "pizza-calabresa": 10,
+        "pizza-presunto-queijo": 10
+      },
+      "id": "e02-5-mini-pizzas-04",
+      "categoria": "Mini Pizzas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pizza-queijo",
+          "nome": "Mini pizza de queijo",
+          "quantidade": 30
+        },
+        {
+          "saborChave": "pizza-calabresa",
+          "nome": "Mini pizza de calabresa",
+          "quantidade": 10
+        },
+        {
+          "saborChave": "pizza-presunto-queijo",
+          "nome": "Mini pizza de presunto e queijo",
+          "quantidade": 10
+        }
+      ]
+    },
+    {
+      "nome": "Trio de Pizzas",
+      "descricao": "Seleção equilibrada dos três sabores.",
+      "quantidades": {
+        "pizza-calabresa": 20,
+        "pizza-queijo": 15,
+        "pizza-presunto-queijo": 15
+      },
+      "id": "e02-5-mini-pizzas-05",
+      "categoria": "Mini Pizzas",
+      "preco": 54,
+      "disponivel": false,
+      "composicao": "fixa",
+      "componentes": [
+        {
+          "saborChave": "pizza-calabresa",
+          "nome": "Mini pizza de calabresa",
+          "quantidade": 20
+        },
+        {
+          "saborChave": "pizza-queijo",
+          "nome": "Mini pizza de queijo",
+          "quantidade": 15
+        },
+        {
+          "saborChave": "pizza-presunto-queijo",
+          "nome": "Mini pizza de presunto e queijo",
+          "quantidade": 15
+        }
+      ]
+    }
+  ]
+}

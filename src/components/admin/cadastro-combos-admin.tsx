@@ -12,20 +12,28 @@ import {
   type SaborParaCombo,
 } from "@/lib/combo-cadastro";
 import { PASSO_COMBO } from "@/lib/totals";
+import {
+  carregarConfiguracaoModalidades,
+  salvarConfiguracaoModalidades,
+} from "@/lib/configuracao-comercial";
+import type { CategoriaSaborEstoque } from "@/lib/catalogo-sabores-estoque";
 
 function novoId() {
   return globalThis.crypto?.randomUUID?.() ?? `combo-${Date.now()}`;
 }
 
-function comboVazio(): ComboCadastro {
+function comboVazio(modo: "monte" | "prontos"): ComboCadastro {
   return {
     id: "",
     nome: "",
     categoria: "Fritos",
     descricao: "",
+    imagemUrl: null,
     preco: 0,
     disponivel: false,
-    composicao: "fixa",
+    disponivelPdv: true,
+    disponivelCardapio: true,
+    composicao: modo === "monte" ? "personalizada" : "fixa",
     quantidades: {},
     quantidadeTotal: PASSO_COMBO,
     saboresPermitidos: [],
@@ -55,23 +63,26 @@ export function CadastroCombosAdmin({
   sabores,
   combos,
   onSalvar,
+  modo = "prontos",
 }: {
   sabores: readonly SaborParaCombo[];
   combos: readonly ComboCadastro[];
   onSalvar: (combo: ComboCadastro) => void;
+  modo?: "monte" | "prontos";
 }) {
-  const [dados, setDados] = useState<ComboCadastro>(comboVazio());
+  const [dados, setDados] = useState<ComboCadastro>(comboVazio(modo));
+  const combosExibidos = combos.filter((combo) => combo.composicao === (modo === "monte" ? "personalizada" : "fixa"));
   const [formAberto, setFormAberto] = useState(false);
   const [tentouSalvar, setTentouSalvar] = useState(false);
   const [mensagem, setMensagem] = useState("");
 
   const validacao = useMemo(() => validarComboCadastro(dados, sabores), [dados, sabores]);
-  const personalizado = dados.composicao === "personalizada";
+  const personalizado = modo === "monte";
   const total = personalizado ? (dados.quantidadeTotal ?? 0) : totalDaComposicao(dados.quantidades);
   const categoriaAtual = CATEGORIA_ID[dados.categoria] ?? "";
 
   function abrirNovo() {
-    setDados(comboVazio());
+    setDados(comboVazio(modo));
     setFormAberto(true);
     setTentouSalvar(false);
     setMensagem("");
@@ -118,8 +129,19 @@ export function CadastroCombosAdmin({
       setMensagem("Revise os erros antes de salvar o combo.");
       return;
     }
-    const disponivel = dados.disponivel && validacao.podeAtivar ? true : false;
+    // O Admin edita rascunhos e desativa combos. A ativação inicial ocorre no
+    // PDV, que também comprova estoque canônico de todos os componentes.
+    const estavaAtivo = combosExibidos.some((combo) => combo.id === dados.id && combo.disponivel);
+    const disponivel = dados.disponivel && estavaAtivo && validacao.podeAtivar ? true : false;
     onSalvar({ ...dados, id: dados.id || novoId(), disponivel });
+    if (modo === "monte") {
+      const categoria = CATEGORIA_ID[dados.categoria] as CategoriaSaborEstoque;
+      const configuracao = carregarConfiguracaoModalidades();
+      salvarConfiguracaoModalidades({
+        ...configuracao,
+        monteCombo: { ...configuracao.monteCombo, [categoria]: dados.preco },
+      });
+    }
     setFormAberto(false);
     setTentouSalvar(false);
     setMensagem(
@@ -132,15 +154,16 @@ export function CadastroCombosAdmin({
   }
 
   return (
-    <PainelVisual icone={ClipboardList} titulo="Cadastro de combos">
+    <PainelVisual icone={ClipboardList} titulo={modo === "monte" ? "Montar Combo por categoria" : "Combos Prontos de composição fixa"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Combos fixos têm componentes fechados; personalizados definem sabores permitidos e total
-          por 50.
+          {modo === "monte"
+            ? "Configure sabores participantes, disponibilidade e preço por 50, sem quantidades fixas por sabor."
+            : "Cada kit tem componentes e quantidades físicas fechadas. Não há estoque independente."}
         </p>
         {!formAberto && (
           <Button type="button" className="visual-v01-acao" onClick={abrirNovo}>
-            <Plus size={16} aria-hidden /> Cadastrar combo
+            <Plus size={16} aria-hidden /> {modo === "monte" ? "Configurar Montar Combo" : "Cadastrar combo pronto"}
           </Button>
         )}
       </div>
@@ -162,13 +185,13 @@ export function CadastroCombosAdmin({
           <p className="visual-v01-titulo">
             <ClipboardList size={17} aria-hidden /> Combos locais
           </p>
-          <b className="visual-v01-valor">{combos.length}</b>
+          <b className="visual-v01-valor">{combosExibidos.length}</b>
         </div>
       </div>
 
-      {combos.length > 0 && (
+      {combosExibidos.length > 0 && (
         <div className="space-y-2">
-          {combos.map((combo) => {
+          {combosExibidos.map((combo) => {
             const estadoValidacao = validarComboCadastro(combo, sabores);
             const status = combo.disponivel
               ? estadoValidacao.podeAtivar
@@ -200,10 +223,11 @@ export function CadastroCombosAdmin({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!combo.disponivel && !estadoValidacao.podeAtivar}
+                    disabled={!combo.disponivel}
+                    title={!combo.disponivel ? "Ative no PDV após confirmar o estoque canônico" : undefined}
                     onClick={() => onSalvar({ ...combo, disponivel: !combo.disponivel })}
                   >
-                    {combo.disponivel ? "Desativar" : "Ativar"}
+                    {combo.disponivel ? "Desativar" : "Ativar no PDV"}
                   </Button>
                 </div>
               </div>
@@ -258,6 +282,16 @@ export function CadastroCombosAdmin({
             />
           </label>
 
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">Fotografia (URL existente, opcional)</span>
+            <Input
+              aria-label="Fotografia do combo"
+              value={dados.imagemUrl ?? ""}
+              onChange={(e) => setDados({ ...dados, imagemUrl: e.target.value || null })}
+              placeholder="Nenhuma fotografia preparada"
+            />
+          </label>
+
           <div className="grid gap-3 md:grid-cols-3">
             <label className="space-y-1">
               <span className="text-sm font-semibold">
@@ -272,31 +306,12 @@ export function CadastroCombosAdmin({
                 onChange={(e) => setDados({ ...dados, preco: Number(e.target.value) })}
               />
             </label>
-            <label className="space-y-1">
-              <span className="text-sm font-semibold">Tipo de composição</span>
-              <select
-                aria-label="Tipo de composição"
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                value={dados.composicao}
-                onChange={(e) => {
-                  const composicao = e.target.value as ComboCadastro["composicao"];
-                  setDados({
-                    ...dados,
-                    composicao,
-                    categoria:
-                      composicao === "personalizada" && dados.categoria === "Variados"
-                        ? "Fritos"
-                        : dados.categoria,
-                    quantidades: {},
-                    quantidadeTotal: PASSO_COMBO,
-                    saboresPermitidos: [],
-                  });
-                }}
-              >
-                <option value="fixa">Fixa por sabor</option>
-                <option value="personalizada">Personalizada aprovada</option>
-              </select>
-            </label>
+            <div className="space-y-1">
+              <span className="text-sm font-semibold">Formato comercial</span>
+              <p className="rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-sm">
+                {personalizado ? "Personalizado por 50, sem quantidades fixas" : "Composição fixa por sabor"}
+              </p>
+            </div>
             <label className="flex items-end gap-2 pb-2">
               <input
                 type="checkbox"
@@ -306,6 +321,10 @@ export function CadastroCombosAdmin({
               />
               <span className="text-sm font-semibold">Ativar após salvar</span>
             </label>
+          </div>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={dados.disponivelPdv !== false} onChange={(e) => setDados({ ...dados, disponivelPdv: e.target.checked })} /> Disponível no PDV</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={dados.disponivelCardapio !== false} onChange={(e) => setDados({ ...dados, disponivelCardapio: e.target.checked })} /> Disponível no cardápio digital</label>
           </div>
 
           {personalizado ? (
@@ -442,7 +461,7 @@ export function CadastroCombosAdmin({
 
           <div className="flex flex-wrap gap-2">
             <Button type="submit" className="visual-v01-acao">
-              {dados.id ? "Salvar alterações" : "Cadastrar combo"}
+              {dados.id ? "Salvar alterações" : modo === "monte" ? "Salvar Montar Combo" : "Cadastrar combo pronto"}
             </Button>
             <Button type="button" variant="outline" onClick={() => setFormAberto(false)}>
               Fechar

@@ -487,3 +487,185 @@ Modificados: `src/routes/pdv.tsx`, `src/routes/admin.tsx`,
    foi feita no pedido `#1022` ou em Production.
 
 Checkpoint previsto: `checkpoint-e02-3-cadastro-comercial-pdv-2026-11-30`.
+
+---
+
+# E02.5 — Regras do PDV aprovado, porções de 50, Estoque de Salgados e cardápio digital (checkpoint local)
+
+Data: 01/12/2026
+
+Base: `1999c4151acba6f8a248ca6fb8d4296573455925` (E02.3)
+
+Branch/worktree preservadas: `consolidacao-visual-funcional-v01` /
+`C:\workspace\neia-consolidacao-visual-funcional-v01`.
+
+Publicação: **não executada**; sem push, deploy, migration remota ou produção.
+
+## Resultado implementado
+
+### Regras do PDV aprovado (E02.4 preservado)
+
+- Layout do PDV **não reconstruído**; a aprovação visual de 01/12/2026 foi
+  preservada. Rolagem independente do cardápio mantida, com busca, categorias,
+  comanda, total e `Registrar pedido` sempre acessíveis.
+- Bloqueio antecipado por consumo agregado: mensagens de saldo **atual**,
+  **solicitado** e **restante** em todas as modalidades; sabores sem vínculo
+  permanecem bloqueados; totalizador do Monte seu Combo acessível e em verde
+  quando a composição completa.
+- Totalizador do Monte seu Combo acessível e em verde quando completo.
+
+### Regra de porções (1 comercial = 50 físicos)
+
+- 1 comercial = 50 físicos do mesmo sabor (20 = 1.000); seletor
+  `[ − ] [ 1 ] [ + ]` com centro não digitável nas modalidades de porção;
+  física exibida de forma discreta; comanda agrupada (`2 × 50 un.`), nunca 20
+  linhas; reservas e movimentações de 1.000 unidades; conversão aplicada em
+  estoque, cozinha, conferência, impressão e relatórios.
+- Matriz de seletores: Monte 1/digitação sim; Venda por sabor 1 porção (passo
+  50)/não; Congelados 1/unidade/sim; Combos prontos 1 combo/não;
+  Refrigerantes 1/unidade/não.
+- Comanda compacta: nome, quantidade comercial, física quando necessária,
+  total, sabores e ações editar/remover; `2 × 50 un.`; sem título
+  `Composição física`; `Editar composição` no painel central, revalidando sem
+  duplicar; sabores visíveis ao adicionar.
+
+### Admin reorganizado
+
+- Abas `Produtos`, `Montar Combo`, `Combos Prontos`, `Promoções`,
+  `Sabores e Categorias`, `Modalidades` e `Embalagens`, cada uma com um único
+  CTA; formulário compacto com foto do computador; dados técnicos/fiscais em
+  área secundária; promoções fora do formulário; estoque comercial próprio
+  somente para não salgados.
+- Módulo novo `src/components/admin/promocoes-comerciais-admin.tsx`.
+
+### Estoque de Salgados com visões por período
+
+- 4 indicadores + pendências expansíveis; tabela sabor/físico/reservado/
+  disponível/detalhes; visões **diária, semanal, mensal e por data** com margem
+  de 100 (`src/lib/estoque-periodo.ts`); a visão diária **não** libera reservas
+  futuras; distingução entre sabor **não cadastrado** e **zerado**.
+- Estoque único canônico por lote/reserva (`src/lib/estoque-canonico-sabores.ts`)
+  com campo `comercialDisponivel`; reserva/baixa única, FEFO, perdas,
+  inventário, auditoria e pedidos comprometentes preservados.
+
+### Persistência preparada (não aplicada)
+
+- Migration `drizzle/migrations/0146_e02_5_catalogo_comercial.sql` preparada e
+  **não aplicada**; depende da `0129`; plano de aplicação e reversão em
+  `docs/projeto-diretor/consolidacao-visual-funcional-v01/plano-migrations-e02-5.md`.
+- Nenhuma migration, push, deploy, escrita remota ou alteração em produção.
+
+### Complemento 1 — 25 combos prontos
+
+- 5 por categoria, 50 físicos cada, preços de referência (42,50/45,00/50,00/
+  54,00/54,00), sem mistura de categorias, componentes por `sabor_chave`, sem
+  estoque próprio, **inativos até aprovação** (`disponivel=false`) e relação
+  completa exportada em `cadastro-preparado-e02-5.md`/`.json` pelo script
+  `scripts/exportar-cadastro-e02-5.mjs`.
+- Fonte local versionada: `src/lib/catalogo-comercial-preparado.ts` (26 sabores
+  oficiais, 3 refrigerantes — Coca 2L R$ 18, Fanta 2L R$ 15, Vedete 2L R$ 12 —
+  e 25 combos). Os 5 produtos existentes foram preservados; vínculo apenas por
+  `sabor_chave` com confirmação; sem fictícios remotos.
+
+### Complemento 2 — cardápio digital integrado
+
+- Mesma fonte canônica de produtos/sabores/categorias/preços/fotos/descrições/
+  promoções/composições compartilhada entre Admin, PDV e cardápio via
+  `src/lib/configuracao-comercial.ts` e `src/lib/use-catalogo-comercial-local.ts`
+  (evento `EVENTO_CATALOGO_LOCAL`), com atualização automática dos canais.
+- 26 sabores, 25 combos, 5 categorias Monte, congelados e refrigerantes;
+  disponibilidade por canal (PDV/cardápio); estoque físico e reservas
+  compartilhados; bloqueio de vendas acima do estoque; itens inválidos
+  ocultos/identificados; layout público preservado; sem exposição de custos,
+  margens ou dados internos.
+- Componentes novos `src/components/combos-prontos-cardapio.tsx` e alterações em
+  `src/routes/index.tsx`, `src/routes/combo.tsx` e
+  `src/components/product-card.tsx`.
+
+### Ativação de combos (revisão de segurança)
+
+- O Admin **não** pode ativar combo na primeira vez (apenas desativar ou editar
+  rascunho); a ativação inicial ocorre no PDV, que valida vínculos, preço,
+  status e estoque canônico.
+
+## Testes e validações executados
+
+- `teste:e02-5` **18/18** (`scripts/e02-5.test.mjs`), incluindo os 7 testes
+  obrigatórios de canais/permissões do cardápio digital.
+- `teste:pdv-modalidades-e02-2` **24/24** (17 regras + 7 interface).
+- `teste:combo-cadastro-e02-1` **11/11**; `teste:cadastro-comercial-e02-3`
+  **9/9**.
+- Regressões financeiras: `pdv-venda-atomica` 30, `pdv-0144-integracao` 25,
+  `pdv-pagamento-posterior` 38, `pdv-correcoes-p0` 35 e `criacao-wrapper`
+  completo — todas aprovadas.
+- `npm run typecheck` limpo.
+- **Lint (`eslint`)**: a execução global `eslint .` estourou 900 s sem concluir
+  (débito legado amplo). No escopo dos 22 arquivos alterados/novos da E02.5,
+  2.042 apontamentos, majoritariamente `prettier/prettier`. Comparações com a
+  base `1999c41` mostraram que os arquivos legados **já reprovavam** no HEAD e
+  até arquivos não tocados (`src/lib/catalog.ts`, `src/routes/producao.tsx`)
+  reprovam — o repositório não mantém lint limpo. Ações desta etapa, conforme a
+  regra de não formatar legados:
+  - 3 erros novos `@typescript-eslint/no-explicit-any` em `src/routes/pdv.tsx`
+    **corrigidos** (casts `as any` redundantes removidos);
+  - os 6 arquivos novos + `src/routes/combo.tsx` (limpo no HEAD) passaram por
+    `prettier --write` e hoje reprovam **zero** (`eslint` exit 0);
+  - erros `prettier` em linhas novas dentro de arquivos legados
+    (`pdv.tsx`, `admin.tsx`, estoque) **permanecem registrados como débito
+    pré-existente**: formatá-los exigiria reescrever milhares de linhas
+    aprovadas, o que é proibido nesta etapa.
+- 3 avisos `react-refresh/only-export-components` (pré-existentes em arquivos
+  de componente com exports auxiliares).
+- Exportação local do catálogo (26 sabores, 3 refrigerantes, 25 combos).
+- Build de homologação (`build:homolog`): 406 arquivos, 12 referências de
+  homologação, **0 de produção**, chave publishable íntegra.
+- Build local do preview (`homologacao-visual-local.mjs build`, preset
+  `node-server`): 407 arquivos, 0 de produção; servidor
+  `http://127.0.0.1:8172/` reiniciado — `/api/versao`, `/pdv`, `/admin` e `/`
+  responderam **200** com o bundle final `index-Cmkc0Q-E.js`
+  (anterior `index-BZzHemtr.js`).
+
+## Arquivos desta etapa
+
+Novos: `drizzle/migrations/0146_e02_5_catalogo_comercial.sql`,
+`src/lib/catalogo-comercial-preparado.ts`, `src/lib/estoque-canonico-sabores.ts`,
+`src/lib/estoque-periodo.ts`, `src/lib/use-catalogo-comercial-local.ts`,
+`src/components/admin/promocoes-comerciais-admin.tsx`,
+`src/components/combos-prontos-cardapio.tsx`, `scripts/e02-5.test.mjs`,
+`scripts/exportar-cadastro-e02-5.mjs`, `cadastro-preparado-e02-5.md`/`.json` e
+`plano-migrations-e02-5.md`.
+
+Modificados: `src/routes/pdv.tsx`, `src/routes/admin.tsx`,
+`src/routes/index.tsx`, `src/routes/combo.tsx`,
+`src/components/admin/cadastro-combos-admin.tsx`,
+`src/components/admin/estoque/salgados-admin.tsx`,
+`src/components/admin/estoque/salgados-categorias.tsx`,
+`src/components/admin/estoque/salgados-visual-v01.tsx`,
+`src/components/admin/visual-v01.css`, `src/components/product-card.tsx`,
+`src/lib/combo-cadastro.ts`, `src/lib/configuracao-comercial.ts`,
+`src/lib/criacao-atomica.ts`, `src/lib/pdv-modalidades.ts`,
+`src/lib/pdv-venda-atomica.ts`, `src/lib/vinculos-operacionais.ts`,
+`src/isolated-e02-2/main.tsx`, `scripts/combo-cadastro-e02-1.test.mjs`,
+`scripts/pdv-modalidades-e02-2.test.mjs`, `package.json`, este relatório e a
+matriz geral.
+
+## Pendências reais
+
+1. Conferência manual autenticada das telas finais e aprovação do proprietário
+   dos 25 combos; capturas não substituem aprovação manual.
+2. `0146` preparada e **não aplicada**; aplicação depende antes da `0129`, de
+   autorização expressa e da barreira `scripts/ambiente-seguro.mjs` com
+   `--project-ref lflzlcqinarrcgncafol`. Plano completo em
+   `plano-migrations-e02-5.md`.
+3. `0129`/`0133` continuam não aplicadas; branch `estoque-operacional-vinculos`
+   (`ffd6265`) não ancestral de `1999c41`; integração depende de autorização.
+4. Componentes permanecem bloqueados no `0144`
+   (`DEPENDENCIAS_PDV_COMPONENTES_DESATIVADAS` falsa por padrão); liberação
+   exige migration nova posterior à `0145` + attestation + ponte de reserva/
+   cobertura por `sabor_chave`.
+5. Preços remotos R$ 0,85 intocados; sem importação automática de
+   `localStorage`; 25 combos inativos até aprovação.
+6. Push, deploy, publicação e produção permanecem proibidos sem autorização
+   expressa.
+
+Checkpoint previsto: `checkpoint-e02-5-pdv-estoque-cardapio-2026-12-01`.

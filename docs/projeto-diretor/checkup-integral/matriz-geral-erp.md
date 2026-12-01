@@ -803,3 +803,37 @@ expirou e novas capturas autenticadas não foram produzidas sem credenciais.
 Também permanecem pendentes `0129`/`0133`, integração autorizada da branch de
 vínculos, persistência canônica e transporte de componentes no contrato 0144.
 O pedido `#1022`, os preços remotos e Production não foram alterados.
+
+## Consolidação visual/funcional v01 — E02.5 (checkpoint local)
+
+Base `1999c4151acba6f8a248ca6fb8d4296573455925`; checkpoint previsto
+`checkpoint-e02-5-pdv-estoque-cardapio-2026-12-01`. Escopo concluído em código
+local, sem push, deploy, migration ou escrita remota:
+
+| Área | Situação local |
+| --- | --- |
+| PDV aprovado | layout E02.4 preservado; rolagem independente, bloqueio agregado, mensagens atual/solicitado/restante, totalizador verde |
+| Porções de 50 | 1 comercial = 50 físicos; seletor com centro não digitável; comanda agrupada `2 × 50 un.`; reserva/movimentação de 1.000 |
+| Seletores | matriz Monte/Venda/Congelados/Combos/Refrigerantes por passo e digitação |
+| Admin | 7 abas com CTA único, formulário compacto com foto, dados técnicos secundários, promoções fora do formulário |
+| Estoque de Salgados | 4 indicadores + pendências, tabela por sabor, visões diária/semanal/mensal/data (margem 100), sem liberar reservas futuras na diária |
+| Estoque único | canônico lote/reserva com `comercialDisponivel`; não cadastrado ≠ zerado; FEFO/perdas/inventário/auditoria preservados |
+| Combos prontos | 25 combos (5 por categoria), 50 físicos, preços de referência, `sabor_chave`, inativos até aprovação |
+| Cardápio digital | mesma fonte canônica do Admin/PDV; disponibilidade por canal; estoque/reservas compartilhados; sem dados internos |
+| Segurança | Admin não ativa combo na primeira vez; ativação inicial só no PDV com validação completa |
+
+Validações: 18/18 E02.5 (inclui 7 testes de canais/permissões), 24/24 PDV
+modalidades, 11/11 combos, 9/9 cadastro comercial, regressões financeiras
+30+25+38+35+wrapper, typecheck limpo. Builds de homologação (406 arquivos, 0
+produção) e local `node-server` (407 arquivos, 0 produção); servidor
+`http://127.0.0.1:8172/` com bundle final `index-Cmkc0Q-E.js`, rotas
+`/api/versao`, `/pdv`, `/admin` e `/` em 200. Lint: 3 erros novos
+`no-explicit-any` corrigidos em `pdv.tsx`; 6 arquivos novos + `combo.tsx`
+com `eslint` exit 0; débito `prettier` legado registrado no relatório (não
+formatado por regra de preservação).
+
+A homologação manual continua **pendente** (capturas autenticadas exigem
+sessão do proprietário). `0146` está preparada e **não aplicada**, com plano em
+`docs/projeto-diretor/consolidacao-visual-funcional-v01/plano-migrations-e02-5.md`;
+`0129`/`0133` seguem não aplicadas e os componentes bloqueados no `0144`. Sem
+alterações no pedido `#1022`, nos preços remotos ou em Production.

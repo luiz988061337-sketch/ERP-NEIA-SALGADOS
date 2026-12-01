@@ -80,10 +80,7 @@ function TabelaSabores({
           "Estoque físico",
           "Reservado",
           "Disponível",
-          "Est. mínimo",
-          "Próximo vencimento",
-          "Situação",
-          "Ações",
+          "Detalhes",
         ]}
       >
         {linhas.map(({ chave, nome, produto, imagem, situacao }) => (
@@ -110,47 +107,12 @@ function TabelaSabores({
             >
               <strong>{formatarQuantidade(situacao.disponivel)}</strong>
             </td>
-            <td>{formatarQuantidade(situacao.minimo)}</td>
-            <td>{situacao.proximaValidade?.split("-").reverse().join("/") ?? "—"}</td>
             <td>
-              <div className="est-sabor-situacoes">
-                {situacao.alertas.map((alerta) => (
-                  <span key={alerta} className={`neia-a01-${situacoesSalgados[alerta].tom}`}>
-                    {situacoesSalgados[alerta].texto}
-                  </span>
-                ))}
+              <div className="est-sabor-acoes">
+                <button aria-label={`Ver detalhes de ${nome}`} title="Estoque mínimo, validade, lotes, movimentações e histórico" onClick={() => onVer(chave)}>
+                  <Eye size={17} /> Detalhes
+                </button>
               </div>
-            </td>
-            <td>
-              {
-                <div className="est-sabor-acoes">
-                  <button
-                    aria-label={`Ver lotes de ${nome}`}
-                    title="Ver lotes"
-                    onClick={() => onVer(chave)}
-                  >
-                    <Eye size={17} />
-                  </button>
-                  {produto && (
-                    <button
-                      aria-label={`Ajustar inventário de ${nome}`}
-                      title="Ajustar inventário"
-                      onClick={() => onInventario(produto.id)}
-                    >
-                      <Pencil size={17} />
-                    </button>
-                  )}
-                  {produto && (
-                    <button
-                      aria-label={`Histórico de ${nome}`}
-                      title="Histórico"
-                      onClick={() => onHistorico(produto.id)}
-                    >
-                      <History size={17} />
-                    </button>
-                  )}
-                </div>
-              }
             </td>
           </DarkTableRow>
         ))}
@@ -229,47 +191,20 @@ export function EstoqueCategorias({
   const semEstoque = sabores.filter(({ situacao }) => situacao.fisico === null).length;
   const comDados = semEstoque < sabores.length;
   const indicadores = [
-    { rotulo: "Sabores cadastrados", valor: cadastrados, Icone: Package, tom: "azul" },
-    { rotulo: "Sem estoque cadastrado", valor: semEstoque, Icone: Package, tom: "azul" },
-    {
-      rotulo: "Mínimo não definido",
-      valor:
-        sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length ||
-        (comDados ? 0 : null),
-      Icone: AlertTriangle,
-      tom: "ouro",
-    },
-    {
-      rotulo: "Lotes próximos do vencimento",
-      valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo, 0) : null,
-      Icone: AlertTriangle,
-      tom: "ouro",
-    },
-    {
-      rotulo: "Lotes vencidos",
-      valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencidos, 0) : null,
-      Icone: AlertTriangle,
-      tom: "vermelho",
-    },
-    {
-      rotulo: "Reservas acima do físico",
-      valor: comDados
-        ? sabores.filter((s) => s.situacao.alertas.includes("excedente")).length
-        : null,
-      Icone: AlertTriangle,
-      tom: "vermelho",
-    },
-    { rotulo: "Sabores oficiais", valor: sabores.length, Icone: Package, tom: "ouro" },
     { rotulo: "Estoque físico", valor: k.fisico, Icone: Layers, tom: "azul" },
     { rotulo: "Reservado", valor: k.reservado, Icone: LockKeyhole, tom: "azul" },
-    { rotulo: "Disponível", valor: k.disponivel, Icone: CheckCircle2, tom: "verde" },
-    {
-      rotulo: "Abaixo do mínimo",
-      valor: comDados ? k.baixos : null,
-      Icone: AlertTriangle,
-      tom: "ouro",
-    },
-    { rotulo: "Zerados", valor: comDados ? k.zerados : null, Icone: XCircle, tom: "vermelho" },
+    { rotulo: "Disponível para venda", valor: k.disponivel, Icone: CheckCircle2, tom: "verde" },
+    { rotulo: "Sabores oficiais", valor: sabores.length, Icone: Package, tom: "ouro" },
+  ];
+  const pendencias = [
+    { rotulo: "Vínculos confirmados", valor: cadastrados },
+    { rotulo: "Sem estoque cadastrado", valor: semEstoque },
+    { rotulo: "Mínimo não definido", valor: sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length },
+    { rotulo: "Lotes próximos do vencimento", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo, 0) : null },
+    { rotulo: "Lotes vencidos", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencidos, 0) : null },
+    { rotulo: "Reservas acima do físico", valor: comDados ? sabores.filter((s) => s.situacao.alertas.includes("excedente")).length : null },
+    { rotulo: "Abaixo do mínimo", valor: comDados ? k.baixos : null },
+    { rotulo: "Zerados", valor: comDados ? k.zerados : null },
   ];
 
   return (
@@ -284,6 +219,14 @@ export function EstoqueCategorias({
           </div>
         ))}
       </div>
+      <details className="neia-a01-metrica">
+        <summary className="cursor-pointer font-semibold">Pendências e alertas operacionais</summary>
+        <div className="est-sabores-indicadores mt-3">
+          {pendencias.map(({ rotulo, valor }) => (
+            <div key={rotulo}><span>{rotulo}</span><strong>{formatarQuantidade(valor)}</strong></div>
+          ))}
+        </div>
+      </details>
       <div className="est-sabores-controles">
         <div
           className="neia-a02-filtros est-sabores-filtros"

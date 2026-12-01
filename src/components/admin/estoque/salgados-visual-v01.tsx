@@ -13,9 +13,11 @@ import { Input } from "@/components/ui/input";
 import { IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import { HistoricoSalgados } from "./salgados-historico";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
+import { calcularEstoquePeriodo, type PeriodoEstoque } from "@/lib/estoque-periodo";
 
 export const visoesEstoque = [
   "Visão geral",
+  "Por período",
   "Lotes",
   "Reservas",
   "Movimentações",
@@ -30,6 +32,7 @@ export type VisaoEstoque = (typeof visoesEstoque)[number];
 type SaborVisual = {
   chave: string;
   nome: string;
+  categoria?: string;
   produto?:
     | {
         id: string;
@@ -111,6 +114,7 @@ export function EstoqueVisualV01({
   pedidoLabel,
   historicoProdutos,
   formatoData,
+  pedidosParaPeriodo = [],
 }: {
   visao: Exclude<VisaoEstoque, "Visão geral">;
   linhas: SaborVisual[];
@@ -128,10 +132,15 @@ export function EstoqueVisualV01({
   pedidoLabel: (id: string) => string;
   historicoProdutos: { id: string; nome: string }[];
   formatoData: (data: string | null) => string;
+  pedidosParaPeriodo?: readonly { id: string; data: string }[];
 }) {
   const [busca, setBusca] = useState("");
   const [selecao, setSelecao] = useState<string>();
   const [produtoEscolhido, setProdutoEscolhido] = useState("");
+  const [periodo, setPeriodo] = useState<PeriodoEstoque>("diario");
+  const [dataPeriodo, setDataPeriodo] = useState(hoje);
+  const [categoriaPeriodo, setCategoriaPeriodo] = useState("todas");
+  const [margemPeriodo, setMargemPeriodo] = useState(100);
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
   const totalFisico = linhas.reduce((total, sabor) => total + (sabor.produto?.fisico ?? 0), 0);
   const totalReservado = linhas.reduce(
@@ -196,6 +205,79 @@ export function EstoqueVisualV01({
       </div>
     </dl>
   );
+  if (visao === "Por período") {
+    const dataPorPedido = new Map(pedidosParaPeriodo.map((pedido) => [pedido.id, pedido.data]));
+    const linhasPeriodo = linhas.filter((sabor) =>
+      (categoriaPeriodo === "todas" || sabor.categoria === categoriaPeriodo) &&
+      sabor.nome.toLocaleLowerCase("pt-BR").includes(termo),
+    );
+    const avaliar = (sabor: SaborVisual) => calcularEstoquePeriodo({
+      fisico: sabor.produto?.fisico ?? null,
+      disponivelReal: sabor.produto?.disponivel ?? null,
+      compromissos: (sabor.produto?.reservas ?? []).map((reserva) => ({
+        pedidoId: reserva.pedidoId,
+        data: dataPorPedido.get(reserva.pedidoId) ?? `${hoje}T12:00:00Z`,
+        pendente: reserva.pendente,
+      })),
+      periodo,
+      dataBase: dataPeriodo,
+      margem: margemPeriodo,
+    });
+    const escolhidoPeriodo = linhasPeriodo.find((sabor) => sabor.chave === selecao);
+    return (
+      <div className="space-y-3" data-testid="estoque-por-periodo">
+        <PainelVisual icone={CalendarDays} titulo="Estoque e compromissos por período">
+          <div className="flex flex-wrap items-end gap-2">
+            {(["diario", "semanal", "mensal", "data"] as const).map((opcao) => (
+              <Button key={opcao} type="button" variant={periodo === opcao ? "default" : "outline"} onClick={() => setPeriodo(opcao)}>
+                {opcao === "diario" ? "Diário" : opcao === "semanal" ? "Semanal" : opcao === "mensal" ? "Mensal" : "Data específica"}
+              </Button>
+            ))}
+            <label className="space-y-1 text-xs"><span className="block">Data de referência</span><Input type="date" value={dataPeriodo} onChange={(event) => setDataPeriodo(event.target.value)} /></label>
+            <label className="space-y-1 text-xs"><span className="block">Categoria</span><select className="h-9 rounded-md border border-input bg-background px-2" value={categoriaPeriodo} onChange={(event) => setCategoriaPeriodo(event.target.value)}><option value="todas">Todas</option>{[...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))].map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}</select></label>
+            <label className="space-y-1 text-xs"><span className="block">Margem por sabor</span><Input aria-label="Margem de segurança por sabor" type="number" min={0} step={1} value={margemPeriodo} onChange={(event) => setMargemPeriodo(Math.max(0, Number(event.target.value) || 0))} className="w-28" /></label>
+            {filtro}
+          </div>
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+            Saldo do período = físico atual − reservas do período. Disponível para venda considera todas as reservas vigentes. Não é previsão garantida de estoque futuro e não inclui fabricação não confirmada.
+          </p>
+          <Tabela
+            colunas={["Sabor", "Físico atual", "Reservas do período", "Saldo do período", "Disponível real", "Fabricação", "Detalhes"]}
+            vazio="Nenhum sabor neste filtro."
+            dados={linhasPeriodo.map((sabor) => {
+              const calculo = avaliar(sabor);
+              return {
+                id: sabor.chave,
+                celulas: [
+                  <b>{sabor.nome}</b>,
+                  calculo.cadastrado ? sabor.produto?.fisico : "Não cadastrado",
+                  calculo.reservasPeriodo ?? "—",
+                  calculo.saldoPeriodo ?? "—",
+                  calculo.disponivelReal ?? "—",
+                  calculo.necessidadeFabricacao ?? "—",
+                  <Button type="button" variant="outline" onClick={() => setSelecao(selecao === sabor.chave ? undefined : sabor.chave)}>Pedidos</Button>,
+                ],
+              };
+            })}
+          />
+          {escolhidoPeriodo && (
+            <section className="rounded-md border border-border/60 p-3 text-sm" data-testid={`compromissos-${escolhidoPeriodo.chave}`}>
+              <h3 className="font-semibold">Compromissos de {escolhidoPeriodo.nome}</h3>
+              <p className="text-xs text-muted-foreground">Compromissos anteriores à data: {avaliar(escolhidoPeriodo).compromissosAnteriores ?? "—"}. Eles permanecem protegidos.</p>
+              <ul className="mt-2 space-y-1">
+                {avaliar(escolhidoPeriodo).compromissosPeriodo.map((compromisso) => (
+                  <li key={`${compromisso.pedidoId}-${compromisso.data}`} className="flex flex-wrap justify-between gap-2">
+                    <span>{pedidoLabel(compromisso.pedidoId)} · {new Date(compromisso.data).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span><b>{compromisso.pendente} un.</b>
+                  </li>
+                ))}
+                {!avaliar(escolhidoPeriodo).compromissosPeriodo.length && <li className="text-muted-foreground">Nenhuma reserva pendente no período.</li>}
+              </ul>
+            </section>
+          )}
+        </PainelVisual>
+      </div>
+    );
+  }
   if (visao === "Lotes") {
     const lote = lotes.find((item) => item.id === selecao) ?? lotes[0];
     return (

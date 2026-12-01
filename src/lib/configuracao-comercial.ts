@@ -16,6 +16,9 @@ export type ConfiguracaoComercialProduto = {
   monteCombo: boolean;
   vendaSabor50: boolean;
   vendaCongelada: boolean;
+  /** Disponibilidade por canal, além do status geral do produto. */
+  disponivelPdv: boolean;
+  disponivelCardapio: boolean;
   /** Exceção para 50 unidades; não é preço por unidade. */
   precoSabor50: number | null;
   /** Preço de uma unidade congelada, separado do salgado preparado. */
@@ -42,6 +45,8 @@ export function configuracaoProdutoPadrao(produtoId: string): ConfiguracaoComerc
     monteCombo: true,
     vendaSabor50: true,
     vendaCongelada: false,
+    disponivelPdv: true,
+    disponivelCardapio: true,
     precoSabor50: null,
     precoCongelado: null,
   };
@@ -66,11 +71,22 @@ function ler(chave: string): unknown {
   }
 }
 
+export const EVENTO_CATALOGO_LOCAL = "neia:catalogo-comercial-local";
+
+export function avisarCanaisLocais() {
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENTO_CATALOGO_LOCAL));
+  } catch {
+    /* A persistência local já foi concluída. */
+  }
+}
+
 function gravar(chave: string, dados: unknown) {
   const storage = armazenamento();
   if (!storage) return;
   try {
     storage.setItem(chave, JSON.stringify(dados));
+    avisarCanaisLocais();
   } catch {
     /* O estado em memória da tela continua utilizável. */
   }
@@ -89,6 +105,8 @@ export function carregarConfiguracoesProdutos(): Record<string, ConfiguracaoCome
       monteCombo: parcial.monteCombo !== false,
       vendaSabor50: parcial.vendaSabor50 !== false,
       vendaCongelada: parcial.vendaCongelada === true,
+      disponivelPdv: parcial.disponivelPdv !== false,
+      disponivelCardapio: parcial.disponivelCardapio !== false,
       precoSabor50: precoPositivo(parcial.precoSabor50),
       precoCongelado: precoPositivo(parcial.precoCongelado),
     };

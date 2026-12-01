@@ -21,6 +21,11 @@ import { COMBO_CATEGORIAS, MINIMO_COMBO, PASSO_COMBO, saborCurto } from "@/lib/c
 import { isMultiploCombo, quantoFaltaCombo } from "@/lib/totals";
 import { regraQuantidade } from "@/lib/quantidade";
 import { cn } from "@/lib/utils";
+import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
+import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
+import { mapaProdutoParaChave } from "@/lib/vinculos-operacionais";
+import { normalizarNomeSabor } from "@/lib/catalogo-sabores-estoque";
+import { useQuery } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/combo")({
   head: () => ({
@@ -45,6 +50,8 @@ function Combo() {
   const { add } = useCart();
   const { data: categorias } = useCategorias();
   const { data: produtos } = useProdutos();
+  const { configuracoesProdutos, configuracaoModalidades, combos, vinculos } =
+    useCatalogoComercialLocal();
   const [slug, setSlug] = useState<string | null>(null);
   const [qtds, setQtds] = useState<Record<string, number>>({});
   const { staffOnly, painel } = useStaffOnly();
@@ -56,15 +63,70 @@ function Combo() {
   const cat = COMBO_CATEGORIAS.find((c) => c.slug === slug) ?? null;
   const catDb = categorias?.find((c) => c.slug === slug);
   const catId = catDb?.id;
-  // Preço autoritativo: banco (0097) quando configurado; fallback estático
-  // apenas para ambientes ainda sem a migration. O servidor SEMPRE revalida.
-  const precoUnit = Number(catDb?.combo_preco_unit ?? cat?.precoUnit ?? 0);
+  const categoriaSabor =
+    slug === "mini-fritos"
+      ? "fritos"
+      : slug === "mini-pasteis"
+        ? "mini-pasteis"
+        : slug === "mini-assados"
+          ? "assados"
+          : slug === "mini-empadinhas"
+            ? "empadas"
+            : slug === "mini-pizzas"
+              ? "mini-pizzas"
+              : null;
+  // Mesma configuração do Admin e PDV; o servidor continua autoridade final.
+  const precoUnit = Number(
+    (categoriaSabor ? configuracaoModalidades.monteCombo[categoriaSabor] : null) ??
+      catDb?.combo_preco_unit ??
+      cat?.precoUnit ??
+      0,
+  );
+  const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
+  const idsVinculados = useMemo(
+    () => vinculos.map((vinculo) => vinculo.produtoId).sort(),
+    [vinculos],
+  );
+  const { data: saldos } = useQuery({
+    queryKey: ["cardapio-monte-saldos", idsVinculados],
+    enabled: idsVinculados.length > 0,
+    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsVinculados, signal),
+  });
   // Montagem de combos = salgados prontos: passo 50, mínimo 50.
   const regraCombo = regraQuantidade({ tipo_venda: "combo_50", unidade_medida: "un" });
-  const itens = useMemo(
-    () => (catId ? (produtos ?? []).filter((p) => p.categoria_id === catId && p.disponivel) : []),
-    [produtos, catId],
-  );
+  const itens = useMemo(() => {
+    if (!catId) return [];
+    const cadastros = combos.filter(
+      (combo) =>
+        combo.composicao === "personalizada" &&
+        categoriaSabor &&
+        normalizarNomeSabor(combo.categoria) === normalizarNomeSabor(cat?.nome ?? ""),
+    );
+    const ativo = cadastros.find((combo) => combo.disponivel && combo.disponivelCardapio !== false);
+    const permitidos = cadastros.length ? new Set(ativo?.saboresPermitidos ?? []) : null;
+    return (produtos ?? []).filter((p) => {
+      const chave = chavePorProduto.get(p.id);
+      const configuracao = configuracoesProdutos[p.id];
+      return (
+        p.categoria_id === catId &&
+        p.disponivel &&
+        !!chave &&
+        configuracao?.monteCombo !== false &&
+        configuracao?.disponivelCardapio !== false &&
+        (!permitidos || permitidos.has(chave)) &&
+        (saldos?.[p.id]?.disponivel ?? 0) > 0
+      );
+    });
+  }, [
+    produtos,
+    catId,
+    combos,
+    cat,
+    categoriaSabor,
+    chavePorProduto,
+    configuracoesProdutos,
+    saldos,
+  ]);
 
   const total = Object.values(qtds).reduce((a, q) => a + q, 0);
   const resto = total % PASSO_COMBO;
@@ -116,19 +178,22 @@ function Combo() {
     const componentes = itens
       .filter((p) => (qtds[p.id] ?? 0) > 0)
       .map((p) => ({ produtoId: p.id, quantidade: qtds[p.id]! }));
-    add({
-      id: `combo-${cat.slug}-${Date.now()}`,
-      nome: `Combo ${cat.nome} ${total}un (${partes.join(", ")})`,
-      // preço = unitário da categoria; quantidade = unidades (múltiplo de 50).
-      preco: precoUnit,
-      imagem: null,
-      produtoId: null,
-      combo: true,
-      regra: regraCombo,
-      // Composição estruturada: o servidor debita CADA produto desta lista.
-      // A soma é exatamente `total`; não existe conversão de embalagem.
-      componentes,
-    }, total);
+    add(
+      {
+        id: `combo-${cat.slug}-${Date.now()}`,
+        nome: `Combo ${cat.nome} ${total}un (${partes.join(", ")})`,
+        // preço = unitário da categoria; quantidade = unidades (múltiplo de 50).
+        preco: precoUnit,
+        imagem: null,
+        produtoId: null,
+        combo: true,
+        regra: regraCombo,
+        // Composição estruturada: o servidor debita CADA produto desta lista.
+        // A soma é exatamente `total`; não existe conversão de embalagem.
+        componentes,
+      },
+      total,
+    );
     toast.success(`Combo de ${total} minis adicionado ao carrinho!`);
     navigate({ to: "/carrinho" });
   }
@@ -138,7 +203,9 @@ function Combo() {
       <div className="brand-gradient flex items-center gap-2 px-4 py-3 text-white">
         <Layers className="size-5" aria-hidden />
         <h2 className="font-display text-xl font-bold">Seu Combo</h2>
-        <span className="ml-auto rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">{total} un</span>
+        <span className="ml-auto rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">
+          {total} un
+        </span>
       </div>
       <div className="p-4">
         {selecionados.length === 0 ? (
@@ -158,7 +225,9 @@ function Combo() {
                     className="size-11 shrink-0 rounded-lg object-cover"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-[#500B08]">{saborCurto(p.nome)}</p>
+                    <p className="truncate text-sm font-bold text-[#500B08]">
+                      {saborCurto(p.nome)}
+                    </p>
                     <p className="text-xs text-[#60524C]">{brl(precoUnit)}/un</p>
                   </div>
                   <div className="flex items-center rounded-full border border-[#B9000B]">
@@ -246,9 +315,7 @@ function Combo() {
       <div className="mt-3 grid gap-2">
         <div className="rounded-2xl border border-[#F0D9A8] bg-[#FFFCF7] p-3">
           <p className="text-sm font-bold text-[#500B08]">Entrega</p>
-          <p className="mt-1 text-xs text-[#60524C]">
-            Frete calculado após informar o endereço.
-          </p>
+          <p className="mt-1 text-xs text-[#60524C]">Frete calculado após informar o endereço.</p>
         </div>
         <div className="rounded-2xl border border-[#F0D9A8] bg-[#FFFCF7] p-3">
           <p className="text-sm font-bold text-[#500B08]">Retirada na loja</p>
@@ -346,7 +413,9 @@ function Combo() {
                 <>
                   <div className="flex flex-wrap items-center gap-3">
                     <h2 className="font-display text-2xl font-bold text-[#500B08]">{cat.nome}</h2>
-                    <span className="text-sm font-semibold text-[#D50909]">{brl(precoUnit)}/un</span>
+                    <span className="text-sm font-semibold text-[#D50909]">
+                      {brl(precoUnit)}/un
+                    </span>
                     <button
                       type="button"
                       onClick={() => escolher("")}
@@ -447,7 +516,10 @@ function Combo() {
 
           <p className="mt-6 flex items-center justify-center gap-1 text-center text-sm text-[#60524C]">
             Prefere os pacotes prontos?{" "}
-            <Link to="/" className="inline-flex items-center gap-0.5 font-semibold text-[#500B08] underline">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-0.5 font-semibold text-[#500B08] underline"
+            >
               Ver cardápio <ArrowRight className="size-3" />
             </Link>
           </p>

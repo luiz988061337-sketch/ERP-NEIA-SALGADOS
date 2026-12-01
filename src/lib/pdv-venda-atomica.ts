@@ -15,13 +15,32 @@
 
 import { BUILD_PDV_CONTRATO_0144 } from "@/lib/corte";
 import type { ModoRecebimentoPdv } from "@/lib/pdv-recebimento";
+import {
+  ehUuidCriacao,
+  mapearItensCriacao,
+  type ItemCriacao,
+} from "@/lib/criacao-atomica";
 
-export type ItemVendaPdv = {
-  produtoId: string;
-  quantidade: number;
-  nome?: string;
-  preco?: number;
+export type ItemVendaPdv = ItemCriacao;
+
+/** Attestation separada e desligada para montagens; não habilita 0144 sozinha. */
+export type DependenciasPdvComponentes = {
+  catalogo_canonico: boolean;
+  criacao_com_componentes: boolean;
+  preco_canonico: boolean;
+  reserva_e_cobertura_por_sabor: boolean;
 };
+
+export const DEPENDENCIAS_PDV_COMPONENTES_DESATIVADAS: DependenciasPdvComponentes = {
+  catalogo_canonico: false,
+  criacao_com_componentes: false,
+  preco_canonico: false,
+  reserva_e_cobertura_por_sabor: false,
+};
+
+function componentesHabilitados(deps: DependenciasPdvComponentes) {
+  return Object.values(deps).every(Boolean);
+}
 
 export type LinhaPagamentoPdv = {
   meio: "dinheiro" | "pix" | "credito" | "debito" | string;
@@ -146,18 +165,6 @@ function entradasModo(entrada: EntradaVendaPdvAtomica): ModoRecebimentoPdv {
   return entrada.modoRecebimento === "retirada" ? "retirada" : "agora";
 }
 
-function mapearItens(itens: ItemVendaPdv[]): Array<Record<string, unknown>> {
-  return itens.map((item) => {
-    const linha: Record<string, unknown> = {
-      produto_id: item.produtoId,
-      quantidade: item.quantidade,
-    };
-    if (item.nome) linha["nome"] = item.nome;
-    if (item.preco !== undefined) linha["preco"] = item.preco;
-    return linha;
-  });
-}
-
 function mapearPagamentos(pagamentos: LinhaPagamentoPdv[]): Array<Record<string, unknown>> {
   return pagamentos.map((p) => {
     const linha: Record<string, unknown> = {
@@ -200,6 +207,7 @@ export async function registrarVendaPdvAtomica(
   opcoes: {
     flagAtiva?: boolean;
     dependencias?: DependenciasPdv0144;
+    dependenciasComponentes?: DependenciasPdvComponentes;
   } = {},
 ): Promise<ResultadoVendaPdv> {
   const gate = avaliarGatePdv0144(
@@ -220,7 +228,18 @@ export async function registrarVendaPdvAtomica(
     return { ok: false, estado: "entrada_invalida" };
   }
   for (const item of entrada.itens) {
-    if (!ehUuid(item.produtoId) || !Number.isInteger(item.quantidade) || item.quantidade <= 0) {
+    if (!Number.isInteger(item.quantidade) || item.quantidade <= 0) {
+      return { ok: false, estado: "entrada_invalida" };
+    }
+    const componentes = item.componentes ?? [];
+    if (componentes.length) {
+      if (!componentesHabilitados(opcoes.dependenciasComponentes ?? DEPENDENCIAS_PDV_COMPONENTES_DESATIVADAS)) {
+        return { ok: false, estado: "preparado", motivo: "componentes_nao_habilitados" };
+      }
+      if (item.produtoId || componentes.some((componente) => !ehUuidCriacao(componente.produtoId) || !Number.isInteger(componente.quantidade) || componente.quantidade <= 0)) {
+        return { ok: false, estado: "entrada_invalida" };
+      }
+    } else if (!item.produtoId || !ehUuid(item.produtoId)) {
       return { ok: false, estado: "entrada_invalida" };
     }
   }
@@ -246,7 +265,7 @@ export async function registrarVendaPdvAtomica(
       pagamento_imediato: false,
       modo_recebimento: modo,
     },
-    p_itens: mapearItens(entrada.itens),
+    p_itens: mapearItensCriacao(entrada.itens),
     p_pagamentos: mapearPagamentos(entrada.pagamentos),
     p_caixa_sessao_id: entrada.caixaSessaoId ?? null,
   });

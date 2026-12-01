@@ -90,11 +90,12 @@ export function regraQuantidadeModalidade(modalidade: ModalidadePDV): RegraQuant
   switch (modalidade) {
     case "sabor-50":
       return {
-        minimo: PASSO_COMBO,
-        passo: PASSO_COMBO,
+        // A interface trabalha em porções comerciais; o item continua físico.
+        minimo: 1,
+        passo: 1,
         digitacaoLivre: false,
         permitirDigitacao: false,
-        rotulo: "Múltiplos de 50",
+        rotulo: "Porções de 50",
       };
     case "congelado":
       return {
@@ -270,7 +271,7 @@ export function itemDeSabor(params: {
   return {
     id: params.id,
     produtoId: params.produtoId,
-    nome: `${params.nome} — ${params.quantidade} un.`,
+    nome: params.nome,
     imagem: params.imagem,
     quantidade: params.quantidade,
     preco: params.precoPorUnidade,
@@ -291,7 +292,7 @@ export function rotuloQuantidadeCombo(quantidadeFisica: number, base = PASSO_COM
     quantidadeFisica % base === 0
   ) {
     const combos = quantidadeFisica / base;
-    return `${combos} ${combos === 1 ? "combo" : "combos"} de ${base}`;
+    return `${combos} × ${base} un.`;
   }
   return `${quantidadeFisica} unidades físicas — composição a revisar`;
 }
@@ -312,7 +313,7 @@ export function itemDeCombo(
     modalidade,
     baseQuantidade,
     composicaoBase: componentes.map((componente) => ({ ...componente })),
-    nome: `${resto.nome} — ${rotuloQuantidadeCombo(resto.quantidade, baseQuantidade || PASSO_COMBO)}`,
+    nome: resto.nome,
   };
 }
 
@@ -359,12 +360,47 @@ export function itemParaCriacaoAtomica(item: {
   return resultado;
 }
 
+/** Rótulo comercial compacto; a quantidade persistida continua física. */
+export function rotuloQuantidadeComercial(item: {
+  quantidade: number;
+  modalidade: ModalidadePDV;
+  baseQuantidade?: number | null | undefined;
+}): string {
+  if (["sabor-50", "monte-combo", "combo-pronto"].includes(item.modalidade)) {
+    // A unidade comercial aprovada é sempre uma porção/combo de 50, mesmo
+    // quando a composição atual soma 100, 150 etc.
+    return rotuloQuantidadeCombo(item.quantidade, PASSO_COMBO);
+  }
+  return `${item.quantidade} un.`;
+}
+
+/** Disponível restante após o consumo já presente na comanda. */
+export function disponibilidadeRestante(
+  disponivel: number | null | undefined,
+  consumoAtual: number,
+): number | null {
+  return disponivel === null || disponivel === undefined ? null : disponivel - Math.max(0, consumoAtual);
+}
+
+export function mensagemEstoqueInsuficiente(params: {
+  nome: string;
+  atual: number;
+  solicitado: number;
+  disponivel: number | null | undefined;
+}): string {
+  if (params.disponivel === null || params.disponivel === undefined) {
+    return `${params.nome}: estoque físico não cadastrado; venda bloqueada.`;
+  }
+  const restante = Math.max(0, params.disponivel - params.atual);
+  return `${params.nome}: atual ${params.atual}, solicitado ${params.solicitado}, restante ${restante} (físico disponível ${params.disponivel}).`;
+}
+
 /** Consumo físico agregado por sabor, usado para checar estoque compartilhado. */
 export function consumoFisicoPorChave(
   itens: readonly {
     componentes: readonly ComponenteCombo[];
     quantidade: number;
-    saborChave?: string | null;
+    saborChave?: string | null | undefined;
   }[],
   produtoIdParaChave: ReadonlyMap<string, string>,
 ): Map<string, number> {

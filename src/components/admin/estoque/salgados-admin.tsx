@@ -93,7 +93,7 @@ async function consultarSalgadosDemo() {
     supabase.from("lotes").select("id, codigo, validade, restante, status, produto_id"),
     supabase.from("reservas_estoque").select("id, pedido_id, produto_id, quantidade, status"),
     supabase.from("reserva_consumos").select("id, reserva_id, quantidade"),
-    supabase.from("pedidos").select("id, numero, created_at").eq("status", "em_producao").limit(50),
+    supabase.from("pedidos").select("id, numero, created_at, agendado_para, prazo_prometido_em, status").not("status", "in", "(cancelado,entregue)").limit(500),
     supabase.from("estoque_movimentacoes").select("produto_id"),
   ]);
   if (erroProdutos) throw erroProdutos;
@@ -166,10 +166,10 @@ async function consultarSalgados(signal: AbortSignal) {
       .abortSignal(signal),
     supabase
       .from("pedidos")
-      .select("id, numero, created_at")
-      .eq("status", "em_producao")
+      .select("id, numero, created_at, agendado_para, prazo_prometido_em, status")
+      .not("status", "in", "(cancelado,entregue)")
       .order("created_at", { ascending: false })
-      .limit(50)
+      .limit(500)
       .abortSignal(signal),
     supabase.from("sabores_estoque").select("chave, ordem, produto_id").abortSignal(signal),
   ]);
@@ -617,6 +617,10 @@ export function SalgadosAdmin({
           pedidoLabel={pedidoLabel}
           historicoProdutos={historicoProdutos}
           formatoData={formatarData}
+          pedidosParaPeriodo={(data?.pedidos ?? []).map((pedido) => ({
+            id: pedido.id,
+            data: pedido.agendado_para ?? pedido.prazo_prometido_em ?? pedido.created_at,
+          }))}
         />
       )}
       {!isPending && !isError && visao === "Visão geral" && (
