@@ -8,7 +8,7 @@
    ========================================================================== */
 
 .e02-7-paleta {
-  /* Papéis aprovados — os aliases --visual-*/--a01-*/--erp-* consomem
+  /* Papéis aprovados — os aliases --visual-…, --a01-… e --erp-… consomem
      estes tokens, então a mudança cobre painéis, tabelas, indicadores,
      formulários e diálogos dos dois módulos sem novo markup. */
   --neia-fundo: #0a1015; /* fundo principal */
