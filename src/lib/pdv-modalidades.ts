@@ -76,6 +76,19 @@ export const PRECOS_REFERENCIA_BEBIDAS = {
   "vedete-taubaina-2l": 12,
 } as const;
 
+/**
+ * E02.7 — preço de referência por porção de 50, indexado pela categoria
+ * canônica de sabor. Mesma referência aprovada exibida no PDV; não é gravada
+ * nem sobrescreve preços cadastrados.
+ */
+export const PRECOS_REFERENCIA_POR_CATEGORIA_SABOR = {
+  fritos: PRECOS_REFERENCIA_50["fritos-50"],
+  "mini-pasteis": PRECOS_REFERENCIA_50["pasteis-50"],
+  assados: PRECOS_REFERENCIA_50["assados-50"],
+  empadas: PRECOS_REFERENCIA_50["empadas-50"],
+  "mini-pizzas": PRECOS_REFERENCIA_50["pizzas-50"],
+} as const;
+
 export type RegraQuantidade = {
   minimo: number;
   passo: number;

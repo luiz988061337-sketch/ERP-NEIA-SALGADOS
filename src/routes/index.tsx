@@ -20,6 +20,7 @@ import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
 import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
 import { saboresEstoque, categoriaSaborPorSlug, type CategoriaSaborEstoque } from "@/lib/catalogo-sabores-estoque";
 import { precoPositivo } from "@/lib/configuracao-comercial";
+import { PRECOS_REFERENCIA_POR_CATEGORIA_SABOR } from "@/lib/pdv-modalidades";
 import { CombosProntosCardapio } from "@/components/combos-prontos-cardapio";
 
 export const Route = createFileRoute("/")({
@@ -166,6 +167,9 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
       saborChave && habilitadoPreco
         ? precoPositivo(configuracao?.precoSabor50) ??
           (categoriaSabor ? precoPositivo(configuracaoModalidades.vendaSabor50[categoriaSabor]) : null) ??
+          // E02.7: referência oficial por porção de 50 (nunca o preço unitário
+          // legado do cadastro, que é o valor por unidade física).
+          (categoriaSabor ? PRECOS_REFERENCIA_POR_CATEGORIA_SABOR[categoriaSabor] : null) ??
           (base === null ? null : base * 50)
         : null;
     return {

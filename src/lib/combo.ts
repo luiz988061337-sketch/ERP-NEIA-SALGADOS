@@ -1,4 +1,5 @@
 import { MINIMO_COMBO, PASSO_COMBO } from "./totals";
+import { PRECOS_REFERENCIA_POR_CATEGORIA_SABOR } from "./pdv-modalidades";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 
 export { MINIMO_COMBO, PASSO_COMBO };
@@ -23,33 +24,33 @@ export const COMBO_CATEGORIAS_FALLBACK: ComboCategoria[] = [
     nome: "Mini Fritos",
     descricao:
       "Coxinha de frango, bolinha de queijo, risole, croquete, kibe e bolinho de milho com queijo",
-    precoUnit: 42.5 / PASSO_COMBO,
+    precoUnit: PRECOS_REFERENCIA_POR_CATEGORIA_SABOR.fritos / PASSO_COMBO,
   },
   {
     slug: "mini-assados",
     nome: "Mini Assados",
     descricao:
       "Esfirra de carne, esfirra de frango, esfirra de brócolis, enroladinho de presunto e queijo, trouxinha e hamburguinho",
-    precoUnit: 50.0 / PASSO_COMBO,
+    precoUnit: PRECOS_REFERENCIA_POR_CATEGORIA_SABOR.assados / PASSO_COMBO,
   },
   {
     slug: "mini-pasteis",
     nome: "Mini Pastéis",
     descricao:
       "Pastel de carne, pastel de queijo, pastel de pizza, pastel de palmito e pastel de ricota",
-    precoUnit: 45.0 / PASSO_COMBO,
+    precoUnit: PRECOS_REFERENCIA_POR_CATEGORIA_SABOR["mini-pasteis"] / PASSO_COMBO,
   },
   {
     slug: "mini-pizzas",
     nome: "Mini Pizzas",
     descricao: "Pizza de calabresa, pizza de queijo, pizza de presunto e queijo e pizza salgada",
-    precoUnit: 54.0 / PASSO_COMBO,
+    precoUnit: PRECOS_REFERENCIA_POR_CATEGORIA_SABOR["mini-pizzas"] / PASSO_COMBO,
   },
   {
     slug: "mini-empadinhas",
     nome: "Mini Empadas",
     descricao: "Empada de palmito, empada de frango, empada de queijo e empada de carne",
-    precoUnit: 54.0 / PASSO_COMBO,
+    precoUnit: PRECOS_REFERENCIA_POR_CATEGORIA_SABOR.empadas / PASSO_COMBO,
   },
 ];
 
