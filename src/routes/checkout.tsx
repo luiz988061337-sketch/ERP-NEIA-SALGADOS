@@ -1130,6 +1130,14 @@ function Checkout() {
       let subtotalValidado = 0;
       const itensValidados = items.map((i) => {
         let precoReal: number | null;
+        // E02.7: falha segura — venda avulsa de salgados preparados (incluindo
+        // legados sem vínculo/composição) é proibida. Só combo montado (composição)
+        // e combo pronto (fixo) podem gerar item comercial.
+        if (!i.produtoId && !(i.componentes?.length)) {
+          throw new Error(
+            `"${i.nome}": salgados preparados exigem combo montado com composição ou combo pronto. Venda avulsa descontinuada.`,
+          );
+        }
         if (i.produtoId) {
           precoReal = mapaPrecos.get(i.produtoId) ?? null;
         } else if (i.componentes?.length) {

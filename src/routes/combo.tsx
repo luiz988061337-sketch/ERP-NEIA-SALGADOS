@@ -75,25 +75,45 @@ function Combo() {
             : slug === "mini-pizzas"
               ? "mini-pizzas"
               : null;
+  // Monto seu Combo = salgados prontos: passo 50, mínimo 50.
+  const regraCombo = regraQuantidade({ tipo_venda: "combo_50", unidade_medida: "un" });
   // Mesma configuração do Admin e PDV; o servidor continua autoridade final.
-  const precoUnit = Number(
-    (categoriaSabor ? configuracaoModalidades.monteCombo[categoriaSabor] : null) ??
-      catDb?.combo_preco_unit ??
-      cat?.precoUnit ??
-      0,
-  );
+  // Preço por unidade comercial de uma porção de 50 salgados (R$ 42,50 / 50 = R$ 0,85).
+  const precoUnit = useMemo(() => {
+    const configurado = categoriaSabor ? configuracaoModalidades.monteCombo[categoriaSabor] : null;
+    const porPorcao = configurado != null ? Number(configurado) : null;
+    const unitario =
+      porPorcao != null
+        ? porPorcao / PASSO_COMBO
+        : catDb?.combo_preco_unit != null
+          ? Number(catDb.combo_preco_unit)
+          : (cat?.precoUnit ?? 0);
+    const valor = Number.isFinite(unitario) ? unitario : 0;
+    return valor > 0 ? valor : 0;
+  }, [categoriaSabor, configuracaoModalidades, catDb, cat]);
   const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
   const idsVinculados = useMemo(
     () => vinculos.map((vinculo) => vinculo.produtoId).sort(),
     [vinculos],
   );
+  const idsCandidatos = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (produtos ?? []).filter((p) => p.categoria_id === catId && p.disponivel).map((p) => p.id),
+        ),
+      ).filter((id) => !idsVinculados.includes(id)),
+    [produtos, catId, idsVinculados],
+  );
+  const idsParaSaldo = useMemo(
+    () => [...new Set([...idsVinculados, ...idsCandidatos])].sort(),
+    [idsVinculados, idsCandidatos],
+  );
   const { data: saldos } = useQuery({
-    queryKey: ["cardapio-monte-saldos", idsVinculados],
-    enabled: idsVinculados.length > 0,
-    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsVinculados, signal),
+    queryKey: ["cardapio-monte-saldos", idsParaSaldo.join(",")],
+    enabled: idsParaSaldo.length > 0,
+    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsParaSaldo, signal),
   });
-  // Montagem de combos = salgados prontos: passo 50, mínimo 50.
-  const regraCombo = regraQuantidade({ tipo_venda: "combo_50", unidade_medida: "un" });
   const itens = useMemo(() => {
     if (!catId) return [];
     const cadastros = combos.filter(
@@ -104,19 +124,27 @@ function Combo() {
     );
     const ativo = cadastros.find((combo) => combo.disponivel && combo.disponivelCardapio !== false);
     const permitidos = cadastros.length ? new Set(ativo?.saboresPermitidos ?? []) : null;
-    return (produtos ?? []).filter((p) => {
+    const saldoDo = (produtoId: string) => saldos?.[produtoId]?.disponivel ?? null;
+    const permitidoPara = (p: { id: string; categoria_id?: string | null }) => {
       const chave = chavePorProduto.get(p.id);
+      if (permitidos && chave) return permitidos.has(chave);
+      return true;
+    };
+    const habilitado = (p: { id: string; categoria_id?: string | null; disponivel: boolean }) => {
+      const saldo = saldoDo(p.id);
+      const semEstoqueControlado = saldo === null;
+      const comEstoque = saldo !== null && saldo > 0;
       const configuracao = configuracoesProdutos[p.id];
       return (
         p.categoria_id === catId &&
         p.disponivel &&
-        !!chave &&
         configuracao?.monteCombo !== false &&
         configuracao?.disponivelCardapio !== false &&
-        (!permitidos || permitidos.has(chave)) &&
-        (saldos?.[p.id]?.disponivel ?? 0) > 0
+        permitidoPara(p) &&
+        (semEstoqueControlado || comEstoque)
       );
-    });
+    };
+    return (produtos ?? []).filter(habilitado);
   }, [
     produtos,
     catId,

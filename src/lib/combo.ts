@@ -7,16 +7,50 @@ export type ComboCategoria = {
   slug: string;
   nome: string;
   descricao: string;
+  /** Preço por unidade comercial de uma porção de 50 salgados. */
   precoUnit: number;
 };
 
-/** Fallback estático (usado enquanto não há dados no banco ou em build). */
+/**
+ * Fallback estático (usado enquanto não há dados no banco ou em build).
+ * Valores de referência aprovados (E02.7): Fritos R$ 42,50 · Mini Pastéis R$ 45,00 ·
+ * Assados R$ 50,00 · Mini Empadas R$ 54,00 · Mini Pizzas R$ 54,00 — cada um por porção
+ * de 50 unidades (uma unidade comercial = 50 salgados).
+ */
 export const COMBO_CATEGORIAS_FALLBACK: ComboCategoria[] = [
-  { slug: "mini-fritos", nome: "Mini Fritos", descricao: "Coxinha, bolinha de queijo, risole, kibe e croquete", precoUnit: 1.6 },
-  { slug: "mini-assados", nome: "Mini Assados", descricao: "Esfiha, enroladinho, quibe assado e trouxinha", precoUnit: 2.3 },
-  { slug: "mini-pasteis", nome: "Mini Pastéis", descricao: "Carne, queijo, frango e pizza", precoUnit: 2.3 },
-  { slug: "mini-pizzas", nome: "Mini Pizzas", descricao: "Calabresa, mussarela, frango e portuguesa", precoUnit: 3.7 },
-  { slug: "mini-empadinhas", nome: "Mini Empadinhas", descricao: "Frango, queijo, palmito e carne", precoUnit: 2.4 },
+  {
+    slug: "mini-fritos",
+    nome: "Mini Fritos",
+    descricao:
+      "Coxinha de frango, bolinha de queijo, risole, croquete, kibe e bolinho de milho com queijo",
+    precoUnit: 42.5 / PASSO_COMBO,
+  },
+  {
+    slug: "mini-assados",
+    nome: "Mini Assados",
+    descricao:
+      "Esfirra de carne, esfirra de frango, esfirra de brócolis, enroladinho de presunto e queijo, trouxinha e hamburguinho",
+    precoUnit: 50.0 / PASSO_COMBO,
+  },
+  {
+    slug: "mini-pasteis",
+    nome: "Mini Pastéis",
+    descricao:
+      "Pastel de carne, pastel de queijo, pastel de pizza, pastel de palmito e pastel de ricota",
+    precoUnit: 45.0 / PASSO_COMBO,
+  },
+  {
+    slug: "mini-pizzas",
+    nome: "Mini Pizzas",
+    descricao: "Pizza de calabresa, pizza de queijo, pizza de presunto e queijo e pizza salgada",
+    precoUnit: 54.0 / PASSO_COMBO,
+  },
+  {
+    slug: "mini-empadinhas",
+    nome: "Mini Empadas",
+    descricao: "Empada de palmito, empada de frango, empada de queijo e empada de carne",
+    precoUnit: 54.0 / PASSO_COMBO,
+  },
 ];
 
 /** Busca categorias elegíveis para combo (tipo_venda = combo_50) do banco. */
@@ -43,7 +77,7 @@ export async function getComboCategorias(): Promise<ComboCategoria[]> {
     const precoPorCat = new Map<string, number>();
     const countPorCat = new Map<string, number>();
 
-    for (const p of (produtos ?? [])) {
+    for (const p of (produtos ?? []) as Array<{ categoria_id: string; preco: number }>) {
       const cat = p.categoria_id;
       if (!cat) continue;
       const atual = precoPorCat.get(cat) ?? 0;

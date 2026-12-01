@@ -96,6 +96,37 @@ export function normalizarNomeSabor(nome: string) {
   return nome.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/**
+ * E02.7 — slug de categoria comercial → id canônico de categoria de sabor
+ * (estoque). Permite resolver a modalidade oficial (por sabor de 50) sem depender
+ * exclusivamente do vínculo local do navegador.
+ */
+const SLUG_PARA_CATEGORIA_SABOR: Record<string, CategoriaSaborEstoque> = {
+  "mini-fritos": "fritos",
+  fritos: "fritos",
+  "salgados-fritos": "fritos",
+  "mini-pasteis": "mini-pasteis",
+  pasteis: "mini-pasteis",
+  "salgados-pasteis": "mini-pasteis",
+  "mini-assados": "assados",
+  assados: "assados",
+  "salgados-assados": "assados",
+  "mini-empadinhas": "empadas",
+  empadas: "empadas",
+  "salgados-empadas": "empadas",
+  "mini-empadas": "empadas",
+  "mini-pizzas": "mini-pizzas",
+  pizzas: "mini-pizzas",
+  "salgados-pizzas": "mini-pizzas",
+};
+
+export function categoriaSaborPorSlug(slug: string): CategoriaSaborEstoque | null {
+  const normalizado = String(slug ?? "")
+    .trim()
+    .toLowerCase();
+  return SLUG_PARA_CATEGORIA_SABOR[normalizado] ?? null;
+}
+
 type ProdutoSabor = {
   id: string;
   nome: string;
