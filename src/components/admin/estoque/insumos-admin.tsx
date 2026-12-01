@@ -12,6 +12,15 @@ import { downloadCSV } from "@/lib/export";
 import { DarkTable, DarkTableRow, MetricCard, PremiumPageHeader, PremiumSection, StatusBadge, type BadgeTom } from "@/components/admin/erp-ui";
 import { alertaEstoque } from "@/lib/lotes";
 import { converterUnidade, sugestaoCompra } from "@/lib/insumos";
+import {
+  BarraFiltrosE02,
+  BuscaE02,
+  CabecalhoE02,
+  IndicadorE02,
+  PainelE02,
+  SeloE02,
+  VazioE02,
+} from "@/components/admin/e02-7-layout";
 
 const UNIDADES = ["g", "kg", "ml", "l", "un"] as const;
 
@@ -228,16 +237,113 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
     );
   }
 
+  const acaoCadastro = (
+    <Button type="button" className="erp-btn-gold" onClick={() => { setEditando(null); requestAnimationFrame(() => document.getElementById("cadastro-insumo-nome")?.focus()); }}><Plus size={16} aria-hidden />Cadastrar {nomeItem}</Button>
+  );
   return (
-    <div className="min-w-0 space-y-5 pb-24">
-      <PremiumPageHeader icone={embalagens ? Package : Layers} titulo={embalagens ? "Estoque de Embalagens" : "Estoque de Insumos"}
-        subtitulo="Cadastro, saldos, entradas por compra, lotes e movimentações."
-        acoes={<Button type="button" className="erp-btn-gold" onClick={() => { setEditando(null); requestAnimationFrame(() => document.getElementById("cadastro-insumo-nome")?.focus()); }}><Plus size={16} aria-hidden />Cadastrar {nomeItem}</Button>} />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metricas.map((m) => <MetricCard key={m.label} {...m} valor={insumos && !isError ? m.valor : "—"} />)}
-      </div>
+    <div className={embalagens ? "min-w-0 space-y-4 pb-24 e02-7-paleta" : "min-w-0 space-y-5 pb-24"}>
+      {embalagens ? (
+        <CabecalhoE02
+          icone={Package}
+          titulo="Estoque de Embalagens"
+          descricao="Cadastro, saldos, entradas por compra, lotes e movimentações."
+          acoes={acaoCadastro}
+        />
+      ) : (
+        <PremiumPageHeader icone={Layers} titulo="Estoque de Insumos"
+          subtitulo="Cadastro, saldos, entradas por compra, lotes e movimentações."
+          acoes={acaoCadastro} />
+      )}
+      {embalagens ? (
+        <div className="e02-7-kpis">
+          {metricas.map((m) => (
+            <IndicadorE02
+              key={m.label}
+              icone={Package}
+              rotulo={m.label}
+              valor={insumos && !isError ? m.valor : "—"}
+              detalhe={nomeItem}
+              tom={/baixo|cr[íi]tic|zerad/i.test(m.label) ? "vermelho" : /valor|custo/i.test(m.label) ? "verde" : "ouro"}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {metricas.map((m) => <MetricCard key={m.label} {...m} valor={insumos && !isError ? m.valor : "—"} />)}
+        </div>
+      )}
+      {embalagens && (
+        <PainelE02
+          icone={Package}
+          titulo={`Embalagens cadastradas (${lista.length})`}
+          descricao="Cadastro, saldo atual, mínimo e custo médio por unidade."
+        >
+          <div className="e02-7-empilhado">
+            <BarraFiltrosE02>
+              <BuscaE02
+                valor={busca}
+                onChange={setBusca}
+                placeholder="Buscar embalagem…"
+                ariaLabel="Buscar embalagem"
+              />
+            </BarraFiltrosE02>
+            {isError && <p role="alert">Falha ao consultar o estoque. <Button size="sm" variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></p>}
+            {isPending && <p role="status">Carregando estoque…</p>}
+            {lista.length ? (
+              <div className="e02-7-tabela-rolagem">
+                <table className="e02-7-tabela" style={{ minWidth: 760 }}>
+                  <thead>
+                    <tr>
+                      {["Produto", "Categoria", "Estoque", "Mínimo", "Custo médio", "Status", "Ações"].map((coluna) => (
+                        <th key={coluna} scope="col">{coluna}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((i: any) => {
+                      const st = alertaEstoque(Number(i.estoque_atual ?? 0), Number(i.estoque_minimo ?? 0));
+                      return (
+                        <tr key={i.id} data-selecionado={foco?.id === i.id ? "true" : undefined}>
+                          <td>
+                            <button
+                              type="button"
+                              className="e02-7-nome"
+                              style={{ background: "none", border: 0, cursor: "pointer", textAlign: "left" }}
+                              onClick={() => setFoco(foco?.id === i.id ? null : i)}
+                            >
+                              <span className="e02-7-avatar"><Package size={16} aria-hidden /></span>
+                              <strong>{i.nome}</strong>
+                            </button>
+                          </td>
+                          <td className="e02-7-suave">{i.categoria || "—"}</td>
+                          <td><b>{i.estoque_atual} {i.unidade_base}</b></td>
+                          <td className="e02-7-suave">{i.estoque_minimo} {i.unidade_base}</td>
+                          <td className="e02-7-suave">R$ {Number(i.custo_medio ?? 0).toFixed(4)}/{i.unidade_base}</td>
+                          <td>
+                            <SeloE02 tom={STATUS_TOM[st] === "ok" ? "verde" : STATUS_TOM[st] === "perigo" ? "vermelho" : "ouro"}>
+                              {st}
+                            </SeloE02>
+                          </td>
+                          <td>
+                            <Button size="sm" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => setEditando(i)}>
+                              Editar
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              !isPending && !isError && <VazioE02>Nenhuma embalagem cadastrada. Use o formulário abaixo.</VazioE02>
+            )}
+          </div>
+        </PainelE02>
+      )}
+      {!embalagens && (
       <PremiumSection
-        titulo={embalagens ? "Embalagens cadastradas" : "Insumos cadastrados"}
+        titulo="Insumos cadastrados"
         acoes={<span className="text-[10px] uppercase text-muted-foreground">{lista.length} item(ns)</span>}
         bodyClassName="p-0"
       >
@@ -295,6 +401,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
           })}
         </DarkTable>
       </PremiumSection>
+      )}
 
       <PremiumSection icone={Plus} titulo={(editando?.id ? "Editar " : "Cadastrar ") + nomeItem}>
         <form onSubmit={salvar} className="mt-3 grid gap-3 sm:grid-cols-2" key={editando?.id ?? "novo"}>

@@ -172,3 +172,74 @@ Reversão: restaurar backup lógico e reverter objetos criados pela `0146`;
 - Push, deploy, migrations remotas e produção proibidos sem autorização.
 - A integração **não é declarada concluída** enquanto depender de migrations
   não aplicadas.
+
+## E02.7.1 — aplicação efetiva das referências visuais (checkpoint local)
+
+Branch `consolidacao-visual-funcional-v01`. Commits locais `c499874` (sistema
+visual + Cadastro) e `c686a06` (Estoque). Nada foi enviado ao remoto.
+
+### Sistema visual compartilhado
+
+Criado `src/components/admin/e02-7-layout.tsx` + `e02-7-layout.css`, escopado por
+`.e02-7-paleta`, com: cabeçalho com ícone/título/subtítulo/CTA; barra de abas em
+pílulas; indicadores com ícone, número grande, ícone fantasma e tom por papel;
+painéis com cabeçalho; barra de filtros; tabela com seleção e rodapé de
+paginação; painel de detalhe (hero, seções, lista de informações); selos,
+avisos, mini indicadores, categorias, trilha, donut e estado vazio de gráfico.
+
+### Matriz das 17 abas
+
+| # | Módulo | Aba | Layout aplicado | Situação |
+|---|---|---|---|---|
+| 1 | Cadastro | Produtos | KPIs, filtros, tabela paginada, painel de detalhe, Dialog em seções | Implementado |
+| 2 | Cadastro | Montar Combo | KPIs, cards das 5 categorias, tabela de modelos, resumo lateral | Implementado |
+| 3 | Cadastro | Combos Prontos | KPIs, filtros (categoria/status/PDV/cardápio), tabela larga com switches, paginação | Implementado |
+| 4 | Cadastro | Promoções | KPIs, busca, filtro de situação, tabela paginada, edição lateral | Implementado |
+| 5 | Cadastro | Sabores e Categorias | KPIs, busca, filtro, tabela paginada, sugestões e categorias laterais | Implementado |
+| 6 | Cadastro | Modalidades | KPIs, cards das 5 regras, referências por 50, formulário em seções | Implementado |
+| 7 | Cadastro | Embalagens | Cabeçalho, KPIs, busca, tabela e status no padrão aprovado (Insumos preservado) | Implementado |
+| 8 | Estoque | Visão geral | 4 KPIs, pendências expansíveis, filtros, acordeões por categoria e tabela | Implementado |
+| 9 | Estoque | Por período | KPIs, filtros, aviso de saldo, tabela + compromissos laterais | Implementado |
+| 10 | Estoque | Lotes | KPIs (inclui vencidos), tabela FEFO + detalhe do lote | Implementado |
+| 11 | Estoque | Reservas | KPIs, tabela + detalhe da reserva | Implementado |
+| 12 | Estoque | Movimentações | KPIs, filtros, tabela + detalhe do evento | Implementado |
+| 13 | Estoque | Perdas | Mesmo padrão de Movimentações, com total de perdas | Implementado |
+| 14 | Estoque | Inventário | Mesmo padrão de Movimentações | Implementado |
+| 15 | Estoque | Histórico | Mesmo padrão de Movimentações | Implementado |
+| 16 | Estoque | Reposição | KPIs, tabela + detalhe do sabor | Implementado |
+| 17 | Estoque | Vínculos | KPIs, aviso de vínculo manual, tabela + confirmação lateral | Implementado |
+
+As 6 abas do Estoque sem imagem individual (Movimentações, Perdas, Inventário,
+Histórico, Reposição, Vínculos) reutilizam o padrão dos componentes aprovados.
+
+### Preservação funcional
+
+- Nenhuma regra de negócio, preço, permissão ou migration foi alterada.
+- E02.7 mantida: catálogo preparado, preços por 50, disponibilidade por canal,
+  estoque único de salgados e ativação inicial de combos pelo PDV.
+- PDV, cardápio, menu lateral, financeiro e produção não foram tocados.
+- Dados das imagens de referência (números, clientes, valores fictícios) não
+  foram reproduzidos.
+
+### Verificação executada
+
+| Verificação | Resultado |
+|---|---|
+| `npx tsc --noEmit` | limpo |
+| `npm run teste:e02-7` | 15/15 |
+| `npm run teste:e02-5` | 18/18 |
+| `npm run teste:pdv-modalidades-e02-2` | 24/24 |
+| `npm run teste:combo-cadastro-e02-1` | 11/11 |
+| `npm run teste:cadastro-comercial-e02-3` | 9/9 |
+| `build:homolog` | 408 arquivos, 0 referências de produção |
+| Preview local `127.0.0.1:8172/admin` | HTTP 200 |
+
+### Pendências reais da E02.7.1
+
+- Capturas autenticadas das 17 abas: dependem de sessão real do proprietário;
+  o ambiente local não possui credenciais e o modo demonstração é proibido.
+- Aprovação visual é do proprietário, aba por aba; nenhuma aba é considerada
+  aprovada apenas por compilar ou passar nos testes.
+- `0129`, `0133` e `0146` continuam não aplicadas; sem escrita remota.
+- Push, deploy, migrations remotas e produção proibidos sem autorização.
+
