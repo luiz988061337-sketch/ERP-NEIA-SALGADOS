@@ -91,7 +91,15 @@ function Tabela({
         <thead>
           <tr>
             {colunas.map((coluna) => (
-              <th key={coluna} scope="col" className={/un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo/i.test(coluna) ? "num" : undefined}>
+              <th
+                key={coluna}
+                scope="col"
+                className={
+                  /un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo/i.test(coluna)
+                    ? "num"
+                    : undefined
+                }
+              >
                 {coluna}
               </th>
             ))}
@@ -216,22 +224,24 @@ export function EstoqueVisualV01({
   );
   if (visao === "Por período") {
     const dataPorPedido = new Map(pedidosParaPeriodo.map((pedido) => [pedido.id, pedido.data]));
-    const linhasPeriodo = linhas.filter((sabor) =>
-      (categoriaPeriodo === "todas" || sabor.categoria === categoriaPeriodo) &&
-      sabor.nome.toLocaleLowerCase("pt-BR").includes(termo),
+    const linhasPeriodo = linhas.filter(
+      (sabor) =>
+        (categoriaPeriodo === "todas" || sabor.categoria === categoriaPeriodo) &&
+        sabor.nome.toLocaleLowerCase("pt-BR").includes(termo),
     );
-    const avaliar = (sabor: SaborVisual) => calcularEstoquePeriodo({
-      fisico: sabor.produto?.fisico ?? null,
-      disponivelReal: sabor.produto?.disponivel ?? null,
-      compromissos: (sabor.produto?.reservas ?? []).map((reserva) => ({
-        pedidoId: reserva.pedidoId,
-        data: dataPorPedido.get(reserva.pedidoId) ?? `${hoje}T12:00:00Z`,
-        pendente: reserva.pendente,
-      })),
-      periodo,
-      dataBase: dataPeriodo,
-      margem: margemPeriodo,
-    });
+    const avaliar = (sabor: SaborVisual) =>
+      calcularEstoquePeriodo({
+        fisico: sabor.produto?.fisico ?? null,
+        disponivelReal: sabor.produto?.disponivel ?? null,
+        compromissos: (sabor.produto?.reservas ?? []).map((reserva) => ({
+          pedidoId: reserva.pedidoId,
+          data: dataPorPedido.get(reserva.pedidoId) ?? `${hoje}T12:00:00Z`,
+          pendente: reserva.pendente,
+        })),
+        periodo,
+        dataBase: dataPeriodo,
+        margem: margemPeriodo,
+      });
     const escolhidoPeriodo = linhasPeriodo.find((sabor) => sabor.chave === selecao);
     const linhasComFabricacao = linhasPeriodo.filter(
       (sabor) => (avaliar(sabor).necessidadeFabricacao ?? 0) > 0,
@@ -256,33 +266,97 @@ export function EstoqueVisualV01({
     return (
       <div className="e02-7-empilhado" data-testid="estoque-por-periodo">
         <div className="visual-v01-cards e02-7-kpis">
-          <IndicadorE02 icone={Package} rotulo="Saldo do período" valor={totalSaldoPeriodo} detalhe="Físico atual − reservas do período" tom="ouro" />
-          <IndicadorE02 icone={LockKeyhole} rotulo="Reservas do período" valor={totalReservasPeriodo} detalhe="Compromissos protegidos" tom="azul" />
-          <IndicadorE02 icone={CheckCircle2} rotulo="Disponível real" valor={totalDisponivelReal} detalhe="Com reserva de segurança" tom="verde" />
-          <IndicadorE02 icone={TriangleAlert} rotulo="Precisa fabricar" valor={totalFabricacao} detalhe={`${linhasComFabricacao.length} sabores acima do saldo`} tom="vermelho" />
+          <IndicadorE02
+            icone={Package}
+            rotulo="Saldo do período"
+            valor={totalSaldoPeriodo}
+            detalhe="Físico atual − reservas do período"
+            tom="ouro"
+          />
+          <IndicadorE02
+            icone={LockKeyhole}
+            rotulo="Reservas do período"
+            valor={totalReservasPeriodo}
+            detalhe="Compromissos protegidos"
+            tom="azul"
+          />
+          <IndicadorE02
+            icone={CheckCircle2}
+            rotulo="Disponível real"
+            valor={totalDisponivelReal}
+            detalhe="Com reserva de segurança"
+            tom="verde"
+          />
+          <IndicadorE02
+            icone={TriangleAlert}
+            rotulo="Precisa fabricar"
+            valor={totalFabricacao}
+            detalhe={`${linhasComFabricacao.length} sabores acima do saldo`}
+            tom="vermelho"
+          />
         </div>
         <div className="e02-7-grade">
-          <PainelE02 icone={CalendarDays} titulo="Estoque e compromissos por período" descricao="Escolha o período, a categoria e a margem de segurança por sabor.">
+          <PainelE02
+            icone={CalendarDays}
+            titulo="Estoque e compromissos por período"
+            descricao="Escolha o período, a categoria e a margem de segurança por sabor."
+          >
             <div className="e02-7-empilhado">
               <BarraFiltrosE02>
                 <div className="e02-7-paginas" role="group" aria-label="Período do estoque">
                   {(["diario", "semanal", "mensal", "data"] as const).map((opcao) => (
-                    <Button key={opcao} type="button" variant={periodo === opcao ? "default" : "outline"} className="e02-7-btn e02-7-btn-mini" onClick={() => setPeriodo(opcao)}>
-                      {opcao === "diario" ? "Diário" : opcao === "semanal" ? "Semanal" : opcao === "mensal" ? "Mensal" : "Data específica"}
+                    <Button
+                      key={opcao}
+                      type="button"
+                      variant={periodo === opcao ? "default" : "outline"}
+                      className="e02-7-btn e02-7-btn-mini"
+                      onClick={() => setPeriodo(opcao)}
+                    >
+                      {opcao === "diario"
+                        ? "Diário"
+                        : opcao === "semanal"
+                          ? "Semanal"
+                          : opcao === "mensal"
+                            ? "Mensal"
+                            : "Data específica"}
                     </Button>
                   ))}
                 </div>
                 <CampoE02 rotulo="Data de referência">
-                  <Input type="date" value={dataPeriodo} onChange={(event) => setDataPeriodo(event.target.value)} />
+                  <Input
+                    type="date"
+                    value={dataPeriodo}
+                    onChange={(event) => setDataPeriodo(event.target.value)}
+                  />
                 </CampoE02>
                 <CampoE02 rotulo="Categoria">
-                  <SelectE02 value={categoriaPeriodo} onChange={(event) => setCategoriaPeriodo(event.target.value)} aria-label="Categoria do período">
+                  <SelectE02
+                    value={categoriaPeriodo}
+                    onChange={(event) => setCategoriaPeriodo(event.target.value)}
+                    aria-label="Categoria do período"
+                  >
                     <option value="todas">Todas</option>
-                    {[...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))].map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}
+                    {[...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))].map(
+                      (categoria) => (
+                        <option key={categoria} value={categoria}>
+                          {categoria}
+                        </option>
+                      ),
+                    )}
                   </SelectE02>
                 </CampoE02>
                 <CampoE02 rotulo="Margem por sabor">
-                  <Input aria-label="Margem de segurança por sabor" type="number" min={0} step={1} value={margemPeriodo} onChange={(event) => setMargemPeriodo(Math.max(0, Number(event.target.value) || 0))} style={{ width: 108 }} />
+                  <Input
+                    aria-label="Margem de segurança por sabor"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={margemPeriodo}
+                    onChange={(event) =>
+                      setMargemPeriodo(Math.max(0, Number(event.target.value) || 0))
+                    }
+                    style={{ width: 108 }}
+                  />
                 </CampoE02>
                 <div className="e02-7-filtros-acoes">
                   <Button
@@ -299,10 +373,20 @@ export function EstoqueVisualV01({
                 {filtro}
               </BarraFiltrosE02>
               <AvisoE02 tom="ouro" icone={TriangleAlert}>
-                Saldo do período = físico atual − reservas do período. Disponível para venda considera todas as reservas vigentes. Não é previsão garantida de estoque futuro e não inclui fabricação não confirmada.
+                Saldo do período = físico atual − reservas do período. Disponível para venda
+                considera todas as reservas vigentes. Não é previsão garantida de estoque futuro e
+                não inclui fabricação não confirmada.
               </AvisoE02>
               <Tabela
-                colunas={["Sabor", "Físico atual", "Reservas do período", "Saldo do período", "Disponível real", "Fabricação", "Detalhes"]}
+                colunas={[
+                  "Sabor",
+                  "Físico atual",
+                  "Reservas do período",
+                  "Saldo do período",
+                  "Disponível real",
+                  "Fabricação",
+                  "Detalhes",
+                ]}
                 vazio="Nenhum sabor neste filtro."
                 minimo={820}
                 dados={linhasExibidas.map((sabor) => {
@@ -316,8 +400,21 @@ export function EstoqueVisualV01({
                       calculo.reservasPeriodo ?? "—",
                       calculo.saldoPeriodo ?? "—",
                       <b className="e02-7-verde">{calculo.disponivelReal ?? "—"}</b>,
-                      (calculo.necessidadeFabricacao ?? 0) > 0 ? <b className="e02-7-vermelho">{calculo.necessidadeFabricacao}</b> : "—",
-                      <Button type="button" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => setSelecao(selecao === sabor.chave ? undefined : sabor.chave)}>Pedidos</Button>,
+                      (calculo.necessidadeFabricacao ?? 0) > 0 ? (
+                        <b className="e02-7-vermelho">{calculo.necessidadeFabricacao}</b>
+                      ) : (
+                        "—"
+                      ),
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="e02-7-btn e02-7-btn-mini"
+                        onClick={() =>
+                          setSelecao(selecao === sabor.chave ? undefined : sabor.chave)
+                        }
+                      >
+                        Pedidos
+                      </Button>,
                     ],
                   };
                 })}
@@ -325,16 +422,35 @@ export function EstoqueVisualV01({
             </div>
           </PainelE02>
           <aside className="e02-7-detalhe">
-            <PainelE02 icone={ClipboardList} titulo={escolhidoPeriodo ? `Compromissos de ${escolhidoPeriodo.nome}` : "Compromissos do período"} descricao="Reservas anteriores permanecem protegidas.">
+            <PainelE02
+              icone={ClipboardList}
+              titulo={
+                escolhidoPeriodo
+                  ? `Compromissos de ${escolhidoPeriodo.nome}`
+                  : "Compromissos do período"
+              }
+              descricao="Reservas anteriores permanecem protegidas."
+            >
               {escolhidoPeriodo ? (
-                <div className="e02-7-empilhado" data-testid={`compromissos-${escolhidoPeriodo.chave}`}>
+                <div
+                  className="e02-7-empilhado"
+                  data-testid={`compromissos-${escolhidoPeriodo.chave}`}
+                >
                   <DetalheCabecalhoE02
                     titulo={escolhidoPeriodo.nome}
                     subtitulo={`${avaliar(escolhidoPeriodo).compromissosAnteriores ?? "—"} un. de compromissos anteriores à data`}
                     avatar={<LockKeyhole size={28} aria-hidden />}
                     selos={
-                      <SeloE02 tom={(avaliar(escolhidoPeriodo).necessidadeFabricacao ?? 0) > 0 ? "vermelho" : "verde"}>
-                        {(avaliar(escolhidoPeriodo).necessidadeFabricacao ?? 0) > 0 ? "Precisa fabricar" : "Saldo suficiente"}
+                      <SeloE02
+                        tom={
+                          (avaliar(escolhidoPeriodo).necessidadeFabricacao ?? 0) > 0
+                            ? "vermelho"
+                            : "verde"
+                        }
+                      >
+                        {(avaliar(escolhidoPeriodo).necessidadeFabricacao ?? 0) > 0
+                          ? "Precisa fabricar"
+                          : "Saldo suficiente"}
                       </SeloE02>
                     }
                   />
@@ -349,18 +465,28 @@ export function EstoqueVisualV01({
                     <ul className="e02-7-info">
                       {avaliar(escolhidoPeriodo).compromissosPeriodo.map((compromisso) => (
                         <div key={`${compromisso.pedidoId}-${compromisso.data}`}>
-                          <dt>{pedidoLabel(compromisso.pedidoId)} · {new Date(compromisso.data).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</dt>
+                          <dt>
+                            {pedidoLabel(compromisso.pedidoId)} ·{" "}
+                            {new Date(compromisso.data).toLocaleString("pt-BR", {
+                              timeZone: "America/Sao_Paulo",
+                            })}
+                          </dt>
                           <dd>{compromisso.pendente} un.</dd>
                         </div>
                       ))}
                       {!avaliar(escolhidoPeriodo).compromissosPeriodo.length && (
-                        <div><dt>Nenhuma reserva pendente no período.</dt><dd>—</dd></div>
+                        <div>
+                          <dt>Nenhuma reserva pendente no período.</dt>
+                          <dd>—</dd>
+                        </div>
                       )}
                     </ul>
                   </SecaoDetalheE02>
                 </div>
               ) : (
-                <VazioE02>Selecione “Pedidos” em um sabor para ver os compromissos do período.</VazioE02>
+                <VazioE02>
+                  Selecione “Pedidos” em um sabor para ver os compromissos do período.
+                </VazioE02>
               )}
             </PainelE02>
           </aside>
@@ -375,17 +501,48 @@ export function EstoqueVisualV01({
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">
-          <IndicadorE02 icone={Package} rotulo="Lotes ativos" valor={lotesAtivos.length} detalhe="Com saldo disponível" tom="ouro" />
-          <IndicadorE02 icone={CalendarDays} rotulo="A vencer em 7 dias" valor={vencendo} detalhe="Prioridade FEFO" tom="azul" />
-          <IndicadorE02 icone={Snowflake} rotulo="Físico total por sabor" valor={totalFisico + " un."} detalhe="Somatório dos lotes" tom="verde" />
-          <IndicadorE02 icone={TriangleAlert} rotulo="Lotes vencidos" valor={vencidos} detalhe="Requerem baixa ou inventário" tom="vermelho" />
+          <IndicadorE02
+            icone={Package}
+            rotulo="Lotes ativos"
+            valor={lotesAtivos.length}
+            detalhe="Com saldo disponível"
+            tom="ouro"
+          />
+          <IndicadorE02
+            icone={CalendarDays}
+            rotulo="A vencer em 7 dias"
+            valor={vencendo}
+            detalhe="Prioridade FEFO"
+            tom="azul"
+          />
+          <IndicadorE02
+            icone={Snowflake}
+            rotulo="Físico total por sabor"
+            valor={totalFisico + " un."}
+            detalhe="Somatório dos lotes"
+            tom="verde"
+          />
+          <IndicadorE02
+            icone={TriangleAlert}
+            rotulo="Lotes vencidos"
+            valor={vencidos}
+            detalhe="Requerem baixa ou inventário"
+            tom="vermelho"
+          />
         </div>
         <div className="e02-7-grade">
-          <PainelE02 icone={Package} titulo={`Lotes disponíveis (${lotes.length})`} descricao="Ordenados por validade para preservar o FEFO.">
+          <PainelE02
+            icone={Package}
+            titulo={`Lotes disponíveis (${lotes.length})`}
+            descricao="Ordenados por validade para preservar o FEFO."
+          >
             <div className="e02-7-empilhado">
               <BarraFiltrosE02>
                 {filtro}
-                <span className="e02-7-legenda-chip"><LockKeyhole size={14} aria-hidden /> Reservado por sabor <b>{totalReservado} un.</b></span>
+                <span className="e02-7-legenda-chip">
+                  <LockKeyhole size={14} aria-hidden /> Reservado por sabor{" "}
+                  <b>{totalReservado} un.</b>
+                </span>
               </BarraFiltrosE02>
               <Tabela
                 colunas={["Lote", "Sabor", "Validade", "Físico", "Prioridade"]}
@@ -406,13 +563,15 @@ export function EstoqueVisualV01({
                     item.sabor.nome,
                     formatoData(item.validade),
                     item.restante + " un.",
-                    item.validade && item.validade < hoje
-                      ? <SeloE02 tom="vermelho">Vencido</SeloE02>
-                      : proximoVencimento(item.validade)
-                        ? <SeloE02 tom="ouro">Validade próxima</SeloE02>
-                        : item.validade
-                          ? <SeloE02 tom="verde">Válido</SeloE02>
-                          : <SeloE02 tom="cinza">Sem validade</SeloE02>,
+                    item.validade && item.validade < hoje ? (
+                      <SeloE02 tom="vermelho">Vencido</SeloE02>
+                    ) : proximoVencimento(item.validade) ? (
+                      <SeloE02 tom="ouro">Validade próxima</SeloE02>
+                    ) : item.validade ? (
+                      <SeloE02 tom="verde">Válido</SeloE02>
+                    ) : (
+                      <SeloE02 tom="cinza">Sem validade</SeloE02>
+                    ),
                   ],
                 }))}
               />
@@ -420,18 +579,37 @@ export function EstoqueVisualV01({
           </PainelE02>
           <aside className="e02-7-detalhe">
             {lote ? (
-              <PainelE02 icone={ClipboardList} titulo={"Lote " + lote.codigo} descricao={lote.sabor.nome}>
+              <PainelE02
+                icone={ClipboardList}
+                titulo={"Lote " + lote.codigo}
+                descricao={lote.sabor.nome}
+              >
                 <DetalheCabecalhoE02
                   titulo={lote.codigo}
                   subtitulo={lote.sabor.nome}
                   avatar={<Package size={28} aria-hidden />}
                   selos={
-                    <SeloE02 tom={lote.validade && lote.validade < hoje ? "vermelho" : proximoVencimento(lote.validade) ? "ouro" : "verde"}>
-                      {lote.validade && lote.validade < hoje ? "Vencido" : proximoVencimento(lote.validade) ? "Validade próxima" : "Válido"}
+                    <SeloE02
+                      tom={
+                        lote.validade && lote.validade < hoje
+                          ? "vermelho"
+                          : proximoVencimento(lote.validade)
+                            ? "ouro"
+                            : "verde"
+                      }
+                    >
+                      {lote.validade && lote.validade < hoje
+                        ? "Vencido"
+                        : proximoVencimento(lote.validade)
+                          ? "Validade próxima"
+                          : "Válido"}
                     </SeloE02>
                   }
                   acoes={
-                    <Button className="e02-7-btn e02-7-btn-ouro e02-7-btn-mini" onClick={abrirMovimentos}>
+                    <Button
+                      className="e02-7-btn e02-7-btn-ouro e02-7-btn-mini"
+                      onClick={abrirMovimentos}
+                    >
                       Ver movimentações
                     </Button>
                   }
@@ -462,13 +640,41 @@ export function EstoqueVisualV01({
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">
-          <IndicadorE02 icone={LockKeyhole} rotulo="Unidades reservadas" valor={totalReservado + " un."} detalhe="Comprometidas com pedidos" tom="ouro" />
-          <IndicadorE02 icone={Package} rotulo="Físico por sabor" valor={totalFisico + " un."} detalhe="Saldo físico total" tom="azul" />
-          <IndicadorE02 icone={CheckCircle2} rotulo="Disponível para venda" valor={Math.max(0, totalFisico - totalReservado) + " un."} detalhe="Físico menos reservas" tom="verde" />
-          <IndicadorE02 icone={ClipboardList} rotulo="Reservas ativas" valor={reservas.length} detalhe="Pedidos com saldo pendente" tom="cinza" />
+          <IndicadorE02
+            icone={LockKeyhole}
+            rotulo="Unidades reservadas"
+            valor={totalReservado + " un."}
+            detalhe="Comprometidas com pedidos"
+            tom="ouro"
+          />
+          <IndicadorE02
+            icone={Package}
+            rotulo="Físico por sabor"
+            valor={totalFisico + " un."}
+            detalhe="Saldo físico total"
+            tom="azul"
+          />
+          <IndicadorE02
+            icone={CheckCircle2}
+            rotulo="Disponível para venda"
+            valor={Math.max(0, totalFisico - totalReservado) + " un."}
+            detalhe="Físico menos reservas"
+            tom="verde"
+          />
+          <IndicadorE02
+            icone={ClipboardList}
+            rotulo="Reservas ativas"
+            valor={reservas.length}
+            detalhe="Pedidos com saldo pendente"
+            tom="cinza"
+          />
         </div>
         <div className="e02-7-grade">
-          <PainelE02 icone={LockKeyhole} titulo={`Reservas por pedido e sabor (${reservas.length})`} descricao="Selecione uma reserva para conferir o compromisso.">
+          <PainelE02
+            icone={LockKeyhole}
+            titulo={`Reservas por pedido e sabor (${reservas.length})`}
+            descricao="Selecione uma reserva para conferir o compromisso."
+          >
             <div className="e02-7-empilhado">
               <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
               <Tabela
@@ -490,7 +696,9 @@ export function EstoqueVisualV01({
                     item.sabor.nome,
                     item.quantidade,
                     item.consumido,
-                    <b className={item.pendente > 0 ? "e02-7-ouro" : "e02-7-verde"}>{item.pendente}</b>,
+                    <b className={item.pendente > 0 ? "e02-7-ouro" : "e02-7-verde"}>
+                      {item.pendente}
+                    </b>,
                   ],
                 }))}
               />
@@ -498,7 +706,11 @@ export function EstoqueVisualV01({
           </PainelE02>
           <aside className="e02-7-detalhe">
             {reserva ? (
-              <PainelE02 icone={ClipboardList} titulo={reserva.pedido} descricao={reserva.sabor.nome}>
+              <PainelE02
+                icone={ClipboardList}
+                titulo={reserva.pedido}
+                descricao={reserva.sabor.nome}
+              >
                 <DetalheCabecalhoE02
                   titulo={reserva.pedido}
                   subtitulo={reserva.sabor.nome}
@@ -560,13 +772,41 @@ export function EstoqueVisualV01({
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">
-          <IndicadorE02 icone={TriangleAlert} rotulo="Abaixo do mínimo" valor={pendencias.length - semMinimo} detalhe="Precisam de reposição" tom="vermelho" />
-          <IndicadorE02 icone={ClipboardList} rotulo="Sem mínimo" valor={semMinimo} detalhe="Cadastro incompleto" tom="ouro" />
-          <IndicadorE02 icone={Package} rotulo="Sabores monitorados" valor={linhas.length} detalhe="Catálogo oficial" tom="azul" />
-          <IndicadorE02 icone={CheckCircle2} rotulo="Acima do mínimo" valor={Math.max(0, linhas.length - pendencias.length)} detalhe="Sem ação necessária" tom="verde" />
+          <IndicadorE02
+            icone={TriangleAlert}
+            rotulo="Abaixo do mínimo"
+            valor={pendencias.length - semMinimo}
+            detalhe="Precisam de reposição"
+            tom="vermelho"
+          />
+          <IndicadorE02
+            icone={ClipboardList}
+            rotulo="Sem mínimo"
+            valor={semMinimo}
+            detalhe="Cadastro incompleto"
+            tom="ouro"
+          />
+          <IndicadorE02
+            icone={Package}
+            rotulo="Sabores monitorados"
+            valor={linhas.length}
+            detalhe="Catálogo oficial"
+            tom="azul"
+          />
+          <IndicadorE02
+            icone={CheckCircle2}
+            rotulo="Acima do mínimo"
+            valor={Math.max(0, linhas.length - pendencias.length)}
+            detalhe="Sem ação necessária"
+            tom="verde"
+          />
         </div>
         <div className="e02-7-grade">
-          <PainelE02 icone={Package} titulo={`Sabores para revisão (${itens.length})`} descricao="Somente itens com estoque mínimo configurado ou abaixo dele.">
+          <PainelE02
+            icone={Package}
+            titulo={`Sabores para revisão (${itens.length})`}
+            descricao="Somente itens com estoque mínimo configurado ou abaixo dele."
+          >
             <div className="e02-7-empilhado">
               <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
               <Tabela
@@ -580,7 +820,13 @@ export function EstoqueVisualV01({
                     <button
                       type="button"
                       className="e02-7-azul"
-                      style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750, textAlign: "left" }}
+                      style={{
+                        background: "none",
+                        border: 0,
+                        cursor: "pointer",
+                        fontWeight: 750,
+                        textAlign: "left",
+                      }}
                       aria-pressed={escolhido?.chave === chave}
                       onClick={() => setSelecao(chave)}
                     >
@@ -590,7 +836,11 @@ export function EstoqueVisualV01({
                     produto?.reservado,
                     produto?.disponivel,
                     produto?.minimo || "—",
-                    produto?.minimo ? <SeloE02 tom="ouro">Abaixo do mínimo</SeloE02> : <SeloE02 tom="cinza">Sem mínimo</SeloE02>,
+                    produto?.minimo ? (
+                      <SeloE02 tom="ouro">Abaixo do mínimo</SeloE02>
+                    ) : (
+                      <SeloE02 tom="cinza">Sem mínimo</SeloE02>
+                    ),
                   ],
                 }))}
               />
@@ -598,15 +848,27 @@ export function EstoqueVisualV01({
           </PainelE02>
           <aside className="e02-7-detalhe">
             {escolhido ? (
-              <PainelE02 icone={ClipboardList} titulo={escolhido.nome} descricao="Saldo do sabor selecionado.">
+              <PainelE02
+                icone={ClipboardList}
+                titulo={escolhido.nome}
+                descricao="Saldo do sabor selecionado."
+              >
                 <DetalheCabecalhoE02
                   titulo={escolhido.nome}
                   subtitulo="Revisão de estoque mínimo"
                   avatar={<Package size={28} aria-hidden />}
-                  selos={<SeloE02 tom={escolhido.produto?.minimo ? "ouro" : "cinza"}>{escolhido.produto?.minimo ? "Abaixo do mínimo" : "Sem mínimo"}</SeloE02>}
+                  selos={
+                    <SeloE02 tom={escolhido.produto?.minimo ? "ouro" : "cinza"}>
+                      {escolhido.produto?.minimo ? "Abaixo do mínimo" : "Sem mínimo"}
+                    </SeloE02>
+                  }
                 />
                 {detalhes(escolhido)}
-                <Button variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => abrirProduto(escolhido.chave)}>
+                <Button
+                  variant="outline"
+                  className="e02-7-btn e02-7-btn-mini"
+                  onClick={() => abrirProduto(escolhido.chave)}
+                >
                   Ver detalhes do sabor
                 </Button>
               </PainelE02>
@@ -625,17 +887,46 @@ export function EstoqueVisualV01({
   return (
     <div className="e02-7-empilhado">
       <div className="e02-7-kpis">
-        <IndicadorE02 icone={Package} rotulo="Sabores do catálogo" valor={linhas.length} detalhe="Base canônica oficial" tom="ouro" />
-        <IndicadorE02 icone={Link2} rotulo="Vínculos confirmados" valor={vinculados} detalhe="Produto comercial associado" tom="verde" />
-        <IndicadorE02 icone={TriangleAlert} rotulo="A revisar" valor={linhas.length - vinculados} detalhe="Confirmação manual pendente" tom="vermelho" />
-        <IndicadorE02 icone={ClipboardList} rotulo="Produtos candidatos" valor={produtosParaVinculo.length} detalhe="Disponíveis para vínculo" tom="azul" />
+        <IndicadorE02
+          icone={Package}
+          rotulo="Sabores do catálogo"
+          valor={linhas.length}
+          detalhe="Base canônica oficial"
+          tom="ouro"
+        />
+        <IndicadorE02
+          icone={Link2}
+          rotulo="Vínculos confirmados"
+          valor={vinculados}
+          detalhe="Produto comercial associado"
+          tom="verde"
+        />
+        <IndicadorE02
+          icone={TriangleAlert}
+          rotulo="A revisar"
+          valor={linhas.length - vinculados}
+          detalhe="Confirmação manual pendente"
+          tom="vermelho"
+        />
+        <IndicadorE02
+          icone={ClipboardList}
+          rotulo="Produtos candidatos"
+          valor={produtosParaVinculo.length}
+          detalhe="Disponíveis para vínculo"
+          tom="azul"
+        />
       </div>
       <div className="e02-7-grade">
-        <PainelE02 icone={ClipboardList} titulo={`Vínculos entre catálogo e estoque (${porSabor.length})`} descricao="Vínculos não são criados automaticamente.">
+        <PainelE02
+          icone={ClipboardList}
+          titulo={`Vínculos entre catálogo e estoque (${porSabor.length})`}
+          descricao="Vínculos não são criados automaticamente."
+        >
           <div className="e02-7-empilhado">
             <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
             <AvisoE02 tom="ouro" icone={TriangleAlert}>
-              A confirmação operacional depende do contrato de vínculos autorizado; esta tela apenas localiza o produto comercial candidato.
+              A confirmação operacional depende do contrato de vínculos autorizado; esta tela apenas
+              localiza o produto comercial candidato.
             </AvisoE02>
             <Tabela
               colunas={["Sabor", "Produto cadastrado", "Situação"]}
@@ -647,14 +938,28 @@ export function EstoqueVisualV01({
                   <button
                     type="button"
                     className="e02-7-azul"
-                    style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750, textAlign: "left" }}
+                    style={{
+                      background: "none",
+                      border: 0,
+                      cursor: "pointer",
+                      fontWeight: 750,
+                      textAlign: "left",
+                    }}
                     aria-pressed={escolhida?.chave === sabor.chave}
                     onClick={() => setSelecao(sabor.chave)}
                   >
                     {sabor.nome}
                   </button>,
                   confirmado(sabor) ? sabor.produto?.nome : "—",
-                  confirmado(sabor) ? <SeloE02 tom="verde" icone={CheckCircle2}>Confirmado</SeloE02> : <SeloE02 tom="ouro" icone={TriangleAlert}>Pendente</SeloE02>,
+                  confirmado(sabor) ? (
+                    <SeloE02 tom="verde" icone={CheckCircle2}>
+                      Confirmado
+                    </SeloE02>
+                  ) : (
+                    <SeloE02 tom="ouro" icone={TriangleAlert}>
+                      Pendente
+                    </SeloE02>
+                  ),
                 ],
               }))}
             />
@@ -662,13 +967,20 @@ export function EstoqueVisualV01({
         </PainelE02>
         <aside className="e02-7-detalhe">
           {escolhida ? (
-            <PainelE02 icone={Link2} titulo={escolhida.nome} descricao="Confirmação manual por chave canônica.">
+            <PainelE02
+              icone={Link2}
+              titulo={escolhida.nome}
+              descricao="Confirmação manual por chave canônica."
+            >
               <DetalheCabecalhoE02
                 titulo={escolhida.nome}
                 subtitulo="Identidade oficial do sabor"
                 avatar={<Link2 size={28} aria-hidden />}
                 selos={
-                  <SeloE02 tom={confirmado(escolhida) ? "verde" : "ouro"} icone={confirmado(escolhida) ? CheckCircle2 : TriangleAlert}>
+                  <SeloE02
+                    tom={confirmado(escolhida) ? "verde" : "ouro"}
+                    icone={confirmado(escolhida) ? CheckCircle2 : TriangleAlert}
+                  >
                     {confirmado(escolhida) ? "Vinculado" : "Pendente"}
                   </SeloE02>
                 }
@@ -682,7 +994,8 @@ export function EstoqueVisualV01({
               />
               <SecaoDetalheE02 icone={Link2} titulo="Confirmar vínculo manual">
                 <p className="e02-7-texto-apoio">
-                  Nenhum nome é vinculado automaticamente. Selecione o produto comercial correspondente.
+                  Nenhum nome é vinculado automaticamente. Selecione o produto comercial
+                  correspondente.
                 </p>
                 <select
                   aria-label={`Produto comercial para ${escolhida.nome}`}
@@ -717,10 +1030,18 @@ export function EstoqueVisualV01({
                 </Button>
               </SecaoDetalheE02>
               <div className="e02-7-form-acoes">
-                <Button variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => abrirProduto(escolhida.chave)}>
+                <Button
+                  variant="outline"
+                  className="e02-7-btn e02-7-btn-mini"
+                  onClick={() => abrirProduto(escolhida.chave)}
+                >
                   Ver detalhes do sabor
                 </Button>
-                <Button variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => abrirCadastroVinculos(escolhida.nome)}>
+                <Button
+                  variant="outline"
+                  className="e02-7-btn e02-7-btn-mini"
+                  onClick={() => abrirCadastroVinculos(escolhida.nome)}
+                >
                   Localizar produto comercial
                 </Button>
               </div>

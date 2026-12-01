@@ -6,7 +6,12 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".output", ".vinxi"] },
+  {
+    // `eslint .` percorre também artefatos de build fora de dist/.output
+    // (Vercel, Wrangler, Lovable). Lintar bundles minificados estoura a
+    // formatação ("Invalid string length") e não avalia código-fonte.
+    ignores: ["dist", ".output", ".vinxi", ".vercel", ".wrangler", ".lovable", "coverage"],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

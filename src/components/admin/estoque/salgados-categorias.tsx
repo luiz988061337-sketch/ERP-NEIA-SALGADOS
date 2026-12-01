@@ -69,19 +69,22 @@ type AcoesSabor = {
   onInventario: (id: string) => void;
 };
 
-function TabelaSabores({
-  linhas,
-  onVer,
-}: { linhas: LinhaSabor[] } & AcoesSabor) {
+function TabelaSabores({ linhas, onVer }: { linhas: LinhaSabor[] } & AcoesSabor) {
   return (
     <div className="est-sabores-tabela e02-7-tabela-rolagem">
       <table className="e02-7-tabela" style={{ minWidth: 700 }}>
         <thead>
           <tr>
             <th scope="col">Sabor</th>
-            <th scope="col" className="num">Estoque físico</th>
-            <th scope="col" className="num">Reservado</th>
-            <th scope="col" className="num">Disponível</th>
+            <th scope="col" className="num">
+              Estoque físico
+            </th>
+            <th scope="col" className="num">
+              Reservado
+            </th>
+            <th scope="col" className="num">
+              Disponível
+            </th>
             <th scope="col">Situação</th>
             <th scope="col">Detalhes</th>
           </tr>
@@ -141,11 +144,17 @@ function TabelaSabores({
                 {situacao.fisico === null ? (
                   <SeloE02 tom="cinza">Não cadastrado</SeloE02>
                 ) : situacao.alertas.includes("zerado") ? (
-                  <SeloE02 tom="vermelho" icone={TriangleAlert}>Zerado</SeloE02>
+                  <SeloE02 tom="vermelho" icone={TriangleAlert}>
+                    Zerado
+                  </SeloE02>
                 ) : situacao.abaixo ? (
-                  <SeloE02 tom="ouro" icone={AlertTriangle}>Abaixo do mínimo</SeloE02>
+                  <SeloE02 tom="ouro" icone={AlertTriangle}>
+                    Abaixo do mínimo
+                  </SeloE02>
                 ) : (
-                  <SeloE02 tom="verde" icone={CheckCircle2}>Regular</SeloE02>
+                  <SeloE02 tom="verde" icone={CheckCircle2}>
+                    Regular
+                  </SeloE02>
                 )}
               </td>
               <td>
@@ -246,10 +255,28 @@ export function EstoqueCategorias({
   const pendencias = [
     { rotulo: "Vínculos confirmados", valor: cadastrados, tom: "verde" as const },
     { rotulo: "Sem estoque cadastrado", valor: semEstoque, tom: "cinza" as const },
-    { rotulo: "Mínimo não definido", valor: sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length, tom: "ouro" as const },
-    { rotulo: "Lotes próximos do vencimento", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo, 0) : null, tom: "ouro" as const },
-    { rotulo: "Lotes vencidos", valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencidos, 0) : null, tom: "vermelho" as const },
-    { rotulo: "Reservas acima do físico", valor: comDados ? sabores.filter((s) => s.situacao.alertas.includes("excedente")).length : null, tom: "vermelho" as const },
+    {
+      rotulo: "Mínimo não definido",
+      valor: sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length,
+      tom: "ouro" as const,
+    },
+    {
+      rotulo: "Lotes próximos do vencimento",
+      valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo, 0) : null,
+      tom: "ouro" as const,
+    },
+    {
+      rotulo: "Lotes vencidos",
+      valor: comDados ? sabores.reduce((n, s) => n + s.situacao.vencidos, 0) : null,
+      tom: "vermelho" as const,
+    },
+    {
+      rotulo: "Reservas acima do físico",
+      valor: comDados
+        ? sabores.filter((s) => s.situacao.alertas.includes("excedente")).length
+        : null,
+      tom: "vermelho" as const,
+    },
     { rotulo: "Abaixo do mínimo", valor: comDados ? k.baixos : null, tom: "ouro" as const },
     { rotulo: "Zerados", valor: comDados ? k.zerados : null, tom: "vermelho" as const },
   ];
@@ -373,8 +400,9 @@ export function EstoqueCategorias({
           </div>
           {cadastrados !== sabores.length && (
             <p className="est-sabores-nota">
-              Cadastro oficial preparado: {sabores.length} sabores no catálogo canônico e {cadastrados}{" "}
-              vínculos confirmados no estoque. {sabores.length - cadastrados} aguardando vínculo.
+              Cadastro oficial preparado: {sabores.length} sabores no catálogo canônico e{" "}
+              {cadastrados} vínculos confirmados no estoque. {sabores.length - cadastrados}{" "}
+              aguardando vínculo.
             </p>
           )}
           <div className="est-sabores-grupos">
@@ -415,7 +443,8 @@ export function EstoqueCategorias({
                           <b className="e02-7-azul">{formatarQuantidade(totais.reservado)}</b>
                         </span>
                         <span>
-                          Disponível <b className="e02-7-verde">{formatarQuantidade(totais.disponivel)}</b>
+                          Disponível{" "}
+                          <b className="e02-7-verde">{formatarQuantidade(totais.disponivel)}</b>
                         </span>
                         <span className={totais.alertas ? "e02-7-vermelho" : "e02-7-suave"}>
                           <AlertTriangle size={15} aria-hidden />{" "}

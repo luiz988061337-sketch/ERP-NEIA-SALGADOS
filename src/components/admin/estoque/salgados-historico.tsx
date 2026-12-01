@@ -114,7 +114,8 @@ export function HistoricoSalgados({
   });
   const movimentos = resultado.data?.movimentos ?? [];
   const registrosPagina = movimentos.slice(0, 25);
-  const selecionado = registrosPagina.find((movimento) => movimento.id === movimentoId) ?? registrosPagina[0];
+  const selecionado =
+    registrosPagina.find((movimento) => movimento.id === movimentoId) ?? registrosPagina[0];
   const alterar =
     (setter: (v: string) => void) =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -125,7 +126,11 @@ export function HistoricoSalgados({
     <div className="e02-7-empilhado">
       <BarraFiltrosE02>
         <CampoE02 rotulo="Sabor">
-          <select aria-label="Filtrar histórico por sabor" value={sabor} onChange={alterar(setSabor)}>
+          <select
+            aria-label="Filtrar histórico por sabor"
+            value={sabor}
+            onChange={alterar(setSabor)}
+          >
             <option value="">Todos os sabores disponíveis</option>
             {produtos.map((p) => (
               <option key={p.id} value={p.id}>
@@ -135,7 +140,11 @@ export function HistoricoSalgados({
           </select>
         </CampoE02>
         <CampoE02 rotulo="Operação">
-          <select aria-label="Filtrar histórico por operação" value={operacao} onChange={alterar(setOperacao)}>
+          <select
+            aria-label="Filtrar histórico por operação"
+            value={operacao}
+            onChange={alterar(setOperacao)}
+          >
             <option value="">Todas</option>
             {Object.entries(operacoes).map(([id, label]) => (
               <option key={id} value={id}>
@@ -157,8 +166,16 @@ export function HistoricoSalgados({
           <input type="date" value={fim} onChange={alterar(setFim)} />
         </CampoE02>
       </BarraFiltrosE02>
-      {invalido && <p role="alert" className="e02-7-vermelho">A data inicial deve preceder a data final.</p>}
-      {resultado.isFetching && <p role="status" className="e02-7-suave">Carregando histórico…</p>}
+      {invalido && (
+        <p role="alert" className="e02-7-vermelho">
+          A data inicial deve preceder a data final.
+        </p>
+      )}
+      {resultado.isFetching && (
+        <p role="status" className="e02-7-suave">
+          Carregando histórico…
+        </p>
+      )}
       {resultado.isError && (
         <p role="alert" className="e02-7-vermelho">
           Não foi possível consultar o histórico.{" "}
@@ -171,8 +188,19 @@ export function HistoricoSalgados({
             <table className="e02-7-tabela" style={{ minWidth: 1050 }}>
               <thead>
                 <tr>
-                  {["Data e hora", "Sabor", "Lote", "Operação", "Quantidade", "Saldo", "Responsável", "Observações"].map((coluna) => (
-                    <th key={coluna} scope="col">{coluna}</th>
+                  {[
+                    "Data e hora",
+                    "Sabor",
+                    "Lote",
+                    "Operação",
+                    "Quantidade",
+                    "Saldo",
+                    "Responsável",
+                    "Observações",
+                  ].map((coluna) => (
+                    <th key={coluna} scope="col">
+                      {coluna}
+                    </th>
                   ))}
                 </tr>
               </thead>
@@ -181,15 +209,34 @@ export function HistoricoSalgados({
                   <tr key={m.id} data-selecionado={m.id === selecionado?.id ? "true" : undefined}>
                     <td>
                       {painel ? (
-                        <button type="button" className="e02-7-azul" style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 700, textAlign: "left" }} aria-pressed={m.id === selecionado?.id}
-                          onClick={() => setMovimentoId(m.id)}>{dataHora.format(new Date(m.created_at))}</button>
-                      ) : dataHora.format(new Date(m.created_at))}
+                        <button
+                          type="button"
+                          className="e02-7-azul"
+                          style={{
+                            background: "none",
+                            border: 0,
+                            cursor: "pointer",
+                            fontWeight: 700,
+                            textAlign: "left",
+                          }}
+                          aria-pressed={m.id === selecionado?.id}
+                          onClick={() => setMovimentoId(m.id)}
+                        >
+                          {dataHora.format(new Date(m.created_at))}
+                        </button>
+                      ) : (
+                        dataHora.format(new Date(m.created_at))
+                      )}
                     </td>
-                    <td>{produtos.find((p) => p.id === m.produto_id)?.nome ?? "Sabor indisponível"}</td>
+                    <td>
+                      {produtos.find((p) => p.id === m.produto_id)?.nome ?? "Sabor indisponível"}
+                    </td>
                     <td>{m.lotes?.codigo ?? "—"}</td>
                     <td>{operacoes[m.tipo] ?? m.tipo}</td>
                     <td>{m.quantidade}</td>
-                    <td>{m.saldo_anterior} → {m.saldo_posterior}</td>
+                    <td>
+                      {m.saldo_anterior} → {m.saldo_posterior}
+                    </td>
                     <td>{(m.usuario_id && resultado.data?.nomes.get(m.usuario_id)) || "—"}</td>
                     <td className="e02-7-suave">{m.observacao || "—"}</td>
                   </tr>
@@ -205,10 +252,20 @@ export function HistoricoSalgados({
         <div className="e02-7-rodape-tabela">
           <span>Página {pagina + 1} · até 25 eventos por página</span>
           <div className="e02-7-rodape-controles">
-            <button type="button" className="e02-7-btn e02-7-btn-mini" disabled={!pagina} onClick={() => setPagina(pagina - 1)}>
+            <button
+              type="button"
+              className="e02-7-btn e02-7-btn-mini"
+              disabled={!pagina}
+              onClick={() => setPagina(pagina - 1)}
+            >
               Anterior
             </button>
-            <button type="button" className="e02-7-btn e02-7-btn-mini" disabled={movimentos.length <= 25} onClick={() => setPagina(pagina + 1)}>
+            <button
+              type="button"
+              className="e02-7-btn e02-7-btn-mini"
+              disabled={movimentos.length <= 25}
+              onClick={() => setPagina(pagina + 1)}
+            >
               Próxima
             </button>
           </div>
@@ -218,46 +275,98 @@ export function HistoricoSalgados({
   );
   if (!painel) return listagem;
 
-  const titulo = painel === "Perdas" ? "Registros de perda"
-    : painel === "Inventário" ? "Ajustes de contagem"
-    : painel === "Histórico" ? "Trilha de estoque" : "Movimentações do período";
+  const titulo =
+    painel === "Perdas"
+      ? "Registros de perda"
+      : painel === "Inventário"
+        ? "Ajustes de contagem"
+        : painel === "Histórico"
+          ? "Trilha de estoque"
+          : "Movimentações do período";
   const pronto = (!ids.length || resultado.isSuccess) && !invalido;
-  const totalPerdas = painel === "Perdas" && operacao === "perda"
-    ? registrosPagina.reduce((total, movimento) => total + Math.abs(movimento.quantidade), 0)
-    : undefined;
+  const totalPerdas =
+    painel === "Perdas" && operacao === "perda"
+      ? registrosPagina.reduce((total, movimento) => total + Math.abs(movimento.quantidade), 0)
+      : undefined;
   const ultimo = registrosPagina[0];
   return (
     <div className="e02-7-empilhado">
       <div className="visual-v01-cards e02-7-kpis">
-        <IndicadorE02 icone={History} rotulo="Eventos nesta página" valor={pronto ? registrosPagina.length : "—"} detalhe={operacao ? operacoes[operacao as keyof typeof operacoes] : "Todas as operações"} tom="ouro" />
+        <IndicadorE02
+          icone={History}
+          rotulo="Eventos nesta página"
+          valor={pronto ? registrosPagina.length : "—"}
+          detalhe={operacao ? operacoes[operacao as keyof typeof operacoes] : "Todas as operações"}
+          tom="ouro"
+        />
         {totalPerdas !== undefined ? (
-          <IndicadorE02 icone={TriangleAlert} rotulo="Perdas nesta página" valor={pronto ? totalPerdas + " un." : "—"} detalhe="Somatório absoluto" tom="vermelho" />
+          <IndicadorE02
+            icone={TriangleAlert}
+            rotulo="Perdas nesta página"
+            valor={pronto ? totalPerdas + " un." : "—"}
+            detalhe="Somatório absoluto"
+            tom="vermelho"
+          />
         ) : (
-          <IndicadorE02 icone={Package} rotulo="Lote em detalhe" valor={selecionado?.lotes?.codigo ?? "—"} detalhe="Evento selecionado" tom="azul" />
+          <IndicadorE02
+            icone={Package}
+            rotulo="Lote em detalhe"
+            valor={selecionado?.lotes?.codigo ?? "—"}
+            detalhe="Evento selecionado"
+            tom="azul"
+          />
         )}
-        <IndicadorE02 icone={Clock} rotulo="Evento mais recente da página"
-          valor={ultimo ? dataHora.format(new Date(ultimo.created_at)) : "—"} detalhe="Data e hora de Brasília" tom="verde" />
-        <IndicadorE02 icone={ClipboardList} rotulo="Página consultada" valor={pagina + 1} detalhe="Até 25 eventos por página" tom="cinza" />
+        <IndicadorE02
+          icone={Clock}
+          rotulo="Evento mais recente da página"
+          valor={ultimo ? dataHora.format(new Date(ultimo.created_at)) : "—"}
+          detalhe="Data e hora de Brasília"
+          tom="verde"
+        />
+        <IndicadorE02
+          icone={ClipboardList}
+          rotulo="Página consultada"
+          valor={pagina + 1}
+          detalhe="Até 25 eventos por página"
+          tom="cinza"
+        />
       </div>
       <div className="e02-7-grade">
-        <PainelE02 icone={History} titulo={titulo} descricao="Filtros combinam sabor, operação, lote, responsável e período.">
+        <PainelE02
+          icone={History}
+          titulo={titulo}
+          descricao="Filtros combinam sabor, operação, lote, responsável e período."
+        >
           {listagem}
         </PainelE02>
         <aside className="e02-7-detalhe">
           <PainelE02
             icone={ClipboardList}
-            titulo={painel === "Perdas" ? "Conferência de perda"
-              : painel === "Inventário" ? "Conferência de inventário" : "Detalhe do evento"}
+            titulo={
+              painel === "Perdas"
+                ? "Conferência de perda"
+                : painel === "Inventário"
+                  ? "Conferência de inventário"
+                  : "Detalhe do evento"
+            }
             descricao="Registro selecionado na tabela."
           >
             {selecionado ? (
               <div className="e02-7-empilhado">
                 <DetalheCabecalhoE02
                   titulo={operacoes[selecionado.tipo] ?? selecionado.tipo}
-                  subtitulo={produtos.find((produto) => produto.id === selecionado.produto_id)?.nome ?? "—"}
+                  subtitulo={
+                    produtos.find((produto) => produto.id === selecionado.produto_id)?.nome ?? "—"
+                  }
                   avatar={<History size={28} aria-hidden />}
                   selos={
-                    <SeloE02 tom={selecionado.tipo === "perda" || selecionado.tipo === "vencimento" ? "vermelho" : "azul"}>
+                    <SeloE02
+                      tom={
+                        selecionado.tipo === "perda" || selecionado.tipo === "vencimento"
+                          ? "vermelho"
+                          : "azul"
+                      }
+                    >
                       {selecionado.tipo === "perda" ? "Perda" : "Movimentação"}
                     </SeloE02>
                   }
@@ -267,12 +376,22 @@ export function HistoricoSalgados({
                     ["Data e hora", dataHora.format(new Date(selecionado.created_at))],
                     ["Lote", selecionado.lotes?.codigo ?? "—"],
                     ["Quantidade", `${selecionado.quantidade} un.`],
-                    ["Saldo antes → depois", `${selecionado.saldo_anterior} → ${selecionado.saldo_posterior}`],
-                    ["Responsável", (selecionado.usuario_id && resultado.data?.nomes.get(selecionado.usuario_id)) || "—"],
+                    [
+                      "Saldo antes → depois",
+                      `${selecionado.saldo_anterior} → ${selecionado.saldo_posterior}`,
+                    ],
+                    [
+                      "Responsável",
+                      (selecionado.usuario_id &&
+                        resultado.data?.nomes.get(selecionado.usuario_id)) ||
+                        "—",
+                    ],
                   ]}
                 />
                 <SecaoDetalheE02 icone={ClipboardList} titulo="Observações">
-                  <p className="e02-7-texto-apoio">{selecionado.observacao || "Sem observações registradas."}</p>
+                  <p className="e02-7-texto-apoio">
+                    {selecionado.observacao || "Sem observações registradas."}
+                  </p>
                 </SecaoDetalheE02>
                 {acoes}
               </div>

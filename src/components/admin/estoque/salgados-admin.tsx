@@ -94,7 +94,11 @@ async function consultarSalgadosDemo() {
     supabase.from("lotes").select("id, codigo, validade, restante, status, produto_id"),
     supabase.from("reservas_estoque").select("id, pedido_id, produto_id, quantidade, status"),
     supabase.from("reserva_consumos").select("id, reserva_id, quantidade"),
-    supabase.from("pedidos").select("id, numero, created_at, agendado_para, prazo_prometido_em, status").not("status", "in", "(cancelado,entregue)").limit(500),
+    supabase
+      .from("pedidos")
+      .select("id, numero, created_at, agendado_para, prazo_prometido_em, status")
+      .not("status", "in", "(cancelado,entregue)")
+      .limit(500),
     supabase.from("estoque_movimentacoes").select("produto_id"),
   ]);
   if (erroProdutos) throw erroProdutos;

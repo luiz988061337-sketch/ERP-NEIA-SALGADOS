@@ -194,8 +194,12 @@ export function PromocoesComerciaisAdmin({
                     <thead>
                       <tr>
                         <th scope="col">Produto</th>
-                        <th scope="col" className="num">Preço atual</th>
-                        <th scope="col" className="num">Promocional</th>
+                        <th scope="col" className="num">
+                          Preço atual
+                        </th>
+                        <th scope="col" className="num">
+                          Promocional
+                        </th>
                         <th scope="col">Período</th>
                         <th scope="col">Situação</th>
                         <th scope="col">Ação</th>
@@ -372,8 +376,8 @@ export function PromocoesComerciaisAdmin({
                 <SecaoDetalheE02 icone={TicketPercent} titulo="Como a promoção é aplicada">
                   <p className="e02-7-texto-apoio">
                     A situação exibida usa a regra canônica <code>isPromoAtiva</code>. Nenhuma
-                    campanha nova é criada automaticamente e os canais que usam este produto
-                    passam a refletir o preço salvo.
+                    campanha nova é criada automaticamente e os canais que usam este produto passam
+                    a refletir o preço salvo.
                   </p>
                 </SecaoDetalheE02>
               </div>

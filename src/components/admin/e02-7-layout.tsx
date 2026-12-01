@@ -154,8 +154,18 @@ export function PainelE02({
   );
 }
 
-export function BarraFiltrosE02({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={["e02-7-barra-filtros", className].filter(Boolean).join(" ")}>{children}</section>;
+export function BarraFiltrosE02({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={["e02-7-barra-filtros", className].filter(Boolean).join(" ")}>
+      {children}
+    </section>
+  );
 }
 
 export function CampoE02({

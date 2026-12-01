@@ -95,8 +95,7 @@ function resumoFisico(total: number) {
     const combos = total / PASSO_COMBO;
     return `${total} salgados · ${combos} ${combos === 1 ? "combo" : "combos"} de ${PASSO_COMBO}`;
   }
-  const faltantes =
-    total === 0 ? PASSO_COMBO : (PASSO_COMBO - (total % PASSO_COMBO)) % PASSO_COMBO;
+  const faltantes = total === 0 ? PASSO_COMBO : (PASSO_COMBO - (total % PASSO_COMBO)) % PASSO_COMBO;
   return `${total} salgados · faltam ${faltantes} para o próximo combo`;
 }
 
@@ -316,7 +315,10 @@ export function CadastroCombosAdmin({
               1 unidade comercial = <b>50 salgados físicos</b>
             </div>
           </div>
-          <SecaoDetalheE02 icone={Link2} titulo={`Sabores incluídos (${dados.saboresPermitidos?.length ?? 0})`}>
+          <SecaoDetalheE02
+            icone={Link2}
+            titulo={`Sabores incluídos (${dados.saboresPermitidos?.length ?? 0})`}
+          >
             {(dados.saboresPermitidos?.length ?? 0) > 0 ? (
               <ul className="e02-7-info">
                 {(dados.saboresPermitidos ?? []).map((chave) => (
@@ -333,7 +335,9 @@ export function CadastroCombosAdmin({
             )}
           </SecaoDetalheE02>
           <SecaoDetalheE02 icone={Wallet} titulo="Preço do combo (50 unidades)">
-            <b className="e02-7-ouro" style={{ fontSize: 26 }}>{brl(dados.preco || 0)}</b>
+            <b className="e02-7-ouro" style={{ fontSize: 26 }}>
+              {brl(dados.preco || 0)}
+            </b>
           </SecaoDetalheE02>
           <SecaoDetalheE02 icone={Power} titulo="Exibição e disponibilidade">
             <div className="e02-7-opcoes">
@@ -383,7 +387,11 @@ export function CadastroCombosAdmin({
           Escolha uma das cinco categorias oficiais em “Montar Combo por categoria” para começar.
         </VazioE02>
       )}
-      {mensagem && <p role="status" className="e02-7-texto-apoio">{mensagem}</p>}
+      {mensagem && (
+        <p role="status" className="e02-7-texto-apoio">
+          {mensagem}
+        </p>
+      )}
     </PainelE02>
   );
 
@@ -441,7 +449,9 @@ export function CadastroCombosAdmin({
                     </span>
                     <strong>{rotulo}</strong>
                     <small>
-                      {configurado != null ? `${brl(configurado)} / 50 un.` : "Preço não configurado"}
+                      {configurado != null
+                        ? `${brl(configurado)} / 50 un.`
+                        : "Preço não configurado"}
                     </small>
                     <b className={existente ? "e02-7-verde" : "e02-7-suave"}>
                       {existente ? "Configurado" : "Pendente"}
@@ -488,7 +498,10 @@ export function CadastroCombosAdmin({
                       {combosExibidos.map((combo) => {
                         const estado = validarComboCadastro(combo, sabores);
                         return (
-                          <tr key={combo.id} data-selecionado={dados.id === combo.id ? "true" : undefined}>
+                          <tr
+                            key={combo.id}
+                            data-selecionado={dados.id === combo.id ? "true" : undefined}
+                          >
                             <td>
                               <div className="e02-7-nome">
                                 <span className="e02-7-avatar">
@@ -496,14 +509,14 @@ export function CadastroCombosAdmin({
                                 </span>
                                 <div>
                                   <strong>{combo.nome}</strong>
-                                  <small>{resumoFisico(combo.quantidadeTotal ?? PASSO_COMBO)}</small>
+                                  <small>
+                                    {resumoFisico(combo.quantidadeTotal ?? PASSO_COMBO)}
+                                  </small>
                                 </div>
                               </div>
                             </td>
                             <td>{combo.categoria}</td>
-                            <td>
-                              {(combo.saboresPermitidos?.length ?? 0)} sabores liberados
-                            </td>
+                            <td>{combo.saboresPermitidos?.length ?? 0} sabores liberados</td>
                             <td className="num">{brl(combo.preco)}</td>
                             <td>
                               <SeloE02
@@ -609,13 +622,14 @@ export function CadastroCombosAdmin({
                     <Input
                       aria-label="Fotografia do combo"
                       value={dados.imagemUrl ?? ""}
-                      onChange={(e) =>
-                        setDados({ ...dados, imagemUrl: e.target.value || null })
-                      }
+                      onChange={(e) => setDados({ ...dados, imagemUrl: e.target.value || null })}
                       placeholder="Nenhuma fotografia preparada"
                     />
                   </label>
-                  <fieldset className="e02-7-empilhado" style={{ border: 0, padding: 0, margin: 0 }}>
+                  <fieldset
+                    className="e02-7-empilhado"
+                    style={{ border: 0, padding: 0, margin: 0 }}
+                  >
                     <legend className="e02-7-texto-apoio" style={{ fontWeight: 700 }}>
                       Sabores permitidos para escolha no PDV
                     </legend>
@@ -641,11 +655,7 @@ export function CadastroCombosAdmin({
                               />
                               <span>
                                 <b style={{ display: "block" }}>{sabor.nome}</b>
-                                <small
-                                  className={
-                                    sabor.produto_id ? "e02-7-verde" : "e02-7-ouro"
-                                  }
-                                >
+                                <small className={sabor.produto_id ? "e02-7-verde" : "e02-7-ouro"}>
                                   {sabor.produto_id ? "Vínculo confirmado" : "Vínculo pendente"}
                                 </small>
                               </span>
@@ -654,7 +664,10 @@ export function CadastroCombosAdmin({
                         ))}
                     </div>
                   </fieldset>
-                  <div data-testid="totalizador-composicao" className="e02-7-aviso e02-7-aviso-azul">
+                  <div
+                    data-testid="totalizador-composicao"
+                    className="e02-7-aviso e02-7-aviso-azul"
+                  >
                     <Layers size={18} aria-hidden />
                     <div>
                       <b>Total: {resumoFisico(total)}</b> ·{" "}
@@ -803,7 +816,9 @@ export function CadastroCombosAdmin({
                       <th scope="col">Combo (50 salgados)</th>
                       <th scope="col">Categoria</th>
                       <th scope="col">Unidade comercial</th>
-                      <th scope="col" className="num">Preço</th>
+                      <th scope="col" className="num">
+                        Preço
+                      </th>
                       <th scope="col">Status</th>
                       <th scope="col">PDV</th>
                       <th scope="col">Cardápio digital</th>
@@ -832,7 +847,10 @@ export function CadastroCombosAdmin({
                             </div>
                             {Object.keys(combo.quantidades).length > 0 && (
                               <details style={{ marginTop: 4 }}>
-                                <summary className="e02-7-texto-apoio" style={{ cursor: "pointer" }}>
+                                <summary
+                                  className="e02-7-texto-apoio"
+                                  style={{ cursor: "pointer" }}
+                                >
                                   Composição ({Object.keys(combo.quantidades).length} sabores ·{" "}
                                   {totalDaComposicao(combo.quantidades)} físicos)
                                 </summary>
@@ -841,7 +859,8 @@ export function CadastroCombosAdmin({
                                     .filter(([, quantidade]) => quantidade > 0)
                                     .map(([chave, quantidade]) => (
                                       <li key={chave} className="e02-7-texto-apoio">
-                                        {nomesPorChave.get(chave) ?? chave} · <b>{quantidade} un.</b>
+                                        {nomesPorChave.get(chave) ?? chave} ·{" "}
+                                        <b>{quantidade} un.</b>
                                       </li>
                                     ))}
                                 </ul>
@@ -1076,9 +1095,7 @@ export function CadastroCombosAdmin({
                           <span>
                             <span>
                               <b style={{ display: "block" }}>{sabor.nome}</b>
-                              <small
-                                className={sabor.produto_id ? "e02-7-verde" : "e02-7-ouro"}
-                              >
+                              <small className={sabor.produto_id ? "e02-7-verde" : "e02-7-ouro"}>
                                 {sabor.produto_id ? "Vínculo confirmado" : "Vínculo pendente"}
                               </small>
                             </span>
@@ -1099,10 +1116,7 @@ export function CadastroCombosAdmin({
               ))}
             </fieldset>
 
-            <div
-              data-testid="totalizador-composicao"
-              className="e02-7-aviso e02-7-aviso-azul"
-            >
+            <div data-testid="totalizador-composicao" className="e02-7-aviso e02-7-aviso-azul">
               <Layers size={18} aria-hidden />
               <div>
                 <b>Total: {resumoFisico(total)}</b> ·{" "}

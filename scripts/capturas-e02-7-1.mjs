@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 /**
- * E02.7.1 — capturas reais das 17 abas no servidor LOCAL 8172.
+ * E02.7.1/E02.7.2 — capturas reais das 17 abas no servidor LOCAL 8172.
  * Usa somente o perfil local já autenticado pelo proprietário; nenhuma
- * credencial é inserida e nenhuma escrita remota é executada.
+ * credencial é inserida, nenhuma escrita remota é executada e o modo
+ * demonstração não é utilizado.
+ *
+ * Cada captura exige que a aba clicada esteja realmente ativa
+ * (`aria-current="page"`), evitando confundir:
+ *  - Embalagens do menu lateral com a aba Embalagens do Cadastro;
+ *  - Inventário/Histórico do cabeçalho com as abas do Estoque.
  */
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
@@ -12,6 +18,10 @@ import puppeteer from "puppeteer-core";
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const saida = join(raiz, "docs/projeto-diretor/consolidacao-visual-funcional-v01/capturas-e02-7-1");
 mkdirSync(saida, { recursive: true });
+// Regenera o conjunto completo: evita capturas antigas com nomes divergentes.
+for (const item of readdirSync(saida)) {
+  if (/^e02-7-1-.*\.png$/i.test(item)) rmSync(join(saida, item));
+}
 const base = "http://127.0.0.1:8172";
 const perfil = "C:\\Users\\User\\AppData\\Local\\Temp\\opencode\\neia-chrome-profile";
 const chrome = [
@@ -34,61 +44,113 @@ const espera = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const erros = [];
 pagina.on("pageerror", (erro) => erros.push(String(erro)));
 
+/** Nome de arquivo estável, sem acentos nem espaços. */
+function arquivo(nome) {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .toLowerCase();
+}
+
+async function aguardarLogin() {
+  if (new URL(pagina.url()).pathname !== "/auth") return;
+  if (!loginManual) {
+    throw new Error(
+      "Sessão local expirada. Rode com NEIA_LOGIN_MANUAL=1 e faça o login do proprietário na janela aberta.",
+    );
+  }
+  console.log("Aguardando login manual do proprietário na janela aberta…");
+  await pagina.waitForFunction(() => !location.pathname.startsWith("/auth"), { timeout: 300000 });
+  await espera(900);
+}
+
 async function abrir(caminho, texto) {
   await pagina.goto(base + caminho, { waitUntil: "domcontentloaded", timeout: 45000 });
   await espera(900);
-  if (new URL(pagina.url()).pathname === "/auth") {
-    if (!loginManual) {
-      throw new Error(
-        "Sessão local expirada. Rode com NEIA_LOGIN_MANUAL=1 e faça o login do proprietário na janela aberta.",
-      );
-    }
-    console.log("Aguardando login manual do proprietário na janela aberta…");
-    await pagina.waitForFunction(() => !location.pathname.startsWith("/auth"), { timeout: 300000 });
-    await pagina.goto(base + caminho, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await espera(900);
-  }
+  await aguardarLogin();
   await pagina.waitForFunction((alvo) => document.body.innerText.includes(alvo), { timeout: 45000 }, texto);
   await espera(500);
 }
 
-async function clicarTexto(texto, seletor = "button") {
-  const achado = await pagina.$$eval(seletor, (els, alvo) => {
-    const item = els.find((el) => el.textContent?.replace(/\s+/g, " ").trim().includes(alvo));
+/** Clica somente em botões de aba do sistema E02, nunca em ações do cabeçalho. */
+async function ativarAba(nome, rotuloNav) {
+  const seletor = `nav.e02-7-abas[aria-label="${rotuloNav}"] button`;
+  const achado = await pagina.$$eval(seletor, (botoes, alvo) => {
+    const item = botoes.find((botao) => (botao.textContent ?? "").trim() === alvo);
     if (!item) return false;
     item.click();
     return true;
-  }, texto);
-  if (!achado) throw new Error(`Controle não encontrado: ${texto}`);
+  }, nome);
+  if (!achado) throw new Error(`Aba não encontrada em "${rotuloNav}": ${nome}`);
+  await pagina.waitForFunction(
+    (alvo, seletorAtivo) => {
+      const ativa = document.querySelector(seletorAtivo);
+      return (ativa?.textContent ?? "").trim() === alvo;
+    },
+    { timeout: 20000 },
+    nome,
+    `nav.e02-7-abas[aria-label="${rotuloNav}"] button[aria-current="page"]`,
+  );
   await espera(650);
 }
 
-async function captura(nome) {
-  await pagina.screenshot({ path: join(saida, `e02-7-1-${nome}.png`), fullPage: false });
-  console.log("capturada:", nome);
+async function captura(prefixo, nome, rotuloNav, tituloEsperado) {
+  if (tituloEsperado) {
+    await pagina.waitForFunction(
+      (titulo) => document.body.innerText.includes(titulo),
+      { timeout: 20000 },
+      tituloEsperado,
+    );
+  }
+  const ativa = await pagina.$eval(
+    `nav.e02-7-abas[aria-label="${rotuloNav}"] button[aria-current="page"]`,
+    (botao) => (botao.textContent ?? "").trim(),
+  );
+  const esperado = nome.split(" · ").pop() ?? nome;
+  if (ativa !== esperado) {
+    throw new Error(`Aba ativa divergente: esperado "${esperado}", capturado "${ativa}".`);
+  }
+  const caminho = join(saida, `e02-7-1-${prefixo}-${arquivo(nome)}.png`);
+  await pagina.screenshot({ path: caminho, fullPage: false });
+  console.log("capturada:", caminho.replace(raiz + "\\", ""), "| aba:", ativa);
 }
 
 try {
-  await abrir("/admin", "Cadastro de Produtos e Combos");
-  await captura("01-cadastro-produtos");
-  for (const aba of ["Montar Combo", "Combos Prontos", "Promoções", "Sabores e Categorias", "Modalidades"]) {
-    await clicarTexto(aba);
-    await captura("02-cadastro-" + aba.toLowerCase().replaceAll(" ", "-"));
-  }
-  await clicarTexto("Embalagens");
-  await espera(900);
-  await captura("03-cadastro-embalagens");
+  const cadastro = "Seções do catálogo";
+  const estoque = "Visões do estoque";
 
+  // Cadastro de Produtos e Combos — 7 abas.
   await abrir("/admin", "Cadastro de Produtos e Combos");
-  await clicarTexto("Estoque de Salgados");
-  await pagina.waitForFunction(() => document.body.innerText.includes("Saldos por categoria e sabor"), { timeout: 45000 });
-  await espera(600);
-  await captura("04-estoque-visao-geral");
-  const abasEstoque = ["Por período", "Lotes", "Reservas", "Movimentações", "Perdas", "Inventário", "Histórico", "Reposição", "Vínculos"];
-  for (const aba of abasEstoque) {
-    await clicarTexto(aba);
-    await espera(700);
-    await captura("05-estoque-" + aba.toLowerCase().replaceAll(" ", "-"));
+  await captura("01", "Produtos", cadastro, "Cadastro de Produtos e Combos");
+  for (const aba of ["Montar Combo", "Combos Prontos", "Promoções", "Sabores e Categorias", "Modalidades"]) {
+    await ativarAba(aba, cadastro);
+    await captura("02", "Cadastro · " + aba, cadastro);
+  }
+  await ativarAba("Embalagens", cadastro);
+  await captura("03", "Cadastro · Embalagens", cadastro);
+
+  // Estoque de Salgados — 10 abas.
+  await abrir("/admin#estoque-salgados", "Estoque de Salgados");
+  await pagina.waitForFunction(() => document.body.innerText.includes("Saldos por categoria e sabor"), {
+    timeout: 45000,
+  });
+  await espera(500);
+  await captura("04", "Visão geral", estoque, "Saldos por categoria e sabor");
+  for (const aba of [
+    "Por período",
+    "Lotes",
+    "Reservas",
+    "Movimentações",
+    "Perdas",
+    "Inventário",
+    "Histórico",
+    "Reposição",
+    "Vínculos",
+  ]) {
+    await ativarAba(aba, estoque);
+    await captura("05", "Estoque · " + aba, estoque);
   }
 } catch (erro) {
   console.error("FALHA:", erro.message);

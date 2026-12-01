@@ -38,7 +38,12 @@ import {
   type ConfiguracaoModalidades,
 } from "@/lib/configuracao-comercial";
 
-const MODALIDADES: Array<{ id: ModalidadePDV; nome: string; detalhe: string; icone: typeof Store }> = [
+const MODALIDADES: Array<{
+  id: ModalidadePDV;
+  nome: string;
+  detalhe: string;
+  icone: typeof Store;
+}> = [
   {
     id: "monte-combo",
     nome: "Monte seu Combo",
@@ -181,7 +186,10 @@ export function ModalidadesComerciaisAdmin() {
           titulo="Regras das cinco modalidades"
           descricao="Quantidade mínima, passo e digitação são definidos pela regra canônica do PDV."
         >
-          <div className="e02-7-minis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px), 1fr))" }}>
+          <div
+            className="e02-7-minis"
+            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 230px), 1fr))" }}
+          >
             {MODALIDADES.map((modalidade) => {
               const regra = regraQuantidadeModalidade(modalidade.id);
               const Icone = modalidade.icone;
@@ -245,7 +253,11 @@ export function ModalidadesComerciaisAdmin() {
       >
         <div className="e02-7-form">
           {grupos.map(([grupo, titulo, temReferencia]) => (
-            <SecaoDetalheE02 key={grupo} icone={grupo === "congelados" ? Snowflake : Wallet} titulo={titulo}>
+            <SecaoDetalheE02
+              key={grupo}
+              icone={grupo === "congelados" ? Snowflake : Wallet}
+              titulo={titulo}
+            >
               <div className="e02-7-form-grade">
                 {categoriasSaboresEstoque.map((categoria) => (
                   <label key={categoria.id}>
