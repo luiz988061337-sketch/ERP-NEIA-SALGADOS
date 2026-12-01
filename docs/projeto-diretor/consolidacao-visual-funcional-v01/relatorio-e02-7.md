@@ -238,6 +238,11 @@ Histórico, Reposição, Vínculos) reutilizam o padrão dos componentes aprovad
 
 - Capturas autenticadas das 17 abas: dependem de sessão real do proprietário;
   o ambiente local não possui credenciais e o modo demonstração é proibido.
+  Preparado `scripts/capturas-e02-7-1.mjs`, que usa apenas o servidor local
+  `127.0.0.1:8172` e o perfil já autenticado. Para desbloquear: subir o preview
+  local e executar `NEIA_LOGIN_MANUAL=1 node scripts/capturas-e02-7-1.mjs`,
+  fazendo o login na janela aberta; as imagens vão para
+  `docs/projeto-diretor/consolidacao-visual-funcional-v01/capturas-e02-7-1/`.
 - Aprovação visual é do proprietário, aba por aba; nenhuma aba é considerada
   aprovada apenas por compilar ou passar nos testes.
 - `0129`, `0133` e `0146` continuam não aplicadas; sem escrita remota.
