@@ -837,3 +837,28 @@ sessão do proprietário). `0146` está preparada e **não aplicada**, com plano
 `docs/projeto-diretor/consolidacao-visual-funcional-v01/plano-migrations-e02-5.md`;
 `0129`/`0133` seguem não aplicadas e os componentes bloqueados no `0144`. Sem
 alterações no pedido `#1022`, nos preços remotos ou em Production.
+
+## Consolidação visual/funcional v01 — E02.7 (checkpoint local)
+
+Base `d68702b`; commits locais `f7ea044`, `184c7e7`, `ce1efd8`, `44817d2`.
+Relatório completo em
+`docs/projeto-diretor/consolidacao-visual-funcional-v01/relatorio-e02-7.md`.
+
+| Área | Situação local |
+| --- | --- |
+| Cardápio digital | preço oficial por porção de 50 (nunca R$ 0,85/un), combos com descrições oficiais, disponibilidade por categoria e estoque canônico |
+| Checkout | venda avulsa de salgado preparado falha fechado, inclusive legado sem composição; preços revalidados no servidor |
+| Cadastro | janela compacta, 7 abas, canais PDV/cardápio e modalidades reais na tabela |
+| Combos prontos | filtro por categoria, composição consultável, estados claros |
+| Promoções | “Ativa”, “Configurada — fora do período”, “Sem preço promocional”, “Promoção inativa”, “Produto indisponível” |
+| Estoque | 4 indicadores na largura, Detalhes alinhado, não cadastrado ≠ zerado, totalizadores e filtro “Só quem precisa fabricar” |
+| Paleta E02.7 | classe escopada `.e02-7-paleta` somente nas raízes do Cadastro e do Estoque |
+| Preços de referência | fonte única `PRECOS_REFERENCIA_POR_CATEGORIA_SABOR` (42,50 / 45 / 50 / 54 / 54 por 50) |
+
+Validações: 15/15 E02.7, 18/18 E02.5, 24/24 PDV modalidades, 11/11 combos,
+9/9 cadastro comercial, typecheck limpo, `npm run build` limpo (0 referências
+de produção) e servidor `http://127.0.0.1:8172/` com `/` e `/api/versao` em 200.
+
+`0129`/`0133`/`0146` seguem **não aplicadas**; integração não declarada
+concluída. Sem push, deploy, migration remota, escrita remota ou alteração em
+Production.

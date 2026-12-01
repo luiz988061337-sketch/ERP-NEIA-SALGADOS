@@ -669,3 +669,22 @@ matriz geral.
    expressa.
 
 Checkpoint previsto: `checkpoint-e02-5-pdv-estoque-cardapio-2026-12-01`.
+
+---
+
+# E02.7 — integração definitiva comercial e operacional (checkpoint local)
+
+Data: 01/12/2026
+
+Base: `d68702b` / tag `checkpoint-e02-5-pdv-estoque-cardapio-2026-12-01`.
+
+Commits locais: `f7ea044` (admin/paleta/referências), `184c7e7` (cardápio
+digital), `ce1efd8` (suíte E02.7 e CSS da paleta), `44817d2` (referência
+oficial por porção de 50 na vitrine).
+
+Relatório completo, catálogo, preços, ordem de migrations, backup/reversão e
+plano de aplicação em homologação: `relatorio-e02-7.md`.
+
+Nenhum push, deploy, migration remota, escrita remota ou alteração em
+produção foi executado. A integração permanece pendente de migrations não
+aplicadas (`0129` → `0133` → `0146`) e de autorização expressa.
