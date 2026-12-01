@@ -1,0 +1,44 @@
+/* ============================================================================
+   E02.7 — PALETA APROVADA (01/12/2026) — Cadastro de Produtos e Combos
+   e Estoque de Salgados.
+   Escopo estrito: aplicada apenas sobre as raízes .e02-7-paleta, que só
+   existem nesses dois módulos. PDV, Dashboard A01, Financeiro e demais
+   módulos aprovados NÃO recebem esta classe e permanecem intactos.
+   Referência: docs/referencias-visuais/v01/E02.7/README.md
+   ========================================================================== */
+
+.e02-7-paleta {
+  /* Papéis aprovados — os aliases --visual-*/--a01-*/--erp-* consomem
+     estes tokens, então a mudança cobre painéis, tabelas, indicadores,
+     formulários e diálogos dos dois módulos sem novo markup. */
+  --neia-fundo: #0a1015; /* fundo principal */
+  --neia-painel: #141c23; /* painéis */
+  --neia-painel-2: #1a232b; /* formulários e superfícies elevadas */
+  --neia-texto: #ffffff; /* branco — informações principais */
+  --neia-suave: #c4cdd5; /* cinza claro — informações secundárias */
+  --neia-ouro: #ffd252; /* amarelo principal */
+  --neia-sucesso: #56e69c; /* verde — disponibilidade e confirmações */
+  --neia-azul: #38bdf8; /* azul — reservas e informações operacionais */
+  --neia-erro: #ff737d; /* vermelho — erros e situações críticas */
+
+  /* Aliases legados consumidos pelos módulos já existentes. */
+  --erp-blue: #38bdf8;
+  --erp-green: #56e69c;
+  --erp-red: #ff737d;
+  --erp-gold-light: rgba(255, 210, 82, 0.12);
+}
+
+/* Indicadores com tonalidades discretas e bordas suaves (aprovado).
+   A cor do título do indicador comunica o papel sem ruído visual. */
+.e02-7-paleta .visual-v01-card {
+  border-color: var(--neia-linha, #3d4b57);
+  background: linear-gradient(145deg, #1a232b, var(--neia-painel, #141c23) 65%);
+}
+.e02-7-paleta .visual-v01-titulo > svg { color: var(--neia-ouro); }
+
+/* Tabelas legíveis: números alinhados e rótulos secundários discretos. */
+.e02-7-paleta .visual-v01-tabela td,
+.e02-7-paleta .visual-v01-tabela th { border-bottom-color: var(--neia-divisoria, #2b3742); }
+.e02-7-paleta .visual-v01-tabela :is(td, th):nth-child(n + 2) {
+  font-variant-numeric: tabular-nums;
+}

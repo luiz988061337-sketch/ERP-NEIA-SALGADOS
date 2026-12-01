@@ -72,14 +72,30 @@ export function CadastroCombosAdmin({
 }) {
   const [dados, setDados] = useState<ComboCadastro>(comboVazio(modo));
   const combosExibidos = combos.filter((combo) => combo.composicao === (modo === "monte" ? "personalizada" : "fixa"));
+  const [filtroCategoria, setFiltroCategoria] = useState("todas");
   const [formAberto, setFormAberto] = useState(false);
   const [tentouSalvar, setTentouSalvar] = useState(false);
   const [mensagem, setMensagem] = useState("");
+
+  const categoriasComFiltro = useMemo(() => {
+    const usadas = [...new Set(combosExibidos.map((combo) => combo.categoria))];
+    return CATEGORIAS_COMBO_CADASTRO.filter(
+      (categoria) => categoria !== "Variados" && usadas.includes(categoria),
+    );
+  }, [combosExibidos]);
+  const combosFiltrados =
+    modo === "prontos" && filtroCategoria !== "todas"
+      ? combosExibidos.filter((combo) => combo.categoria === filtroCategoria)
+      : combosExibidos;
 
   const validacao = useMemo(() => validarComboCadastro(dados, sabores), [dados, sabores]);
   const personalizado = modo === "monte";
   const total = personalizado ? (dados.quantidadeTotal ?? 0) : totalDaComposicao(dados.quantidades);
   const categoriaAtual = CATEGORIA_ID[dados.categoria] ?? "";
+  const configuracaoMonteCombo = useMemo(
+    () => (personalizado ? carregarConfiguracaoModalidades().monteCombo : ({} as Record<string, number | null>)),
+    [personalizado],
+  );
 
   function abrirNovo() {
     setDados(comboVazio(modo));
@@ -189,9 +205,89 @@ export function CadastroCombosAdmin({
         </div>
       </div>
 
-      {combosExibidos.length > 0 && (
+      {modo === "prontos" && categoriasComFiltro.length > 1 && (
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">Categoria:</span>
+          <select
+            aria-label="Filtrar combos prontos por categoria"
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+            value={filtroCategoria}
+            onChange={(evento) => setFiltroCategoria(evento.target.value)}
+          >
+            <option value="todas">Todas as categorias</option>
+            {categoriasComFiltro.map((categoria) => (
+              <option key={categoria}>{categoria}</option>
+            ))}
+          </select>
+          <span className="text-muted-foreground">
+            {combosFiltrados.length} de {combosExibidos.length}
+          </span>
+        </label>
+      )}
+
+      {modo === "monte" && !formAberto && (
         <div className="space-y-2">
-          {combosExibidos.map((combo) => {
+          <p className="text-sm font-semibold">Categorias oficiais para configurar</p>
+          <p className="text-xs text-muted-foreground">
+            Cada categoria já existe no catálogo oficial. Configure o preço por 50 e os sabores
+            participantes sem criar uma estrutura duplicada.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {categoriasSaboresEstoque.map((categoria) => {
+              const configurado = configuracaoMonteCombo[categoria.id];
+              const rotulo = categoria.id === "empadas" ? "Mini Empadas" : categoria.nome;
+              const existente = combosExibidos.find(
+                (combo) => CATEGORIA_ID[combo.categoria] === categoria.id,
+              );
+              return (
+                <div
+                  key={categoria.id}
+                  data-testid={`monte-categoria-${categoria.id}`}
+                  className="rounded-md border border-border/60 bg-background/40 p-3"
+                >
+                  <p className="text-sm font-semibold">{rotulo}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {configurado != null
+                      ? `Preço por 50: ${configurado.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
+                      : "Preço por 50 não configurado"}
+                  </p>
+                  <p className="mt-1 text-xs">
+                    <span className={existente ? "text-emerald-600" : "text-amber-600"}>
+                      {existente ? "Configuração existente" : "Ainda não configurada"}
+                    </span>
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-2 w-full"
+                    onClick={() => {
+                      setDados({
+                        ...comboVazio("monte"),
+                        id: existente?.id ?? "",
+                        nome: existente?.nome ?? "",
+                        categoria: existente?.categoria ?? rotulo,
+                        descricao: existente?.descricao ?? "",
+                        preco: configurado ?? existente?.preco ?? 0,
+                        saboresPermitidos: [...(existente?.saboresPermitidos ?? [])],
+                        quantidadeTotal: existente?.quantidadeTotal ?? PASSO_COMBO,
+                      });
+                      setFormAberto(true);
+                      setTentouSalvar(false);
+                      setMensagem("");
+                    }}
+                  >
+                    {existente ? "Editar" : "Configurar"}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {combosFiltrados.length > 0 && (
+        <div className="space-y-2">
+          {combosFiltrados.map((combo) => {
             const estadoValidacao = validarComboCadastro(combo, sabores);
             const status = combo.disponivel
               ? estadoValidacao.podeAtivar
@@ -202,34 +298,55 @@ export function CadastroCombosAdmin({
               combo.composicao === "personalizada"
                 ? (combo.quantidadeTotal ?? totalDaComposicao(combo.quantidades))
                 : totalDaComposicao(combo.quantidades);
+            const nomesPorChave = new Map(sabores.map((sabor) => [sabor.chave, sabor.nome]));
             return (
               <div
                 key={combo.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 bg-background/40 px-3 py-2"
+                className="rounded-md border border-border/60 bg-background/40 px-3 py-2"
               >
-                <span className="text-sm">
-                  <b>{combo.nome}</b> · {combo.categoria} · {resumoFisico(totalCombo)} ·{" "}
-                  {combo.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                  <small
-                    className={`ml-2 font-semibold ${status === "Ativo" ? "text-emerald-600" : status === "Rascunho" ? "text-muted-foreground" : "text-amber-600"}`}
-                  >
-                    {status}
-                  </small>
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" onClick={() => abrirEdicao(combo)}>
-                    <Pencil size={15} aria-hidden /> Editar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!combo.disponivel}
-                    title={!combo.disponivel ? "Ative no PDV após confirmar o estoque canônico" : undefined}
-                    onClick={() => onSalvar({ ...combo, disponivel: !combo.disponivel })}
-                  >
-                    {combo.disponivel ? "Desativar" : "Ativar no PDV"}
-                  </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm">
+                    <b>{combo.nome}</b> · {combo.categoria} · {resumoFisico(totalCombo)} ·{" "}
+                    {combo.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                    <small
+                      className={`ml-2 font-semibold ${status === "Ativo" ? "text-emerald-600" : status === "Rascunho" ? "text-muted-foreground" : "text-amber-600"}`}
+                    >
+                      {status}
+                    </small>
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" onClick={() => abrirEdicao(combo)}>
+                      <Pencil size={15} aria-hidden /> Editar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!combo.disponivel}
+                      title={!combo.disponivel ? "Ative no PDV após confirmar o estoque canônico" : undefined}
+                      onClick={() => onSalvar({ ...combo, disponivel: !combo.disponivel })}
+                    >
+                      {combo.disponivel ? "Desativar" : "Ativar no PDV"}
+                    </Button>
+                  </div>
                 </div>
+                {combo.composicao === "fixa" && Object.keys(combo.quantidades).length > 0 && (
+                  <details className="mt-2 rounded border border-border/50 px-2 py-1 text-xs">
+                    <summary className="cursor-pointer font-semibold">
+                      Composição ({Object.keys(combo.quantidades).length} sabores ·{" "}
+                      {totalDaComposicao(combo.quantidades)} físicos)
+                    </summary>
+                    <ul className="mt-1 grid gap-1 sm:grid-cols-2">
+                      {Object.entries(combo.quantidades)
+                        .filter(([, quantidade]) => quantidade > 0)
+                        .map(([chave, quantidade]) => (
+                          <li key={chave} className="flex justify-between gap-2">
+                            <span>{nomesPorChave.get(chave) ?? chave}</span>
+                            <b>{quantidade} un.</b>
+                          </li>
+                        ))}
+                    </ul>
+                  </details>
+                )}
               </div>
             );
           })}

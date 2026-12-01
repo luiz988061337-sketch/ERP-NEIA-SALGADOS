@@ -94,8 +94,22 @@ function TabelaSabores({
                 </div>
               </div>
             </td>
-            <td>{formatarQuantidade(situacao.fisico)}</td>
-            <td className="neia-a01-azul">{formatarQuantidade(situacao.reservado)}</td>
+            <td>
+              {situacao.fisico === null ? (
+                <small className="est-sabor-nao-cadastrado">
+                  {situacoesSalgados.semEstoque.texto}
+                </small>
+              ) : (
+                formatarQuantidade(situacao.fisico)
+              )}
+            </td>
+            <td className="neia-a01-azul">
+              {situacao.reservado === null ? (
+                <small className="est-sabor-nao-cadastrado">—</small>
+              ) : (
+                formatarQuantidade(situacao.reservado)
+              )}
+            </td>
             <td
               className={
                 situacao.disponivel === null
@@ -106,6 +120,11 @@ function TabelaSabores({
               }
             >
               <strong>{formatarQuantidade(situacao.disponivel)}</strong>
+              {situacao.disponivel === null && (
+                <small className="est-sabor-nao-cadastrado">
+                  {situacoesSalgados.semEstoque.texto}
+                </small>
+              )}
             </td>
             <td>
               <div className="est-sabor-acoes">

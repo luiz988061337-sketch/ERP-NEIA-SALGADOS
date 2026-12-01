@@ -3,6 +3,7 @@ import { Pencil, TicketPercent } from "lucide-react";
 import { toast } from "sonner";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { brl } from "@/lib/format";
+import { isPromoAtiva } from "@/lib/catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PainelVisual } from "@/components/admin/visual-v01";
@@ -90,7 +91,11 @@ export function PromocoesComerciaisAdmin({
                     ? "Promoção inativa"
                     : produto.disponivel === false
                       ? "Produto indisponível"
-                      : "Configurada"}
+                      : produto.preco_promocional == null
+                        ? "Sem preço promocional"
+                        : isPromoAtiva(produto)
+                          ? "Ativa"
+                          : "Configurada — fora do período"}
                 </td>
                 <td>
                   <Button type="button" variant="outline" onClick={() => setEditando(produto)}>

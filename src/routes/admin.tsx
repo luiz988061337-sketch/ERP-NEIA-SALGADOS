@@ -59,6 +59,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { PagamentoStatusBadge, StatusBadge } from "@/components/status-steps";
 import { geocodificarEndereco, MapView } from "@/components/map-view";
 import { CentralOperacao } from "@/components/central-operacao";
@@ -1608,8 +1615,22 @@ function ProdutosAdmin({
   const termo = (foco || busca).trim().toLowerCase();
   const emMultiplos = (produto: { tipo_venda?: string | null }) =>
     (produto.tipo_venda ?? "combo_50") === "combo_50";
-  const nomeModalidade = (produto: { tipo_venda?: string | null }) =>
-    emMultiplos(produto) ? "Múltiplos de 50" : produto.tipo_venda === "unidade" ? "Unidade" : "—";
+  /**
+   * E02.7 — rótulo derivado das modalidades reais de venda (Admin/PDV/cardápio).
+   * `tipo_venda` continua como fallback legado para produtos ainda não configurados.
+   */
+  const configuracoesProdutos = useMemo(() => carregarConfiguracoesProdutos(), [produtos]);
+  const nomeModalidade = (produto: { id: string; tipo_venda?: string | null; nome?: string }) => {
+    const config = configuracoesProdutos[produto.id];
+    const legado = emMultiplos(produto) ? "Múltiplos de 50" : "Unidade";
+    if (!config) return legado;
+    const rotulos: string[] = [];
+    if (config.monteCombo) rotulos.push("Monte seu Combo");
+    if (config.vendaSabor50) rotulos.push("Venda por sabor (50)");
+    if (config.vendaCongelada) rotulos.push("Congelado");
+    if (!rotulos.length) return legado;
+    return rotulos.join(" · ");
+  };
   const visiveis = produtos.filter((p) =>
     String(p.nome ?? "").toLowerCase().includes(termo) &&
     (situacao === "todas" || !!p.disponivel === (situacao === "ativo")) &&
@@ -1838,7 +1859,7 @@ function ProdutosAdmin({
   }
 
   return (
-    <BlocoVisual className="space-y-4">
+    <BlocoVisual className="space-y-4 e02-7-paleta">
       <CabecalhoVisual titulo="Cadastro de Produtos e Combos" descricao="Catálogo comercial, composição e vínculo com o estoque por sabor"
         acoes={abaCatalogo === "Produtos" ? <Button type="button" className="visual-v01-acao" onClick={() => {
           setNovo(true); setEditando(null);
@@ -1986,10 +2007,23 @@ function ProdutosAdmin({
       </div>
 
       {(novo || editando) && abaCatalogo === "Produtos" && (
+        <Dialog open onOpenChange={(aberto) => {
+          if (!aberto) {
+            setNovo(false);
+            setEditando(null);
+          }
+        }}>
+          <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>{editando ? `Editar ${editando.nome}` : "Cadastrar produto"}</DialogTitle>
+              <DialogDescription>
+                Campos essenciais na frente; informações técnicas, fiscais e operacionais permanecem recolhidas.
+              </DialogDescription>
+            </DialogHeader>
         <form
           key={editando?.id ?? "novo"}
           onSubmit={(e) => salvar(e, editando?.id)}
-          className="mt-4 grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-2"
+          className="grid gap-3 sm:grid-cols-2"
         >
           <div className="space-y-1">
             <Label>Nome</Label>
@@ -2230,6 +2264,8 @@ function ProdutosAdmin({
             </Button>
           </div>
         </form>
+          </DialogContent>
+        </Dialog>
       )}
 
       {erro ? <p role="alert" className="mt-4">Falha ao consultar os produtos. <Button type="button" size="sm" variant="outline" onClick={onChange}>Tentar novamente</Button></p>
@@ -2261,14 +2297,23 @@ function ProdutosAdmin({
                     <b>{ehSalgadoVinculado ? "Preços por modalidade" : `${brl(p.preco_promocional ?? p.preco)} / un.`}</b>
                     {p.preco_promocional && <small className="block text-muted-foreground">Promoção</small>}
                   </td>
-                  <td className="px-3 py-3"><div className="flex items-center gap-2">
-                    <Switch aria-label={p.nome + " disponível"} checked={p.disponivel} onCheckedChange={async (v) => {
-                      const { error } = await supabase.from("produtos").update({ disponivel: v }).eq("id", p.id);
-                      if (error) toast.error("Não foi possível atualizar a disponibilidade.");
-                      else onChange();
-                    }} />
-                    <span className={p.disponivel ? "text-[var(--visual-sucesso)]" : "text-muted-foreground"}>{p.disponivel ? "Disponível" : "Indisponível"}</span>
-                  </div></td>
+                  <td className="px-3 py-3">
+                    <div className="flex items-center gap-2">
+                      <Switch aria-label={p.nome + " disponível"} checked={p.disponivel} onCheckedChange={async (v) => {
+                        const { error } = await supabase.from("produtos").update({ disponivel: v }).eq("id", p.id);
+                        if (error) toast.error("Não foi possível atualizar a disponibilidade.");
+                        else onChange();
+                      }} />
+                      <span className={p.disponivel ? "text-[var(--visual-sucesso)]" : "text-muted-foreground"}>{p.disponivel ? "Disponível" : "Indisponível"}</span>
+                    </div>
+                    {/* E02.7: ativo (status geral) × efetivamente disponível em cada canal. */}
+                    <small className="block text-muted-foreground">
+                      {p.disponivel
+                        ? `PDV ${configuracoesProdutos[p.id]?.disponivelPdv === false ? "não" : "sim"} · Cardápio ${configuracoesProdutos[p.id]?.disponivelCardapio === false ? "não" : "sim"}`
+                        : "Fora de venda nos dois canais"}
+                    </small>
+                    {!p.disponivel && <small className="block text-[var(--visual-erro)]">Indisponível nos canais</small>}
+                  </td>
                   <td className="px-3 py-3"><div className="flex items-center gap-2">
                     <Button type="button" size="sm" variant="outline" aria-expanded={movDe === p.id} onClick={() => setMovDe(movDe === p.id ? null : p.id)}>Estoque</Button>
                     <Button type="button" size="icon" variant="outline" aria-label={"Editar " + p.nome} onClick={() => { setProdutoSelecionado(p.id); setEditando(p); setNovo(false); }}><Pencil size={16} aria-hidden /></Button>

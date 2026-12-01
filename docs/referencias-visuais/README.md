@@ -49,3 +49,17 @@ As 28 propostas da galeria **v01** receberam aprovação visual em **28/11/2026*
 | Fase 1 · Atendente e Pedidos | [Confirmar retirada](v01/Fase-1/09-confirmacao-da-retirada.png), [Detalhes financeiros](v01/Fase-1/10-detalhes-financeiros-do-pedido.png) | Contratos e complementos documentados em `67b1a83` / `79609a2` | Conferir trilha e visibilidade com os papéis operacionais |
 
 [Ordem de implementação e registros por módulo](../projeto-diretor/aprovacao-visual-v01/README.md). Cada módulo terá seu checkpoint de implementação e validação.
+
+## Referência E02.7 aprovada (01/12/2026)
+
+Duas imagens foram aprovadas pelo proprietário como referência **exclusivamente
+visual** da E02.7 (integração definitiva comercial e operacional), sem reproduzir
+valores fictícios ou preços legados e sem alterar o layout do PDV:
+
+| Imagem | Módulo de referência | Registro |
+| --- | --- | --- |
+| [Cadastro de Produtos e Combos](v01/E02.7/cadastro-produtos-e-combos.png) | Abas comerciais, indicadores, tabela, painel de detalhe e formulário compacto | [E02.7](v01/E02.7/README.md) · 01/12/2026 |
+| [Estoque de Salgados](v01/E02.7/estoque-de-salgados.png) | Indicadores, pendências, tabela por sabor e análise por período | [E02.7](v01/E02.7/README.md) · 01/12/2026 |
+
+Condições completas da aprovação e restrições operacionais no
+[README da E02.7](v01/E02.7/README.md).

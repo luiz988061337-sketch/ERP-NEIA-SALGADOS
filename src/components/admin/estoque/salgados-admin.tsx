@@ -534,8 +534,8 @@ export function SalgadosAdmin({
       data-testid="estoque-salgados"
       className={
         visao === "Visão geral"
-          ? "neia-a01 est-salgados-painel"
-          : "neia-a01 est-salgados-painel visual-v01"
+          ? "neia-a01 est-salgados-painel e02-7-paleta"
+          : "neia-a01 est-salgados-painel visual-v01 e02-7-paleta"
       }
     >
       <header className="neia-a01-cabecalho">

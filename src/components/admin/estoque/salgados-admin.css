@@ -59,7 +59,9 @@
 
 .est-sabores-indicadores {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* E02.7: os 4 indicadores ocupam toda a largura, com coluna mínima que
+     preserva a legibilidade em telas estreitas. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
   gap: 10px;
 }
 
@@ -202,6 +204,14 @@
   background: #19232b;
 }
 
+/* E02.7: "Não cadastrado" (azul, sem dado) é diferente de "0" (zerado, vermelho). */
+.est-sabor-nao-cadastrado {
+  display: inline-block;
+  color: var(--neia-azul, #38bdf8);
+  font-size: 13px;
+  font-weight: 650;
+}
+
 .est-sabor-identidade,
 .est-sabor-acoes,
 .est-sabor-situacoes {
@@ -259,11 +269,16 @@
   object-fit: cover;
 }
 
+/* E02.7: alinhamento do botão "Detalhes" — ícone + rótulo na mesma linha,
+   sem quebra, na altura da linha da tabela. */
 .est-sabor-acoes button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid var(--a01-linha);
   border-radius: 6px;
 }

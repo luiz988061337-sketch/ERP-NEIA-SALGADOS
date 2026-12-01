@@ -80,7 +80,19 @@ export function getDisponibilidadeProduto(p: Produto, slug?: string) {
   };
 }
 
-export function isPromoAtiva(p: Produto, hoje = new Date()): boolean {
+/**
+ * Regra canônica de promoção válida. Aceita o subconjunto de campos
+ * promocionais para que Admin, cardápio e checkout usem a mesma regra.
+ */
+export function isPromoAtiva(
+  p: {
+    preco_promocional?: string | number | null | undefined;
+    promo_ativo?: boolean | null | undefined;
+    promo_inicio?: string | null | undefined;
+    promo_fim?: string | null | undefined;
+  },
+  hoje = new Date(),
+): boolean {
   if (p.preco_promocional == null) return false;
   if (p.promo_ativo === false) return false;
   const ini = p.promo_inicio ? new Date(p.promo_inicio) : null;

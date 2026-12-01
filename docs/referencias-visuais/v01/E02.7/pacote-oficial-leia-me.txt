@@ -1,0 +1,12 @@
+ERP NÉIA SALGADOS — E02.7
+REFERÊNCIAS VISUAIS — 01/12/2026
+
+12 imagens PNG originais, sem redimensionamento: 7 do Cadastro de Produtos e 5 do Estoque (incluindo duas versões da Visão geral).
+
+Usar exclusivamente como referência de organização, cores, tipografia e legibilidade. Os números, preços, categorias, composições, gráficos, nomes, status e ações ilustrados não são dados operacionais nem autorizam alterações nas regras aprovadas. Não copiar valores fictícios.
+
+Referências comerciais por 50: Fritos R$ 42,50; Mini Pastéis R$ 45,00; Assados R$ 50,00; Empadas e Mini Pizzas R$ 54,00. Preços de congelados ainda não definidos. Monte seu Combo: digitação individual por sabor, total múltiplo de 50, sem misturar categorias. Venda por sabor: +/- por porção de 50, sem digitação. Combos prontos e refrigerantes: +/- por unidade comercial. Congelados: digitação por unidade. Estoque: preservar reservas futuras, FEFO, bloqueios de lotes vencidos e distinção entre saldo do período e disponibilidade real.
+
+Abas de Estoque ainda sem imagem individual neste pacote: Movimentações, Perdas, Inventário, Histórico, Reposição e Vínculos.
+
+Preservar layouts existentes, contratos financeiros e regras de segurança. Não autoriza push, deploy, migrations ou escritas remotas.

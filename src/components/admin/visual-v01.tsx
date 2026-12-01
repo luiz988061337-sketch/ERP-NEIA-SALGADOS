@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import "./visual-v01.css";
+import "./e02-7-paleta.css";
 
 export function CabecalhoVisual({ titulo, descricao, acoes }: {
   titulo: string;

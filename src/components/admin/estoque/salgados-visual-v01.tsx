@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
   Link2,
   LockKeyhole,
@@ -141,6 +142,7 @@ export function EstoqueVisualV01({
   const [dataPeriodo, setDataPeriodo] = useState(hoje);
   const [categoriaPeriodo, setCategoriaPeriodo] = useState("todas");
   const [margemPeriodo, setMargemPeriodo] = useState(100);
+  const [soPrecisaFabricar, setSoPrecisaFabricar] = useState(false);
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
   const totalFisico = linhas.reduce((total, sabor) => total + (sabor.produto?.fisico ?? 0), 0);
   const totalReservado = linhas.reduce(
@@ -224,8 +226,34 @@ export function EstoqueVisualV01({
       margem: margemPeriodo,
     });
     const escolhidoPeriodo = linhasPeriodo.find((sabor) => sabor.chave === selecao);
+    const linhasComFabricacao = linhasPeriodo.filter(
+      (sabor) => (avaliar(sabor).necessidadeFabricacao ?? 0) > 0,
+    );
+    const linhasExibidas = soPrecisaFabricar ? linhasComFabricacao : linhasPeriodo;
+    const totalSaldoPeriodo = linhasExibidas.reduce(
+      (total, sabor) => total + (avaliar(sabor).saldoPeriodo ?? 0),
+      0,
+    );
+    const totalFabricacao = linhasExibidas.reduce(
+      (total, sabor) => total + (avaliar(sabor).necessidadeFabricacao ?? 0),
+      0,
+    );
+    const totalReservasPeriodo = linhasExibidas.reduce(
+      (total, sabor) => total + (avaliar(sabor).reservasPeriodo ?? 0),
+      0,
+    );
+    const totalDisponivelReal = linhasExibidas.reduce(
+      (total, sabor) => total + (avaliar(sabor).disponivelReal ?? 0),
+      0,
+    );
     return (
       <div className="space-y-3" data-testid="estoque-por-periodo">
+        <div className="visual-v01-cards">
+          <IndicadorVisual icone={Package} titulo="Saldo do período" valor={totalSaldoPeriodo} detalhe="Físico atual − reservas do período" />
+          <IndicadorVisual icone={LockKeyhole} titulo="Reservas do período" valor={totalReservasPeriodo} detalhe="Compromissos protegidos" />
+          <IndicadorVisual icone={CheckCircle2} titulo="Disponível real" valor={totalDisponivelReal} detalhe="Com reserva de segurança" />
+          <IndicadorVisual icone={TriangleAlert} titulo="Precisa fabricar" valor={totalFabricacao} detalhe={`${linhasComFabricacao.length} sabores acima do saldo`} />
+        </div>
         <PainelVisual icone={CalendarDays} titulo="Estoque e compromissos por período">
           <div className="flex flex-wrap items-end gap-2">
             {(["diario", "semanal", "mensal", "data"] as const).map((opcao) => (
@@ -236,6 +264,15 @@ export function EstoqueVisualV01({
             <label className="space-y-1 text-xs"><span className="block">Data de referência</span><Input type="date" value={dataPeriodo} onChange={(event) => setDataPeriodo(event.target.value)} /></label>
             <label className="space-y-1 text-xs"><span className="block">Categoria</span><select className="h-9 rounded-md border border-input bg-background px-2" value={categoriaPeriodo} onChange={(event) => setCategoriaPeriodo(event.target.value)}><option value="todas">Todas</option>{[...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))].map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}</select></label>
             <label className="space-y-1 text-xs"><span className="block">Margem por sabor</span><Input aria-label="Margem de segurança por sabor" type="number" min={0} step={1} value={margemPeriodo} onChange={(event) => setMargemPeriodo(Math.max(0, Number(event.target.value) || 0))} className="w-28" /></label>
+            <Button
+              type="button"
+              variant={soPrecisaFabricar ? "default" : "outline"}
+              aria-pressed={soPrecisaFabricar}
+              onClick={() => setSoPrecisaFabricar((atual) => !atual)}
+              title="Mostra apenas sabores cujo saldo do período já não cobre a margem de segurança"
+            >
+              <TriangleAlert size={15} aria-hidden /> Só quem precisa fabricar
+            </Button>
             {filtro}
           </div>
           <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
@@ -244,7 +281,7 @@ export function EstoqueVisualV01({
           <Tabela
             colunas={["Sabor", "Físico atual", "Reservas do período", "Saldo do período", "Disponível real", "Fabricação", "Detalhes"]}
             vazio="Nenhum sabor neste filtro."
-            dados={linhasPeriodo.map((sabor) => {
+            dados={linhasExibidas.map((sabor) => {
               const calculo = avaliar(sabor);
               return {
                 id: sabor.chave,
