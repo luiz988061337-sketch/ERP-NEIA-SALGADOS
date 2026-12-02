@@ -133,11 +133,12 @@ function TabelaSabores({ linhas, onVer }: { linhas: LinhaSabor[] } & AcoesSabor)
                       : "e02-7-vermelho")
                 }
               >
-                <strong>{formatarQuantidade(situacao.disponivel)}</strong>
-                {situacao.disponivel === null && (
+                {situacao.disponivel === null ? (
                   <small className="est-sabor-nao-cadastrado">
                     {situacoesSalgados.semEstoque.texto}
                   </small>
+                ) : (
+                  <strong>{formatarQuantidade(situacao.disponivel)}</strong>
                 )}
               </td>
               <td>
@@ -257,7 +258,10 @@ export function EstoqueCategorias({
     { rotulo: "Sem estoque cadastrado", valor: semEstoque, tom: "cinza" as const },
     {
       rotulo: "Mínimo não definido",
-      valor: sabores.filter(({ produto, situacao }) => produto && situacao.minimo === null).length,
+      valor: sabores.filter(
+        ({ produto, situacao }) =>
+          produto && situacao.fisico !== null && situacao.minimo === null,
+      ).length,
       tom: "ouro" as const,
     },
     {
@@ -280,9 +284,10 @@ export function EstoqueCategorias({
     { rotulo: "Abaixo do mínimo", valor: comDados ? k.baixos : null, tom: "ouro" as const },
     { rotulo: "Zerados", valor: comDados ? k.zerados : null, tom: "vermelho" as const },
   ];
-  const alertasOperacionais =
-    (comDados ? k.baixos + k.zerados : 0) +
-    (comDados ? sabores.reduce((n, s) => n + s.situacao.vencendo + s.situacao.vencidos, 0) : 0);
+  const alertasOperacionais = comDados
+    ? (k.baixos + k.zerados) +
+      sabores.reduce((n, s) => n + s.situacao.vencendo + s.situacao.vencidos, 0)
+    : null;
 
   return (
     <>
@@ -291,21 +296,25 @@ export function EstoqueCategorias({
           icone={Layers}
           rotulo="Estoque físico"
           valor={formatarQuantidade(k.fisico)}
-          detalhe="Somatório das unidades em lotes"
+          detalhe={k.fisico === null ? "Nenhum sabor com estoque cadastrado" : "Somatório das unidades em lotes"}
           tom="azul"
         />
         <IndicadorE02
           icone={LockKeyhole}
           rotulo="Reservado"
           valor={formatarQuantidade(k.reservado)}
-          detalhe="Comprometido com pedidos"
+          detalhe={k.reservado === null ? "Sem reservas registradas" : "Comprometido com pedidos"}
           tom="ouro"
         />
         <IndicadorE02
           icone={CheckCircle2}
           rotulo="Disponível para venda"
           valor={formatarQuantidade(k.disponivel)}
-          detalhe="Físico menos reservas"
+          detalhe={
+            k.disponivel === null
+              ? "Desconhecido não é zero confirmado"
+              : "Físico menos reservas"
+          }
           tom="verde"
         />
         <IndicadorE02
@@ -320,7 +329,11 @@ export function EstoqueCategorias({
       <PainelE02
         icone={AlertTriangle}
         titulo="Pendências e alertas operacionais"
-        descricao={`${alertasOperacionais} ${alertasOperacionais === 1 ? "ocorrência exige" : "ocorrências exigem"} acompanhamento`}
+        descricao={
+          alertasOperacionais === null
+            ? "Sem dados operacionais suficientes para calcular alertas"
+            : `${alertasOperacionais} ${alertasOperacionais === 1 ? "ocorrência exige" : "ocorrências exigem"} acompanhamento`
+        }
         corpoClassName="e02-7-sem-espaco"
       >
         <details className="est-sabores-pendencias">

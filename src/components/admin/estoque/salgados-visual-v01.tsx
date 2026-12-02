@@ -26,8 +26,10 @@ import {
   VazioE02,
 } from "@/components/admin/e02-7-layout";
 import { HistoricoSalgados } from "./salgados-historico";
-import type { VinculoManual } from "@/lib/vinculos-operacionais";
+import { SUGESTOES_CONFIRMADAS, type VinculoManual } from "@/lib/vinculos-operacionais";
+import { normalizarNomeSabor } from "@/lib/catalogo-sabores-estoque";
 import { calcularEstoquePeriodo, type PeriodoEstoque } from "@/lib/estoque-periodo";
+import type { lerSituacaoSalgado } from "@/lib/situacao-salgados";
 
 export const visoesEstoque = [
   "Visão geral",
@@ -47,6 +49,8 @@ type SaborVisual = {
   chave: string;
   nome: string;
   categoria?: string;
+  /** Situação canônica compartilhada com a Visão geral (desconhecido × zero). */
+  situacao?: ReturnType<typeof lerSituacaoSalgado>;
   produto?:
     | {
         id: string;
@@ -55,9 +59,11 @@ type SaborVisual = {
         fisico: number;
         reservado: number;
         disponivel: number;
+        tipo_venda?: string | null;
         lotesTodos: {
           id: string;
           codigo: string;
+          produzido_em?: string | null;
           validade: string | null;
           restante: number;
           status: string;
@@ -95,7 +101,7 @@ function Tabela({
                 key={coluna}
                 scope="col"
                 className={
-                  /un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo/i.test(coluna)
+                  /un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo|Fabricar|Margem/i.test(coluna)
                     ? "num"
                     : undefined
                 }
@@ -127,6 +133,7 @@ export function EstoqueVisualV01({
   hoje,
   confirmado,
   vinculos = [],
+  persistidos = [],
   produtosParaVinculo = [],
   onConfirmarVinculo,
   podeMovimentar,
@@ -145,6 +152,8 @@ export function EstoqueVisualV01({
   hoje: string;
   confirmado: (sabor: SaborVisual) => boolean;
   vinculos?: readonly VinculoManual[];
+  /** Chaves com vínculo efetivamente persistido no banco (não apenas local). */
+  persistidos?: readonly string[];
   produtosParaVinculo?: readonly { id: string; nome: string }[];
   onConfirmarVinculo?: ((vinculo: Omit<VinculoManual, "confirmadoEm">) => void) | undefined;
   podeMovimentar: boolean;
@@ -166,6 +175,17 @@ export function EstoqueVisualV01({
   const [categoriaPeriodo, setCategoriaPeriodo] = useState("todas");
   const [margemPeriodo, setMargemPeriodo] = useState(100);
   const [soPrecisaFabricar, setSoPrecisaFabricar] = useState(false);
+  const [margemReposicao, setMargemReposicao] = useState(100);
+  const [categoriaReposicao, setCategoriaReposicao] = useState("todas");
+  const [necessidadeReposicao, setNecessidadeReposicao] = useState("todas");
+  const [categoriaLotes, setCategoriaLotes] = useState("todas");
+  const [situacaoLotes, setSituacaoLotes] = useState("todos");
+  const [dataLotes, setDataLotes] = useState("");
+  const [categoriaReservas, setCategoriaReservas] = useState("todas");
+  const [momentoReservas, setMomentoReservas] = useState("todos");
+  const [dataReservas, setDataReservas] = useState("");
+  const [categoriaVinculos, setCategoriaVinculos] = useState("todas");
+  const [situacaoVinculos, setSituacaoVinculos] = useState("todos");
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
   const totalFisico = linhas.reduce((total, sabor) => total + (sabor.produto?.fisico ?? 0), 0);
   const totalReservado = linhas.reduce(
@@ -187,11 +207,28 @@ export function EstoqueVisualV01({
   const limite = dataLimite.toISOString().slice(0, 10);
   const proximoVencimento = (validade: string | null) =>
     validade && validade >= hoje && validade <= limite;
+  const dataDoPedido = new Map(pedidosParaPeriodo.map((pedido) => [pedido.id, pedido.data]));
   const reservas = linhas
     .flatMap((sabor) =>
       (sabor.produto?.reservas ?? [])
         .filter((reserva) => reserva.pendente > 0)
-        .map((reserva) => ({ ...reserva, sabor, pedido: pedidoLabel(reserva.pedidoId) })),
+        .map((reserva) => {
+          const data = dataDoPedido.get(reserva.pedidoId) ?? null;
+          const dia = data ? data.slice(0, 10) : null;
+          return {
+            ...reserva,
+            sabor,
+            pedido: pedidoLabel(reserva.pedidoId),
+            data,
+            dataHora: data
+              ? data.slice(0, 10).split("-").reverse().join("/") +
+                (data.length > 10 ? " " + data.slice(11, 16) : "")
+              : "Sem data",
+            tipoVenda: sabor.produto?.tipo_venda ?? null,
+            recorte:
+              dia === null ? ("sem-data" as const) : dia === hoje ? ("hoje" as const) : dia > hoje ? ("futura" as const) : ("passada" as const),
+          };
+        }),
     )
     .filter((reserva) =>
       [reserva.sabor.nome, reserva.pedido].some((t) =>
@@ -247,50 +284,56 @@ export function EstoqueVisualV01({
       (sabor) => (avaliar(sabor).necessidadeFabricacao ?? 0) > 0,
     );
     const linhasExibidas = soPrecisaFabricar ? linhasComFabricacao : linhasPeriodo;
-    const totalSaldoPeriodo = linhasExibidas.reduce(
-      (total, sabor) => total + (avaliar(sabor).saldoPeriodo ?? 0),
-      0,
-    );
-    const totalFabricacao = linhasExibidas.reduce(
-      (total, sabor) => total + (avaliar(sabor).necessidadeFabricacao ?? 0),
-      0,
-    );
-    const totalReservasPeriodo = linhasExibidas.reduce(
-      (total, sabor) => total + (avaliar(sabor).reservasPeriodo ?? 0),
-      0,
-    );
-    const totalDisponivelReal = linhasExibidas.reduce(
-      (total, sabor) => total + (avaliar(sabor).disponivelReal ?? 0),
-      0,
-    );
+    const somar = (fn: (sabor: SaborVisual) => number | null) => {
+      const valores = linhasExibidas.map(fn);
+      const incompletos = valores.filter((valor) => valor === null).length;
+      return {
+        total: valores.reduce<number>((soma, valor) => soma + (valor ?? 0), 0),
+        incompletos,
+      };
+    };
+    const saldoPeriodo = somar((sabor) => avaliar(sabor).saldoPeriodo);
+    const fabricacao = somar((sabor) => avaliar(sabor).necessidadeFabricacao);
+    const reservasPeriodo = somar((sabor) => avaliar(sabor).reservasPeriodo);
+    const disponivelReal = somar((sabor) => avaliar(sabor).disponivelReal);
+    const futuras = somar((sabor) => avaliar(sabor).reservasFuturas);
+    const detalheSoma = (rotulo: string, incompletos: number) =>
+      incompletos ? `${rotulo} · ${incompletos} sem cadastro` : rotulo;
     return (
       <div className="e02-7-empilhado" data-testid="estoque-por-periodo">
         <div className="visual-v01-cards e02-7-kpis">
           <IndicadorE02
             icone={Package}
             rotulo="Saldo do período"
-            valor={totalSaldoPeriodo}
-            detalhe="Físico atual − reservas do período"
+            valor={saldoPeriodo.total}
+            detalhe={detalheSoma("Físico atual − reservas do período", saldoPeriodo.incompletos)}
             tom="ouro"
           />
           <IndicadorE02
             icone={LockKeyhole}
             rotulo="Reservas do período"
-            valor={totalReservasPeriodo}
-            detalhe="Compromissos protegidos"
+            valor={reservasPeriodo.total}
+            detalhe={detalheSoma("Compromissos protegidos", reservasPeriodo.incompletos)}
             tom="azul"
           />
           <IndicadorE02
             icone={CheckCircle2}
             rotulo="Disponível real"
-            valor={totalDisponivelReal}
-            detalhe="Com reserva de segurança"
+            valor={disponivelReal.total}
+            detalhe={detalheSoma("Todas as reservas vigentes", disponivelReal.incompletos)}
             tom="verde"
+          />
+          <IndicadorE02
+            icone={CalendarDays}
+            rotulo="Reservas futuras"
+            valor={futuras.total}
+            detalhe={detalheSoma("Posteriores ao período", futuras.incompletos)}
+            tom="cinza"
           />
           <IndicadorE02
             icone={TriangleAlert}
             rotulo="Precisa fabricar"
-            valor={totalFabricacao}
+            valor={fabricacao.total}
             detalhe={`${linhasComFabricacao.length} sabores acima do saldo`}
             tom="vermelho"
           />
@@ -374,8 +417,9 @@ export function EstoqueVisualV01({
               </BarraFiltrosE02>
               <AvisoE02 tom="ouro" icone={TriangleAlert}>
                 Saldo do período = físico atual − reservas do período. Disponível para venda
-                considera todas as reservas vigentes. Não é previsão garantida de estoque futuro e
-                não inclui fabricação não confirmada.
+                considera todas as reservas vigentes, inclusive as futuras, que continuam
+                protegidas. Totais com “sem cadastro” estão incompletos e não são estimativa de
+                estoque futuro. Não é previsão garantida.
               </AvisoE02>
               <Tabela
                 colunas={[
@@ -459,6 +503,10 @@ export function EstoqueVisualV01({
                       ["Saldo do período", avaliar(escolhidoPeriodo).saldoPeriodo ?? "—"],
                       ["Disponível real", avaliar(escolhidoPeriodo).disponivelReal ?? "—"],
                       ["Reservas do período", avaliar(escolhidoPeriodo).reservasPeriodo ?? "—"],
+                      [
+                        "Reservas após o período",
+                        avaliar(escolhidoPeriodo).reservasFuturas ?? "—",
+                      ],
                     ]}
                   />
                   <SecaoDetalheE02 icone={ClipboardList} titulo="Pedidos do período">
@@ -495,9 +543,35 @@ export function EstoqueVisualV01({
     );
   }
   if (visao === "Lotes") {
-    const lote = lotes.find((item) => item.id === selecao) ?? lotes[0];
+    const categoriasLotes = [...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))];
+    const lotesFiltrados = lotes.filter((item) => {
+      if (categoriaLotes !== "todas" && item.sabor.categoria !== categoriaLotes) return false;
+      if (dataLotes && (!item.validade || item.validade < dataLotes)) return false;
+      if (situacaoLotes === "vencido")
+        return !!item.validade && item.validade < hoje;
+      if (situacaoLotes === "vencendo") return proximoVencimento(item.validade);
+      if (situacaoLotes === "valido")
+        return (
+          !!item.validade && item.validade >= hoje && !proximoVencimento(item.validade)
+        );
+      if (situacaoLotes === "sem-validade") return !item.validade;
+      return true;
+    });
+    const lote = lotesFiltrados.find((item) => item.id === selecao) ?? lotesFiltrados[0];
     const vencendo = lotesAtivos.filter((item) => proximoVencimento(item.validade)).length;
     const vencidos = lotesAtivos.filter((item) => item.validade && item.validade < hoje).length;
+    // FEFO por sabor: primeiro lote válido com saldo. Lotes vencidos não podem ser vendidos.
+    const fefoPorSabor = new Map<string, string>();
+    for (const item of [...lotesAtivos]
+      .filter((loteItem) => !!loteItem.validade && loteItem.validade >= hoje)
+      .sort((a, b) => (a.validade ?? "").localeCompare(b.validade ?? ""))) {
+      if (!fefoPorSabor.has(item.sabor.chave)) fefoPorSabor.set(item.sabor.chave, item.id);
+    }
+    const saldoSabor = (sabor: SaborVisual) => sabor.situacao?.fisico ?? sabor.produto?.fisico ?? null;
+    const reservadoSabor = (sabor: SaborVisual) =>
+      sabor.situacao?.reservado ?? sabor.produto?.reservado ?? null;
+    const disponivelSabor = (sabor: SaborVisual) =>
+      sabor.situacao?.disponivel ?? sabor.produto?.disponivel ?? null;
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">
@@ -526,54 +600,116 @@ export function EstoqueVisualV01({
             icone={TriangleAlert}
             rotulo="Lotes vencidos"
             valor={vencidos}
-            detalhe="Requerem baixa ou inventário"
+            detalhe="Bloqueados para venda"
             tom="vermelho"
           />
         </div>
         <div className="e02-7-grade">
           <PainelE02
             icone={Package}
-            titulo={`Lotes disponíveis (${lotes.length})`}
+            titulo={`Lotes disponíveis (${lotesFiltrados.length})`}
             descricao="Ordenados por validade para preservar o FEFO."
           >
             <div className="e02-7-empilhado">
               <BarraFiltrosE02>
+                <CampoE02 rotulo="Categoria">
+                  <SelectE02
+                    aria-label="Categoria dos lotes"
+                    value={categoriaLotes}
+                    onChange={(event) => setCategoriaLotes(event.target.value)}
+                  >
+                    <option value="todas">Todas</option>
+                    {categoriasLotes.map((categoria) => (
+                      <option key={categoria} value={categoria}>
+                        {categoria}
+                      </option>
+                    ))}
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Situação">
+                  <SelectE02
+                    aria-label="Situação dos lotes"
+                    value={situacaoLotes}
+                    onChange={(event) => setSituacaoLotes(event.target.value)}
+                  >
+                    <option value="todos">Todas</option>
+                    <option value="valido">Válidos</option>
+                    <option value="vencendo">Vencem em até 7 dias</option>
+                    <option value="vencido">Vencidos (bloqueados)</option>
+                    <option value="sem-validade">Sem validade</option>
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Validade a partir de">
+                  <Input
+                    aria-label="Validade a partir de"
+                    type="date"
+                    value={dataLotes}
+                    onChange={(event) => setDataLotes(event.target.value)}
+                  />
+                </CampoE02>
                 {filtro}
-                <span className="e02-7-legenda-chip">
-                  <LockKeyhole size={14} aria-hidden /> Reservado por sabor{" "}
-                  <b>{totalReservado} un.</b>
-                </span>
               </BarraFiltrosE02>
+              <span className="e02-7-legenda-chip">
+                <LockKeyhole size={14} aria-hidden /> Reservado por sabor{" "}
+                <b>{totalReservado} un.</b>
+              </span>
               <Tabela
-                colunas={["Lote", "Sabor", "Validade", "Físico", "Prioridade"]}
+                colunas={[
+                  "Lote",
+                  "Sabor",
+                  "Fabricação",
+                  "Validade",
+                  "Saldo",
+                  "Reservado",
+                  "Disponível",
+                  "FEFO",
+                ]}
                 vazio="Nenhum lote ativo com saldo neste filtro."
-                dados={lotes.map((item) => ({
-                  id: item.id,
-                  selecionado: lote?.id === item.id,
-                  celulas: [
-                    <button
-                      type="button"
-                      aria-pressed={lote?.id === item.id}
-                      className="e02-7-azul"
-                      style={{ background: "none", border: 0, cursor: "pointer", fontWeight: 750 }}
-                      onClick={() => setSelecao(item.id)}
-                    >
-                      {item.codigo}
-                    </button>,
-                    item.sabor.nome,
-                    formatoData(item.validade),
-                    item.restante + " un.",
-                    item.validade && item.validade < hoje ? (
-                      <SeloE02 tom="vermelho">Vencido</SeloE02>
-                    ) : proximoVencimento(item.validade) ? (
-                      <SeloE02 tom="ouro">Validade próxima</SeloE02>
-                    ) : item.validade ? (
-                      <SeloE02 tom="verde">Válido</SeloE02>
-                    ) : (
-                      <SeloE02 tom="cinza">Sem validade</SeloE02>
-                    ),
-                  ],
-                }))}
+                minimo={900}
+                dados={lotesFiltrados.map((item) => {
+                  const bloqueado = !!item.validade && item.validade < hoje;
+                  return {
+                    id: item.id,
+                    selecionado: lote?.id === item.id,
+                    celulas: [
+                      <button
+                        type="button"
+                        aria-pressed={lote?.id === item.id}
+                        className="e02-7-azul"
+                        style={{
+                          background: "none",
+                          border: 0,
+                          cursor: "pointer",
+                          fontWeight: 750,
+                        }}
+                        onClick={() => setSelecao(item.id)}
+                      >
+                        {item.codigo}
+                      </button>,
+                      item.sabor.nome,
+                      formatoData(item.produzido_em ?? null),
+                      formatoData(item.validade),
+                      item.restante + " un.",
+                      reservadoSabor(item.sabor) === null
+                        ? "—"
+                        : reservadoSabor(item.sabor) + " un.",
+                      disponivelSabor(item.sabor) === null ? (
+                        <small className="e02-7-suave">Não cadastrado</small>
+                      ) : (
+                        disponivelSabor(item.sabor) + " un."
+                      ),
+                      bloqueado ? (
+                        <SeloE02 tom="vermelho">Bloqueado</SeloE02>
+                      ) : fefoPorSabor.get(item.sabor.chave) === item.id ? (
+                        <SeloE02 tom="verde">FEFO</SeloE02>
+                      ) : proximoVencimento(item.validade) ? (
+                        <SeloE02 tom="ouro">Validade próxima</SeloE02>
+                      ) : (
+                        <SeloE02 tom="cinza">Aguardando</SeloE02>
+                      ),
+                    ],
+                  };
+                })}
               />
             </div>
           </PainelE02>
@@ -589,21 +725,26 @@ export function EstoqueVisualV01({
                   subtitulo={lote.sabor.nome}
                   avatar={<Package size={28} aria-hidden />}
                   selos={
-                    <SeloE02
-                      tom={
-                        lote.validade && lote.validade < hoje
-                          ? "vermelho"
+                    <>
+                      <SeloE02
+                        tom={
+                          lote.validade && lote.validade < hoje
+                            ? "vermelho"
+                            : proximoVencimento(lote.validade)
+                              ? "ouro"
+                              : "verde"
+                        }
+                      >
+                        {lote.validade && lote.validade < hoje
+                          ? "Vencido · bloqueado"
                           : proximoVencimento(lote.validade)
-                            ? "ouro"
-                            : "verde"
-                      }
-                    >
-                      {lote.validade && lote.validade < hoje
-                        ? "Vencido"
-                        : proximoVencimento(lote.validade)
-                          ? "Validade próxima"
-                          : "Válido"}
-                    </SeloE02>
+                            ? "Validade próxima"
+                            : "Válido"}
+                      </SeloE02>
+                      {fefoPorSabor.get(lote.sabor.chave) === lote.id && (
+                        <SeloE02 tom="verde">Próximo FEFO</SeloE02>
+                      )}
+                    </>
                   }
                   acoes={
                     <Button
@@ -614,18 +755,26 @@ export function EstoqueVisualV01({
                     </Button>
                   }
                 />
-                <SecaoDetalheE02 icone={CalendarDays} titulo="Validade e saldo">
+                <SecaoDetalheE02 icone={CalendarDays} titulo="Fabricação, validade e saldo">
                   <ListaInfoE02
                     itens={[
+                      ["Fabricação", formatoData(lote.produzido_em ?? null)],
                       ["Validade", formatoData(lote.validade)],
-                      ["Físico no lote", lote.restante + " un."],
+                      ["Saldo no lote", lote.restante + " un."],
                     ]}
                   />
                 </SecaoDetalheE02>
                 <SecaoDetalheE02 icone={Package} titulo="Saldos do sabor">
                   {detalhes(lote.sabor)}
                 </SecaoDetalheE02>
-                <p className="e02-7-texto-apoio">A reserva consultada é por sabor.</p>
+                {lote.validade && lote.validade < hoje ? (
+                  <AvisoE02 tom="vermelho" icone={TriangleAlert}>
+                    Lote vencido: a venda está bloqueada. Registre a perda ou o inventário para
+                    regularizar.
+                  </AvisoE02>
+                ) : (
+                  <p className="e02-7-texto-apoio">A reserva consultada é por sabor.</p>
+                )}
               </PainelE02>
             ) : (
               <VazioE02>Nenhum lote disponível para detalhar.</VazioE02>
@@ -636,29 +785,74 @@ export function EstoqueVisualV01({
     );
   }
   if (visao === "Reservas") {
-    const reserva = reservas.find((item) => item.id === selecao) ?? reservas[0];
+    const categoriasReservas = [...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))];
+    const filtradas = reservas
+      .filter(
+        (item) => categoriaReservas === "todas" || item.sabor.categoria === categoriaReservas,
+      )
+      .filter((item) => momentoReservas === "todos" || item.recorte === momentoReservas)
+      .filter((item) => {
+        if (!dataReservas) return true;
+        return (item.data ? item.data.slice(0, 10) : "") === dataReservas;
+      })
+      .sort((a, b) => (a.data ?? "9999").localeCompare(b.data ?? "9999"));
+    const reserva = filtradas.find((item) => item.id === selecao) ?? filtradas[0];
+    const hojeReservas = reservas.filter((item) => item.recorte === "hoje");
+    const futurasReservas = reservas.filter((item) => item.recorte === "futura");
+    const passadasReservas = reservas.filter((item) => item.recorte === "passada");
+    const semDataReservas = reservas.filter((item) => item.recorte === "sem-data");
+    const unidades = (lista: typeof reservas) =>
+      lista.reduce((total, item) => total + item.pendente, 0);
+    const conhecidos = linhas.filter((sabor) => sabor.situacao?.disponivel !== null);
+    const disponivelVenda = conhecidos.reduce(
+      (total, sabor) => total + Math.max(0, sabor.situacao?.disponivel ?? 0),
+      0,
+    );
+    const semCadastro = linhas.length - conhecidos.length;
+    const rotuloMomento = {
+      hoje: "Hoje",
+      futura: "Futura",
+      passada: "Passada",
+      "sem-data": "Sem data",
+    } as const;
+    const tomMomento = {
+      hoje: "ouro",
+      futura: "azul",
+      passada: "cinza",
+      "sem-data": "cinza",
+    } as const;
+    const rotuloModalidade = (tipo: string | null | undefined) =>
+      tipo === "combo_50"
+        ? "Porção de 50"
+        : tipo === "unidade"
+          ? "Unidade"
+          : "Não registrada";
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">
           <IndicadorE02
-            icone={LockKeyhole}
-            rotulo="Unidades reservadas"
-            valor={totalReservado + " un."}
-            detalhe="Comprometidas com pedidos"
+            icone={CalendarDays}
+            rotulo="Reservas para hoje"
+            valor={unidades(hojeReservas)}
+            detalhe={`${hojeReservas.length} ${hojeReservas.length === 1 ? "compromisso" : "compromissos"}`}
             tom="ouro"
           />
           <IndicadorE02
-            icone={Package}
-            rotulo="Físico por sabor"
-            valor={totalFisico + " un."}
-            detalhe="Saldo físico total"
+            icone={LockKeyhole}
+            rotulo="Reservas futuras"
+            valor={unidades(futurasReservas)}
+            detalhe={`${futurasReservas.length} ${futurasReservas.length === 1 ? "pedido" : "pedidos"} agendados`}
             tom="azul"
           />
           <IndicadorE02
-            icone={CheckCircle2}
+            icone={Package}
             rotulo="Disponível para venda"
-            valor={Math.max(0, totalFisico - totalReservado) + " un."}
-            detalhe="Físico menos reservas"
+            valor={semCadastro === linhas.length ? "—" : disponivelVenda + " un."}
+            detalhe={
+              semCadastro > 0
+                ? `${semCadastro} ${semCadastro === 1 ? "sabor" : "sabores"} sem cadastro`
+                : "Físico menos todas as reservas"
+            }
             tom="verde"
           />
           <IndicadorE02
@@ -672,15 +866,57 @@ export function EstoqueVisualV01({
         <div className="e02-7-grade">
           <PainelE02
             icone={LockKeyhole}
-            titulo={`Reservas por pedido e sabor (${reservas.length})`}
-            descricao="Selecione uma reserva para conferir o compromisso."
+            titulo={`Reservas por pedido e sabor (${filtradas.length})`}
+            descricao="Hoje e futuras ficam separadas para a operação não vender acima do disponível."
           >
             <div className="e02-7-empilhado">
-              <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
+              <BarraFiltrosE02>
+                <CampoE02 rotulo="Categoria">
+                  <SelectE02
+                    aria-label="Categoria das reservas"
+                    value={categoriaReservas}
+                    onChange={(event) => setCategoriaReservas(event.target.value)}
+                  >
+                    <option value="todas">Todas</option>
+                    {categoriasReservas.map((categoria) => (
+                      <option key={categoria} value={categoria}>
+                        {categoria}
+                      </option>
+                    ))}
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Momento">
+                  <SelectE02
+                    aria-label="Momento das reservas"
+                    value={momentoReservas}
+                    onChange={(event) => setMomentoReservas(event.target.value)}
+                  >
+                    <option value="todos">Todos</option>
+                    <option value="hoje">Hoje ({hojeReservas.length})</option>
+                    <option value="futura">Futuras ({futurasReservas.length})</option>
+                    <option value="passada">Passadas ({passadasReservas.length})</option>
+                    <option value="sem-data">Sem data ({semDataReservas.length})</option>
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Data do pedido">
+                  <Input
+                    aria-label="Data das reservas"
+                    type="date"
+                    value={dataReservas}
+                    onChange={(event) => setDataReservas(event.target.value)}
+                  />
+                </CampoE02>
+                {filtro}
+              </BarraFiltrosE02>
+              <AvisoE02 tom="ouro" icone={TriangleAlert}>
+                Reservas ativas ficam protegidas: a venda é bloqueada quando a quantidade ultrapassa o
+                disponível. Reservas futuras continuam contando no saldo e não podem ser ignoradas.
+              </AvisoE02>
               <Tabela
-                colunas={["Pedido", "Sabor", "Reservado", "Consumido", "Pendente"]}
+                colunas={["Pedido", "Sabor", "Quantidade", "Data/hora", "Momento", "Modalidade"]}
                 vazio="Nenhuma reserva ativa neste filtro."
-                dados={reservas.map((item) => ({
+                minimo={820}
+                dados={filtradas.map((item) => ({
                   id: item.id,
                   selecionado: reserva?.id === item.id,
                   celulas: [
@@ -694,11 +930,10 @@ export function EstoqueVisualV01({
                       {item.pedido}
                     </button>,
                     item.sabor.nome,
-                    item.quantidade,
-                    item.consumido,
-                    <b className={item.pendente > 0 ? "e02-7-ouro" : "e02-7-verde"}>
-                      {item.pendente}
-                    </b>,
+                    <b>{item.pendente}</b>,
+                    item.dataHora,
+                    <SeloE02 tom={tomMomento[item.recorte]}>{rotuloMomento[item.recorte]}</SeloE02>,
+                    rotuloModalidade(item.tipoVenda),
                   ],
                 }))}
               />
@@ -715,10 +950,20 @@ export function EstoqueVisualV01({
                   titulo={reserva.pedido}
                   subtitulo={reserva.sabor.nome}
                   avatar={<LockKeyhole size={28} aria-hidden />}
-                  selos={<SeloE02 tom="ouro">Reserva ativa</SeloE02>}
+                  selos={
+                    <>
+                      <SeloE02 tom={tomMomento[reserva.recorte]}>
+                        {rotuloMomento[reserva.recorte]}
+                      </SeloE02>
+                      <SeloE02 tom="ouro">Reserva ativa</SeloE02>
+                    </>
+                  }
                 />
                 <ListaInfoE02
                   itens={[
+                    ["Origem", "Reserva de pedido"],
+                    ["Data/hora", reserva.dataHora],
+                    ["Modalidade", rotuloModalidade(reserva.tipoVenda)],
                     ["Reservado", reserva.quantidade + " un."],
                     ["Consumido", reserva.consumido + " un."],
                     ["Pendente", reserva.pendente + " un."],
@@ -727,6 +972,12 @@ export function EstoqueVisualV01({
                 <SecaoDetalheE02 icone={Package} titulo="Saldos do sabor">
                   {detalhes(reserva.sabor)}
                 </SecaoDetalheE02>
+                {(reserva.sabor.situacao?.disponivel ?? 0) < reserva.pendente && (
+                  <AvisoE02 tom="vermelho" icone={TriangleAlert}>
+                    O pendente desta reserva supera o disponível do sabor. A venda acima do
+                    disponível deve permanecer bloqueada até a regularização do estoque.
+                  </AvisoE02>
+                )}
               </PainelE02>
             ) : (
               <VazioE02>Nenhuma reserva ativa para detalhar.</VazioE02>
@@ -761,61 +1012,149 @@ export function EstoqueVisualV01({
     );
   }
   if (visao === "Reposição") {
-    const pendencias = linhas.filter(
-      (sabor) =>
-        sabor.produto &&
-        (sabor.produto.minimo <= 0 || sabor.produto.disponivel < sabor.produto.minimo),
-    );
-    const itens = pendencias.filter((sabor) => porSabor.includes(sabor));
-    const escolhido = itens.find((sabor) => sabor.chave === selecao) ?? itens[0];
-    const semMinimo = pendencias.filter((sabor) => sabor.produto!.minimo <= 0).length;
+    const margem = Math.max(0, Math.trunc(margemReposicao || 0));
+    const avaliadas = linhas.map((sabor) => {
+      const fisico = sabor.situacao?.fisico ?? null;
+      const reservasAtivas = sabor.situacao?.reservado ?? null;
+      const conhecido = fisico !== null && reservasAtivas !== null;
+      // Fórmula aprovada: fabricar = máximo(0, reservas ativas + margem − físico).
+      const sugerido = conhecido ? Math.max(0, reservasAtivas + margem - fisico) : null;
+      const classificacao = !conhecido
+        ? ("desconhecido" as const)
+        : fisico === 0
+          ? ("zerado" as const)
+          : (sugerido ?? 0) > 0
+            ? ("precisa" as const)
+            : ("saudavel" as const);
+      return { ...sabor, fisico, reservasAtivas, sugerido, classificacao };
+    });
+    const categorias = [...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))];
+    const filtradas = avaliadas
+      .filter((item) => categoriaReposicao === "todas" || item.categoria === categoriaReposicao)
+      .filter(
+        (item) => necessidadeReposicao === "todas" || item.classificacao === necessidadeReposicao,
+      )
+      .filter((item) => item.nome.toLocaleLowerCase("pt-BR").includes(termo))
+      .sort((a, b) => {
+        if (a.sugerido === null && b.sugerido === null) return a.nome.localeCompare(b.nome);
+        if (a.sugerido === null) return 1;
+        if (b.sugerido === null) return -1;
+        return b.sugerido - a.sugerido;
+      });
+    const escolhido = filtradas.find((sabor) => sabor.chave === selecao) ?? filtradas[0];
+    const desconhecidos = avaliadas.filter((s) => s.classificacao === "desconhecido").length;
+    const zerados = avaliadas.filter((s) => s.classificacao === "zerado").length;
+    const precisam = avaliadas.filter((s) => s.classificacao === "precisa");
+    const saudaveis = avaliadas.filter((s) => s.classificacao === "saudavel").length;
+    const totalSugerido = precisam.reduce((total, sabor) => total + (sabor.sugerido ?? 0), 0);
+    const rotuloClassificacao = {
+      desconhecido: "Sem cadastro",
+      zerado: "Zerado",
+      precisa: "Precisa fabricar",
+      saudavel: "Saudável",
+    } as const;
+    const tomClassificacao = {
+      desconhecido: "cinza",
+      zerado: "vermelho",
+      precisa: "ouro",
+      saudavel: "verde",
+    } as const;
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">
           <IndicadorE02
             icone={TriangleAlert}
-            rotulo="Abaixo do mínimo"
-            valor={pendencias.length - semMinimo}
-            detalhe="Precisam de reposição"
+            rotulo="Precisam fabricar"
+            valor={precisam.length}
+            detalhe={
+              totalSugerido > 0 ? `${totalSugerido} un. sugeridas` : "Sugestão sujeita a aprovação"
+            }
             tom="vermelho"
           />
           <IndicadorE02
-            icone={ClipboardList}
-            rotulo="Sem mínimo"
-            valor={semMinimo}
-            detalhe="Cadastro incompleto"
+            icone={Package}
+            rotulo="Zerados"
+            valor={zerados}
+            detalhe="Físico conhecido igual a zero"
             tom="ouro"
           />
           <IndicadorE02
-            icone={Package}
-            rotulo="Sabores monitorados"
-            valor={linhas.length}
-            detalhe="Catálogo oficial"
-            tom="azul"
+            icone={CheckCircle2}
+            rotulo="Saudáveis"
+            valor={saudaveis}
+            detalhe="Cobrem reservas e margem"
+            tom="verde"
           />
           <IndicadorE02
-            icone={CheckCircle2}
-            rotulo="Acima do mínimo"
-            valor={Math.max(0, linhas.length - pendencias.length)}
-            detalhe="Sem ação necessária"
-            tom="verde"
+            icone={LockKeyhole}
+            rotulo="Sem cadastro"
+            valor={desconhecidos}
+            detalhe="Não calcula fabricação definitiva"
+            tom="cinza"
           />
         </div>
         <div className="e02-7-grade">
           <PainelE02
             icone={Package}
-            titulo={`Sabores para revisão (${itens.length})`}
-            descricao="Somente itens com estoque mínimo configurado ou abaixo dele."
+            titulo={`Sugestões de fabricação (${filtradas.length})`}
+            descricao="Fabricar = máximo(0, reservas ativas + margem − físico conhecido). A sugestão não altera o estoque."
           >
             <div className="e02-7-empilhado">
-              <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
+              <BarraFiltrosE02>
+                <CampoE02 rotulo="Categoria">
+                  <SelectE02
+                    aria-label="Categoria da reposição"
+                    value={categoriaReposicao}
+                    onChange={(event) => setCategoriaReposicao(event.target.value)}
+                  >
+                    <option value="todas">Todas</option>
+                    {categorias.map((categoria) => (
+                      <option key={categoria} value={categoria}>
+                        {categoria}
+                      </option>
+                    ))}
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Necessidade">
+                  <SelectE02
+                    aria-label="Necessidade da reposição"
+                    value={necessidadeReposicao}
+                    onChange={(event) => setNecessidadeReposicao(event.target.value)}
+                  >
+                    <option value="todas">Todas</option>
+                    <option value="precisa">Precisa fabricar</option>
+                    <option value="zerado">Zerados</option>
+                    <option value="saudavel">Saudáveis</option>
+                    <option value="desconhecido">Sem cadastro</option>
+                  </SelectE02>
+                </CampoE02>
+                <CampoE02 rotulo="Margem por sabor">
+                  <Input
+                    aria-label="Margem de segurança da reposição"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={margemReposicao}
+                    onChange={(event) =>
+                      setMargemReposicao(Math.max(0, Number(event.target.value) || 0))
+                    }
+                    style={{ width: 108 }}
+                  />
+                </CampoE02>
+                {filtro}
+              </BarraFiltrosE02>
+              <AvisoE02 tom="ouro" icone={TriangleAlert}>
+                Estoque desconhecido não é zero. Enquanto o sabor não tiver saldo cadastrado, a tela
+                não calcula fabricação definitiva. A sugestão é apenas uma proposta e depende de
+                aprovação manual; ela não aumenta o estoque.
+              </AvisoE02>
               <Tabela
-                colunas={["Sabor", "Físico", "Reservado", "Disponível", "Mínimo", "Situação"]}
-                vazio="Nenhum sabor para revisão neste filtro."
-                minimo={680}
-                dados={itens.map(({ chave, nome, produto }) => ({
-                  id: chave,
-                  selecionado: escolhido?.chave === chave,
+                colunas={["Sabor", "Físico", "Reservas ativas", "Margem", "Fabricar", "Situação"]}
+                vazio="Nenhum sabor neste filtro."
+                minimo={720}
+                dados={filtradas.map((item) => ({
+                  id: item.chave,
+                  selecionado: escolhido?.chave === item.chave,
                   celulas: [
                     <button
                       type="button"
@@ -827,20 +1166,28 @@ export function EstoqueVisualV01({
                         fontWeight: 750,
                         textAlign: "left",
                       }}
-                      aria-pressed={escolhido?.chave === chave}
-                      onClick={() => setSelecao(chave)}
+                      aria-pressed={escolhido?.chave === item.chave}
+                      onClick={() => setSelecao(item.chave)}
                     >
-                      {nome}
+                      {item.nome}
                     </button>,
-                    produto?.fisico,
-                    produto?.reservado,
-                    produto?.disponivel,
-                    produto?.minimo || "—",
-                    produto?.minimo ? (
-                      <SeloE02 tom="ouro">Abaixo do mínimo</SeloE02>
+                    item.fisico === null ? (
+                      <small className="e02-7-suave">Não cadastrado</small>
                     ) : (
-                      <SeloE02 tom="cinza">Sem mínimo</SeloE02>
+                      item.fisico
                     ),
+                    item.reservasAtivas === null ? "—" : item.reservasAtivas,
+                    margem,
+                    item.sugerido === null ? (
+                      <small className="e02-7-suave">Indefinido</small>
+                    ) : item.sugerido > 0 ? (
+                      <b className="e02-7-ouro">{item.sugerido}</b>
+                    ) : (
+                      "—"
+                    ),
+                    <SeloE02 tom={tomClassificacao[item.classificacao]}>
+                      {rotuloClassificacao[item.classificacao]}
+                    </SeloE02>,
                   ],
                 }))}
               />
@@ -851,19 +1198,45 @@ export function EstoqueVisualV01({
               <PainelE02
                 icone={ClipboardList}
                 titulo={escolhido.nome}
-                descricao="Saldo do sabor selecionado."
+                descricao="Sugestão sujeita a aprovação manual."
               >
                 <DetalheCabecalhoE02
                   titulo={escolhido.nome}
-                  subtitulo="Revisão de estoque mínimo"
+                  subtitulo="Reposição por sabor"
                   avatar={<Package size={28} aria-hidden />}
                   selos={
-                    <SeloE02 tom={escolhido.produto?.minimo ? "ouro" : "cinza"}>
-                      {escolhido.produto?.minimo ? "Abaixo do mínimo" : "Sem mínimo"}
+                    <SeloE02 tom={tomClassificacao[escolhido.classificacao]}>
+                      {rotuloClassificacao[escolhido.classificacao]}
                     </SeloE02>
                   }
                 />
-                {detalhes(escolhido)}
+                <ListaInfoE02
+                  itens={[
+                    [
+                      "Físico conhecido",
+                      escolhido.fisico === null ? "Não cadastrado" : `${escolhido.fisico} un.`,
+                    ],
+                    [
+                      "Reservas ativas",
+                      escolhido.reservasAtivas === null ? "—" : `${escolhido.reservasAtivas} un.`,
+                    ],
+                    ["Margem configurada", `${margem} un.`],
+                    [
+                      "Fabricação sugerida",
+                      escolhido.sugerido === null
+                        ? "Indefinida até cadastrar o estoque"
+                        : `${escolhido.sugerido} un.`,
+                    ],
+                  ]}
+                />
+                <AvisoE02
+                  tom={escolhido.classificacao === "desconhecido" ? "azul" : "ouro"}
+                  icone={TriangleAlert}
+                >
+                  {escolhido.classificacao === "desconhecido"
+                    ? "Sem saldo cadastrado não há cálculo definitivo de fabricação."
+                    : "A sugestão não é uma entrada de estoque. Registre a produção real no lançamento de entrada após a aprovação."}
+                </AvisoE02>
                 <Button
                   variant="outline"
                   className="e02-7-btn e02-7-btn-mini"
@@ -880,10 +1253,44 @@ export function EstoqueVisualV01({
       </div>
     );
   }
-  const escolhida = porSabor.find((sabor) => sabor.chave === selecao) ?? porSabor[0];
-  const vinculoAtual = vinculos.find((vinculo) => vinculo.chave === escolhida?.chave);
-  const idSelecionado = produtoEscolhido || vinculoAtual?.produtoId || "";
-  const vinculados = linhas.filter(confirmado).length;
+  const persistidosSet = new Set(persistidos);
+  const situacaoDe = (sabor: SaborVisual) =>
+    persistidosSet.has(sabor.chave)
+      ? ("persistido" as const)
+      : confirmado(sabor)
+        ? ("local" as const)
+        : ("pendente" as const);
+  const categoriasVinculos = [...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))];
+  const termoVinculos = normalizarNomeSabor(busca);
+  const porSaborFiltrado = porSabor
+    .filter((sabor) => !termoVinculos || normalizarNomeSabor(sabor.nome).includes(termoVinculos))
+    .filter(
+      (sabor) => categoriaVinculos === "todas" || sabor.categoria === categoriaVinculos,
+    )
+    .filter((sabor) => situacaoVinculos === "todos" || situacaoDe(sabor) === situacaoVinculos);
+  const escolhida = porSaborFiltrado.find((sabor) => sabor.chave === selecao) ?? porSaborFiltrado[0];
+  const sugestao = escolhida
+    ? SUGESTOES_CONFIRMADAS.find((item) => item.chave === escolhida.chave)
+    : undefined;
+  const produtoSugerido = sugestao
+    ? produtosParaVinculo.find(
+        (produto) => normalizarNomeSabor(produto.nome) === sugestao.nome,
+      )
+    : undefined;
+  const idSelecionado =
+    produtoEscolhido || escolhida?.produto?.id || produtoSugerido?.id || "";
+  const total = (tipo: "persistido" | "local" | "pendente") =>
+    linhas.filter((sabor) => situacaoDe(sabor) === tipo).length;
+  const rotuloSituacao = {
+    persistido: "Persistido no banco",
+    local: "Confirmado localmente",
+    pendente: "Pendente",
+  } as const;
+  const tomSituacao = {
+    persistido: "verde",
+    local: "azul",
+    pendente: "ouro",
+  } as const;
   return (
     <div className="e02-7-empilhado">
       <div className="e02-7-kpis">
@@ -896,42 +1303,71 @@ export function EstoqueVisualV01({
         />
         <IndicadorE02
           icone={Link2}
-          rotulo="Vínculos confirmados"
-          valor={vinculados}
-          detalhe="Produto comercial associado"
+          rotulo="Persistidos no banco"
+          valor={total("persistido")}
+          detalhe="Vínculo efetivo confirmado"
           tom="verde"
         />
         <IndicadorE02
-          icone={TriangleAlert}
-          rotulo="A revisar"
-          valor={linhas.length - vinculados}
-          detalhe="Confirmação manual pendente"
-          tom="vermelho"
+          icone={CheckCircle2}
+          rotulo="Confirmados localmente"
+          valor={total("local")}
+          detalhe="Aguardando persistência (0129)"
+          tom="azul"
         />
         <IndicadorE02
-          icone={ClipboardList}
-          rotulo="Produtos candidatos"
-          valor={produtosParaVinculo.length}
-          detalhe="Disponíveis para vínculo"
-          tom="azul"
+          icone={TriangleAlert}
+          rotulo="Pendentes"
+          valor={total("pendente")}
+          detalhe="Confirmação manual necessária"
+          tom="vermelho"
         />
       </div>
       <div className="e02-7-grade">
         <PainelE02
           icone={ClipboardList}
-          titulo={`Vínculos entre catálogo e estoque (${porSabor.length})`}
-          descricao="Vínculos não são criados automaticamente."
+          titulo={`Vínculos entre catálogo e estoque (${porSaborFiltrado.length})`}
+          descricao="Confirmação local não é o mesmo que persistência efetiva no banco."
         >
           <div className="e02-7-empilhado">
-            <BarraFiltrosE02>{filtro}</BarraFiltrosE02>
+            <BarraFiltrosE02>
+              <CampoE02 rotulo="Categoria">
+                <SelectE02
+                  aria-label="Categoria dos vínculos"
+                  value={categoriaVinculos}
+                  onChange={(event) => setCategoriaVinculos(event.target.value)}
+                >
+                  <option value="todas">Todas</option>
+                  {categoriasVinculos.map((categoria) => (
+                    <option key={categoria} value={categoria}>
+                      {categoria}
+                    </option>
+                  ))}
+                </SelectE02>
+              </CampoE02>
+              <CampoE02 rotulo="Situação">
+                <SelectE02
+                  aria-label="Situação dos vínculos"
+                  value={situacaoVinculos}
+                  onChange={(event) => setSituacaoVinculos(event.target.value)}
+                >
+                  <option value="todos">Todas</option>
+                  <option value="persistido">Persistidos ({total("persistido")})</option>
+                  <option value="local">Confirmados localmente ({total("local")})</option>
+                  <option value="pendente">Pendentes ({total("pendente")})</option>
+                </SelectE02>
+              </CampoE02>
+              {filtro}
+            </BarraFiltrosE02>
             <AvisoE02 tom="ouro" icone={TriangleAlert}>
-              A confirmação operacional depende do contrato de vínculos autorizado; esta tela apenas
-              localiza o produto comercial candidato.
+              Vínculos não são criados automaticamente: a confirmação nesta tela é local e não
+              grava no banco. A persistência efetiva depende do contrato de vínculos (0129/0146),
+              ainda pendente. Nenhum vínculo é criado automaticamente pelo nome.
             </AvisoE02>
             <Tabela
-              colunas={["Sabor", "Produto cadastrado", "Situação"]}
+              colunas={["Sabor", "Categoria", "Produto cadastrado", "Situação"]}
               vazio="Nenhum sabor neste filtro."
-              dados={porSabor.map((sabor) => ({
+              dados={porSaborFiltrado.map((sabor) => ({
                 id: sabor.chave,
                 selecionado: escolhida?.chave === sabor.chave,
                 celulas: [
@@ -950,16 +1386,11 @@ export function EstoqueVisualV01({
                   >
                     {sabor.nome}
                   </button>,
-                  confirmado(sabor) ? sabor.produto?.nome : "—",
-                  confirmado(sabor) ? (
-                    <SeloE02 tom="verde" icone={CheckCircle2}>
-                      Confirmado
-                    </SeloE02>
-                  ) : (
-                    <SeloE02 tom="ouro" icone={TriangleAlert}>
-                      Pendente
-                    </SeloE02>
-                  ),
+                  sabor.categoria ?? "—",
+                  confirmado(sabor) ? sabor.produto?.nome ?? "—" : "—",
+                  <SeloE02 tom={tomSituacao[situacaoDe(sabor)]}>
+                    {rotuloSituacao[situacaoDe(sabor)]}
+                  </SeloE02>,
                 ],
               }))}
             />
@@ -977,26 +1408,39 @@ export function EstoqueVisualV01({
                 subtitulo="Identidade oficial do sabor"
                 avatar={<Link2 size={28} aria-hidden />}
                 selos={
-                  <SeloE02
-                    tom={confirmado(escolhida) ? "verde" : "ouro"}
-                    icone={confirmado(escolhida) ? CheckCircle2 : TriangleAlert}
-                  >
-                    {confirmado(escolhida) ? "Vinculado" : "Pendente"}
+                  <SeloE02 tom={tomSituacao[situacaoDe(escolhida)]}>
+                    {rotuloSituacao[situacaoDe(escolhida)]}
                   </SeloE02>
                 }
               />
               <ListaInfoE02
                 itens={[
-                  ["Produto cadastrado", confirmado(escolhida) ? escolhida.produto?.nome : "—"],
-                  ["Vínculo de estoque", confirmado(escolhida) ? "Confirmado" : "Pendente"],
+                  ["Produto cadastrado", confirmado(escolhida) ? escolhida.produto?.nome ?? "—" : "—"],
+                  ["Categoria", escolhida.categoria ?? "—"],
                   ["Chave canônica", <code>{escolhida.chave}</code>],
+                  [
+                    "Persistência efetiva",
+                    persistidosSet.has(escolhida.chave) ? "Confirmada no banco" : "Não persistida",
+                  ],
+                  [
+                    "Confirmação local",
+                    confirmado(escolhida) && !persistidosSet.has(escolhida.chave)
+                      ? "Sim, apenas neste navegador"
+                      : "Não",
+                  ],
                 ]}
               />
               <SecaoDetalheE02 icone={Link2} titulo="Confirmar vínculo manual">
                 <p className="e02-7-texto-apoio">
                   Nenhum nome é vinculado automaticamente. Selecione o produto comercial
-                  correspondente.
+                  correspondente e confirme explicitamente.
                 </p>
+                {produtoSugerido && (
+                  <AvisoE02 tom="azul" icone={Link2}>
+                    Correspondência preparada: <b>{produtoSugerido.nome}</b> →{" "}
+                    <b>{escolhida.nome}</b>. Só vale depois da sua confirmação explícita.
+                  </AvisoE02>
+                )}
                 <select
                   aria-label={`Produto comercial para ${escolhida.nome}`}
                   value={idSelecionado}

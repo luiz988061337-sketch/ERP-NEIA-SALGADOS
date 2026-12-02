@@ -481,6 +481,16 @@
 .e02-7-ouro { color: var(--e02-ouro); font-weight: 750; }
 .e02-7-suave { color: var(--e02-suave); }
 
+.e02-7-atalhos-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.e02-7-atalhos-periodo .e02-7-btn[data-ativo="true"] {
+  border-color: var(--e02-ouro);
+  color: var(--e02-ouro);
+  background: #241f10;
+}
 .e02-7-rodape-tabela {
   display: flex;
   flex-wrap: wrap;
@@ -843,6 +853,46 @@
   align-items: center;
   gap: 8px;
   padding-top: 4px;
+}
+
+/* Interruptores compactos — substituem caixas de seleção grandes/azuis. */
+.e02-7-interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 7px 11px;
+  border: 1px solid var(--e02-linha);
+  border-radius: 8px;
+  background: #101920;
+}
+.e02-7-interruptor-texto {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.e02-7-interruptor-texto b {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.e02-7-interruptor-texto small {
+  color: var(--e02-suave);
+  font-size: 12px;
+}
+.e02-7-interruptor-desativado {
+  opacity: 0.6;
+}
+/* Rodapé fixo do formulário: Salvar e Cancelar sempre visíveis à direita. */
+.e02-7-form-rodape {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--e02-linha);
+  background: var(--e02-painel);
 }
 
 /* ------------------------------- categoria ------------------------------- */

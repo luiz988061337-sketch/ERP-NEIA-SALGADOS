@@ -19,6 +19,8 @@ export type ConfiguracaoComercialProduto = {
   /** Disponibilidade por canal, além do status geral do produto. */
   disponivelPdv: boolean;
   disponivelCardapio: boolean;
+  /** Exceção para a porção de 50 no Monte seu Combo. */
+  precoMonte50: number | null;
   /** Exceção para 50 unidades; não é preço por unidade. */
   precoSabor50: number | null;
   /** Preço de uma unidade congelada, separado do salgado preparado. */
@@ -47,6 +49,7 @@ export function configuracaoProdutoPadrao(produtoId: string): ConfiguracaoComerc
     vendaCongelada: false,
     disponivelPdv: true,
     disponivelCardapio: true,
+    precoMonte50: null,
     precoSabor50: null,
     precoCongelado: null,
   };
@@ -107,6 +110,7 @@ export function carregarConfiguracoesProdutos(): Record<string, ConfiguracaoCome
       vendaCongelada: parcial.vendaCongelada === true,
       disponivelPdv: parcial.disponivelPdv !== false,
       disponivelCardapio: parcial.disponivelCardapio !== false,
+      precoMonte50: precoPositivo(parcial.precoMonte50),
       precoSabor50: precoPositivo(parcial.precoSabor50),
       precoCongelado: precoPositivo(parcial.precoCongelado),
     };
@@ -122,6 +126,7 @@ export function salvarConfiguracaoProduto(
     ...atual,
     [configuracao.produtoId]: {
       ...configuracao,
+      precoMonte50: precoPositivo(configuracao.precoMonte50),
       precoSabor50: precoPositivo(configuracao.precoSabor50),
       precoCongelado: precoPositivo(configuracao.precoCongelado),
     },

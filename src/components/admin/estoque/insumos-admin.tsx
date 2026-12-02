@@ -13,14 +13,35 @@ import { DarkTable, DarkTableRow, MetricCard, PremiumPageHeader, PremiumSection,
 import { alertaEstoque } from "@/lib/lotes";
 import { converterUnidade, sugestaoCompra } from "@/lib/insumos";
 import {
+  AbasE02,
   BarraFiltrosE02,
   BuscaE02,
   CabecalhoE02,
   IndicadorE02,
+  InterruptorE02,
   PainelE02,
   SeloE02,
   VazioE02,
 } from "@/components/admin/e02-7-layout";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  TIPOS_EMBALAGEM,
+  cadastroPadrao,
+  carregarCadastroEmbalagens,
+  salvarCadastroEmbalagem,
+  type CadastroEmbalagem,
+  type TipoEmbalagem,
+} from "@/lib/cadastro-embalagens";
+import {
+  categoriasSaboresEstoque,
+  type CategoriaSaborEstoque,
+} from "@/lib/catalogo-sabores-estoque";
 
 const UNIDADES = ["g", "kg", "ml", "l", "un"] as const;
 
@@ -37,6 +58,16 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
   const [busca, setBusca] = useState("");
   const [foco, setFoco] = useState<any | null>(null);
   const [editando, setEditando] = useState<any | null>(null);
+  const [abaEmbalagens, setAbaEmbalagens] = useState<"Cadastro" | "Estoque">("Cadastro");
+  const [catalogoEmbalagens, setCatalogoEmbalagens] = useState<Record<string, CadastroEmbalagem>>(
+    () => carregarCadastroEmbalagens(),
+  );
+  const [cadastroAberto, setCadastroAberto] = useState(false);
+  const [cadastroEmEdicao, setCadastroEmEdicao] = useState<any | null>(null);
+  const [regrasEmbalagem, setRegrasEmbalagem] = useState({
+    pedidoEmCaixa50: true,
+    aceitaCongelados: true,
+  });
 
   const { data: insumos, isPending, isError, refetch } = useQuery({
     queryKey: ["estoque-insumos"],
@@ -129,6 +160,95 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
     setEditando(null);
     form.reset();
     toast.success("Insumo salvo.");
+    refresh();
+  }
+
+  function abrirCadastroEmbalagem(insumo?: any) {
+    setCadastroEmEdicao(insumo ?? null);
+    const cadastro = insumo ? carregarCadastroEmbalagens()[insumo.id] : null;
+    setRegrasEmbalagem({
+      pedidoEmCaixa50: cadastro?.pedidoEmCaixa50 ?? true,
+      aceitaCongelados: cadastro?.aceitaCongelados ?? true,
+    });
+    setCadastroAberto(true);
+  }
+
+  async function salvarCadastroEmbalagemCompleto(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const nome = String(f.get("nome") ?? "").trim();
+    if (nome.length < 2) {
+      toast.error("Informe o nome da embalagem.");
+      return;
+    }
+    const capacidadeTexto = String(f.get("capacidade") ?? "").trim();
+    const capacidade = capacidadeTexto === "" ? null : Number(capacidadeTexto);
+    if (capacidade !== null && (!Number.isInteger(capacidade) || capacidade <= 0)) {
+      toast.error("A capacidade deve ser um número inteiro positivo ou ficar a definir.");
+      return;
+    }
+    const tipo = String(f.get("tipo") ?? "caixa_50") as TipoEmbalagem;
+    if (!(tipo in TIPOS_EMBALAGEM)) {
+      toast.error("Selecione o tipo da embalagem.");
+      return;
+    }
+    const categorias = f
+      .getAll("categorias")
+      .map(String)
+      .filter((categoria): categoria is CategoriaSaborEstoque =>
+        categoriasSaboresEstoque.some((item) => item.id === categoria),
+      );
+    const rascunho: Omit<CadastroEmbalagem, "insumoId"> = {
+      tipo,
+      capacidade,
+      categorias,
+      pedidoEmCaixa50: f.get("pedidoEmCaixa50") === "on",
+      aceitaCongelados: f.get("aceitaCongelados") === "on",
+      observacao: String(f.get("observacao") ?? "").trim(),
+    };
+    const estoqueMinimo = Math.max(0, Number(f.get("estoque_minimo") ?? 0) || 0);
+    const ativo = f.get("ativo") === "on";
+    let insumoId = cadastroEmEdicao?.id as string | undefined;
+    if (insumoId) {
+      const { error } = await supabase
+        .from("insumos")
+        .update({
+          nome,
+          estoque_minimo: estoqueMinimo,
+          ativo,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", insumoId);
+      if (error) {
+        toast.error("Não foi possível atualizar a embalagem.");
+        return;
+      }
+    } else {
+      const { data, error } = await supabase
+        .from("insumos")
+        .insert({
+          nome,
+          categoria: "embalagem",
+          unidade_base: "un",
+          estoque_minimo: estoqueMinimo,
+          ativo,
+        })
+        .select("id")
+        .single();
+      if (error || !data?.id) {
+        toast.error("Não foi possível cadastrar a embalagem.");
+        return;
+      }
+      insumoId = String(data.id);
+    }
+    setCatalogoEmbalagens(salvarCadastroEmbalagem({ insumoId, ...rascunho }));
+    void logAdmin(
+      cadastroEmEdicao?.id ? "embalagem_alterada" : "embalagem_criada",
+      nome,
+    );
+    toast.success("Cadastro de embalagem salvo.");
+    setCadastroAberto(false);
+    setCadastroEmEdicao(null);
     refresh();
   }
 
@@ -238,8 +358,341 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
   }
 
   const acaoCadastro = (
-    <Button type="button" className="erp-btn-gold" onClick={() => { setEditando(null); requestAnimationFrame(() => document.getElementById("cadastro-insumo-nome")?.focus()); }}><Plus size={16} aria-hidden />Cadastrar {nomeItem}</Button>
+    <Button type="button" className="erp-btn-gold" onClick={() => { if (embalagens) { setAbaEmbalagens("Cadastro"); abrirCadastroEmbalagem(); return; } setEditando(null); requestAnimationFrame(() => document.getElementById("cadastro-insumo-nome")?.focus()); }}><Plus size={16} aria-hidden />Cadastrar {nomeItem}</Button>
   );
+  const embalagensCatalogo = lista.map((item: any) => ({
+    insumo: item,
+    cadastro: catalogoEmbalagens[item.id] ?? cadastroPadrao(item.id),
+  }));
+  if (embalagens && abaEmbalagens === "Cadastro") {
+    return (
+      <div className="min-w-0 space-y-4 pb-24 e02-7-paleta">
+        <CabecalhoE02
+          icone={Package}
+          titulo="Embalagens"
+          descricao="Cadastro único de embalagens; o saldo físico fica no Estoque de Embalagens."
+          acoes={acaoCadastro}
+        />
+        <AbasE02
+          abas={["Cadastro", "Estoque"]}
+          ativa={abaEmbalagens}
+          ariaLabel="Seções de embalagens"
+          onSelecionar={(aba) => setAbaEmbalagens(aba as "Cadastro" | "Estoque")}
+        />
+        <div className="e02-7-kpis">
+          <IndicadorE02
+            icone={Package}
+            rotulo="Embalagens cadastradas"
+            valor={insumos && !isError ? embalagensCatalogo.length : "—"}
+            detalhe="Cadastro único e integrado"
+            tom="ouro"
+          />
+          <IndicadorE02
+            icone={CheckCircle2}
+            rotulo="Com capacidade definida"
+            valor={
+              insumos && !isError
+                ? embalagensCatalogo.filter(({ cadastro }) => cadastro.capacidade !== null).length
+                : "—"
+            }
+            detalhe="Capacidade em unidades"
+            tom="verde"
+          />
+          <IndicadorE02
+            icone={AlertTriangle}
+            rotulo="Capacidade a definir"
+            valor={
+              insumos && !isError
+                ? embalagensCatalogo.filter(({ cadastro }) => cadastro.capacidade === null).length
+                : "—"
+            }
+            detalhe="Não inventamos capacidade"
+            tom="vermelho"
+          />
+          <IndicadorE02
+            icone={ShoppingCart}
+            rotulo="Pedido em caixas de 50"
+            valor={
+              insumos && !isError
+                ? embalagensCatalogo.filter(({ cadastro }) => cadastro.pedidoEmCaixa50).length
+                : "—"
+            }
+            detalhe="Regra preservada no pedido"
+            tom="azul"
+          />
+        </div>
+        <PainelE02
+          icone={Package}
+          titulo={`Cadastro de embalagens (${embalagensCatalogo.length})`}
+          descricao="Capacidade, categorias vinculadas e regras operacionais. O saldo fica na aba Estoque."
+        >
+          <div className="e02-7-empilhado">
+            <BarraFiltrosE02>
+              <BuscaE02
+                valor={busca}
+                onChange={setBusca}
+                placeholder="Buscar embalagem…"
+                ariaLabel="Buscar embalagem"
+              />
+            </BarraFiltrosE02>
+            {isError && (
+              <p role="alert">
+                Falha ao consultar as embalagens.{" "}
+                <Button size="sm" variant="outline" onClick={() => void refetch()}>
+                  Tentar novamente
+                </Button>
+              </p>
+            )}
+            {isPending && <p role="status">Carregando embalagens…</p>}
+            {embalagensCatalogo.length ? (
+              <div className="e02-7-tabela-rolagem">
+                <table className="e02-7-tabela" style={{ minWidth: 820 }}>
+                  <thead>
+                    <tr>
+                      {["Embalagem", "Tipo", "Capacidade", "Categorias", "Regras", "Ações"].map(
+                        (coluna) => (
+                          <th key={coluna} scope="col">
+                            {coluna}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {embalagensCatalogo.map(({ insumo, cadastro }) => (
+                      <tr key={insumo.id}>
+                        <td>
+                          <div className="e02-7-nome">
+                            <span className="e02-7-avatar">
+                              <Package size={16} aria-hidden />
+                            </span>
+                            <div>
+                              <strong>{insumo.nome}</strong>
+                              <small>{insumo.ativo ? "Ativo" : "Inativo"}</small>
+                            </div>
+                          </div>
+                        </td>
+                        <td>{TIPOS_EMBALAGEM[cadastro.tipo]}</td>
+                        <td>
+                          {cadastro.capacidade === null ? (
+                            <span className="e02-7-ouro">A definir</span>
+                          ) : (
+                            <b>{cadastro.capacidade} un.</b>
+                          )}
+                        </td>
+                        <td className="e02-7-suave">
+                          {cadastro.categorias.length
+                            ? cadastro.categorias
+                                .map(
+                                  (categoria) =>
+                                    categoriasSaboresEstoque.find((item) => item.id === categoria)
+                                      ?.nome ?? categoria,
+                                )
+                                .join(", ")
+                            : "—"}
+                        </td>
+                        <td className="e02-7-suave">
+                          {[
+                            cadastro.pedidoEmCaixa50 ? "Pedido em caixas de 50" : null,
+                            cadastro.aceitaCongelados ? "Aceita congelados" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </td>
+                        <td>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="e02-7-btn e02-7-btn-mini"
+                            onClick={() => abrirCadastroEmbalagem(insumo)}
+                          >
+                            Editar cadastro
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              !isPending &&
+              !isError && (
+                <VazioE02>
+                  Nenhuma embalagem cadastrada. Nenhum cadastro é criado automaticamente; use
+                  “Cadastrar embalagem”.
+                </VazioE02>
+              )
+            )}
+          </div>
+        </PainelE02>
+        {cadastroAberto && (
+          <Dialog
+            open
+            onOpenChange={(aberto) => {
+              if (!aberto) {
+                setCadastroAberto(false);
+                setCadastroEmEdicao(null);
+              }
+            }}
+          >
+            <DialogContent className="e02-7-paleta max-h-[88vh] overflow-y-auto sm:max-w-xl">
+              <DialogHeader>
+                <DialogTitle>
+                  {cadastroEmEdicao ? `Editar ${cadastroEmEdicao.nome}` : "Cadastrar embalagem"}
+                </DialogTitle>
+                <DialogDescription>
+                  Cadastro único integrado ao Estoque de Embalagens. Capacidade e custos não são
+                  inventados.
+                </DialogDescription>
+              </DialogHeader>
+              <form
+                key={cadastroEmEdicao?.id ?? "nova-embalagem"}
+                onSubmit={salvarCadastroEmbalagemCompleto}
+                className="e02-7-form"
+              >
+                <div className="e02-7-form-grade">
+                  <div className="space-y-1">
+                    <Label>Nome *</Label>
+                    <Input name="nome" required defaultValue={cadastroEmEdicao?.nome ?? ""} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Tipo</Label>
+                    <select
+                      name="tipo"
+                      defaultValue={
+                        (cadastroEmEdicao &&
+                          catalogoEmbalagens[cadastroEmEdicao.id]?.tipo) ||
+                        "caixa_50"
+                      }
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    >
+                      {Object.entries(TIPOS_EMBALAGEM).map(([id, rotulo]) => (
+                        <option key={id} value={id}>
+                          {rotulo}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Capacidade (unidades)</Label>
+                    <Input
+                      name="capacidade"
+                      type="number"
+                      min={1}
+                      step={1}
+                      defaultValue={
+                        cadastroEmEdicao
+                          ? (catalogoEmbalagens[cadastroEmEdicao.id]?.capacidade ?? "")
+                          : ""
+                      }
+                      placeholder="A definir"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Estoque mínimo</Label>
+                    <Input
+                      name="estoque_minimo"
+                      type="number"
+                      min={0}
+                      step={1}
+                      defaultValue={cadastroEmEdicao?.estoque_minimo ?? 0}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      name="ativo"
+                      defaultChecked={cadastroEmEdicao?.ativo ?? true}
+                    />
+                    Ativo
+                  </label>
+                </div>
+                <fieldset className="space-y-2 rounded-lg border border-border p-3">
+                  <legend className="px-1 text-sm font-semibold">Categorias vinculadas</legend>
+                  <div className="e02-7-form-grade">
+                    {categoriasSaboresEstoque.map((categoria) => (
+                      <label key={categoria.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          name="categorias"
+                          value={categoria.id}
+                          defaultChecked={
+                            !!cadastroEmEdicao &&
+                            (catalogoEmbalagens[cadastroEmEdicao.id]?.categorias ?? []).includes(
+                              categoria.id,
+                            )
+                          }
+                        />
+                        {categoria.nome}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="space-y-2 rounded-lg border border-border p-3">
+                  <legend className="px-1 text-sm font-semibold">Regras</legend>
+                  <div className="e02-7-form-grade">
+                    <InterruptorE02
+                      rotulo="Pedido em caixas de 50"
+                      descricao="Preserva a regra de pedido fechado"
+                      checked={regrasEmbalagem.pedidoEmCaixa50}
+                      onChange={(valor) =>
+                        setRegrasEmbalagem((atual) => ({ ...atual, pedidoEmCaixa50: valor }))
+                      }
+                    />
+                    <InterruptorE02
+                      rotulo="Aceita congelados"
+                      descricao="Pode embalar itens congelados"
+                      checked={regrasEmbalagem.aceitaCongelados}
+                      onChange={(valor) =>
+                        setRegrasEmbalagem((atual) => ({ ...atual, aceitaCongelados: valor }))
+                      }
+                    />
+                  </div>
+                  <input
+                    type="hidden"
+                    name="pedidoEmCaixa50"
+                    value={regrasEmbalagem.pedidoEmCaixa50 ? "on" : ""}
+                  />
+                  <input
+                    type="hidden"
+                    name="aceitaCongelados"
+                    value={regrasEmbalagem.aceitaCongelados ? "on" : ""}
+                  />
+                </fieldset>
+                <div className="space-y-1">
+                  <Label>Observação</Label>
+                  <Input
+                    name="observacao"
+                    defaultValue={
+                      cadastroEmEdicao
+                        ? (catalogoEmbalagens[cadastroEmEdicao.id]?.observacao ?? "")
+                        : ""
+                    }
+                    placeholder="Opcional"
+                  />
+                </div>
+                <div className="e02-7-form-acoes e02-7-form-rodape">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setCadastroAberto(false);
+                      setCadastroEmEdicao(null);
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" className="e02-7-btn e02-7-btn-ouro">
+                    Salvar cadastro
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={embalagens ? "min-w-0 space-y-4 pb-24 e02-7-paleta" : "min-w-0 space-y-5 pb-24"}>
       {embalagens ? (
@@ -253,6 +706,14 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
         <PremiumPageHeader icone={Layers} titulo="Estoque de Insumos"
           subtitulo="Cadastro, saldos, entradas por compra, lotes e movimentações."
           acoes={acaoCadastro} />
+      )}
+      {embalagens && (
+        <AbasE02
+          abas={["Cadastro", "Estoque"]}
+          ativa={abaEmbalagens}
+          ariaLabel="Seções de embalagens"
+          onSelecionar={(aba) => setAbaEmbalagens(aba as "Cadastro" | "Estoque")}
+        />
       )}
       {embalagens ? (
         <div className="e02-7-kpis">
@@ -325,7 +786,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
                             </SeloE02>
                           </td>
                           <td>
-                            <Button size="sm" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => setEditando(i)}>
+                            <Button size="sm" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={() => { setAbaEmbalagens("Cadastro"); abrirCadastroEmbalagem(i); }}>
                               Editar
                             </Button>
                           </td>
@@ -403,6 +864,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
       </PremiumSection>
       )}
 
+      {!embalagens && (
       <PremiumSection icone={Plus} titulo={(editando?.id ? "Editar " : "Cadastrar ") + nomeItem}>
         <form onSubmit={salvar} className="mt-3 grid gap-3 sm:grid-cols-2" key={editando?.id ?? "novo"}>
           <div className="space-y-1"><Label htmlFor="cadastro-insumo-nome">Nome *</Label><Input id="cadastro-insumo-nome" name="nome" required defaultValue={editando?.nome ?? ""} /></div>
@@ -421,6 +883,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
           </div>
         </form>
       </PremiumSection>
+      )}
 
       {foco && (
         <>

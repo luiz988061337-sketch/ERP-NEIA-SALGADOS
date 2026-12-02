@@ -389,9 +389,31 @@
 .est-salgados-dialogo :is(input:read-only, input:disabled) {
   color: var(--a01-suave);
 }
+.est-dialog-saldo {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--a01-linha);
+  border-radius: 8px;
+  background: #101920;
+  font-size: 13px;
+  color: var(--a01-suave);
+}
+.est-dialog-saldo strong {
+  color: var(--a01-texto);
+}
+.est-dialog-alerta {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid #7d3a3f;
+  border-radius: 8px;
+  background: #2a1619;
+  color: #ff9aa1;
+  font-weight: 600;
+}
 .est-dialog-acoes {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 .est-dialog-acoes button,

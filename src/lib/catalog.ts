@@ -94,6 +94,9 @@ export function isPromoAtiva(
   hoje = new Date(),
 ): boolean {
   if (p.preco_promocional == null) return false;
+  // Preço promocional zerado/negativo/não numérico não é promoção válida.
+  const promo = Number(p.preco_promocional);
+  if (!Number.isFinite(promo) || promo <= 0) return false;
   if (p.promo_ativo === false) return false;
   const ini = p.promo_inicio ? new Date(p.promo_inicio) : null;
   const fim = p.promo_fim ? new Date(p.promo_fim) : null;
@@ -103,7 +106,11 @@ export function isPromoAtiva(
 }
 
 export function precoFinal(p: Produto): number {
-  return Number(p.preco_promocional ?? p.preco);
+  const cheio = Number(p.preco);
+  const promo = Number(p.preco_promocional);
+  // Só aplica promoção quando ela é um desconto real e positivo.
+  if (Number.isFinite(promo) && promo > 0 && (cheio <= 0 || promo < cheio)) return promo;
+  return cheio;
 }
 
 export function useCategorias(ativo = true) {

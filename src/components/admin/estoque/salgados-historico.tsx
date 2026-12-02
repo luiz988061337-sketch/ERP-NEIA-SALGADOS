@@ -32,6 +32,26 @@ const dataHora = new Intl.DateTimeFormat("pt-BR", {
   timeStyle: "short",
   timeZone: "America/Sao_Paulo",
 });
+/** Data de Brasília no formato aaaa-mm-dd, sem depender do fuso do navegador. */
+function dataBrasilia(offsetDias = 0) {
+  const agora = new Date();
+  agora.setDate(agora.getDate() + offsetDias);
+  return agora.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+/** Identificação visual por tipo de movimento. */
+const tomOperacao: Record<string, "verde" | "vermelho" | "ouro" | "azul" | "cinza"> = {
+  entrada_manual: "verde",
+  entrada_producao: "verde",
+  perda: "vermelho",
+  vencimento: "vermelho",
+  ajuste: "ouro",
+  venda: "azul",
+  reserva: "azul",
+  liberacao: "cinza",
+  cancelamento: "cinza",
+  devolucao: "cinza",
+  degustacao: "cinza",
+};
 
 export function HistoricoSalgados({
   produtos,
@@ -52,6 +72,7 @@ export function HistoricoSalgados({
   const [responsavel, setResponsavel] = useState("");
   const [inicio, setInicio] = useState("");
   const [fim, setFim] = useState("");
+  const [atalho, setAtalho] = useState<"hoje" | "7" | "30" | "personalizado" | "">("");
   const [pagina, setPagina] = useState(0);
   const [movimentoId, setMovimentoId] = useState<string>();
   const ids = sabor ? [sabor] : produtos.map((p) => p.id);
@@ -122,6 +143,14 @@ export function HistoricoSalgados({
       setPagina(0);
       setter(event.target.value);
     };
+  const aplicarAtalho = (tipo: "hoje" | "7" | "30" | "personalizado") => {
+    setPagina(0);
+    setAtalho(tipo);
+    if (tipo === "personalizado") return;
+    const dias = tipo === "hoje" ? 0 : tipo === "7" ? -6 : -29;
+    setInicio(dataBrasilia(dias));
+    setFim(dataBrasilia(0));
+  };
   const listagem = (
     <div className="e02-7-empilhado">
       <BarraFiltrosE02>
@@ -160,10 +189,47 @@ export function HistoricoSalgados({
           <input value={responsavel} onChange={alterar(setResponsavel)} />
         </CampoE02>
         <CampoE02 rotulo="De">
-          <input type="date" value={inicio} onChange={alterar(setInicio)} />
+          <input
+            type="date"
+            value={inicio}
+            onChange={(event) => {
+              alterar(setInicio)(event);
+              setAtalho("personalizado");
+            }}
+          />
         </CampoE02>
         <CampoE02 rotulo="Até">
-          <input type="date" value={fim} onChange={alterar(setFim)} />
+          <input
+            type="date"
+            value={fim}
+            onChange={(event) => {
+              alterar(setFim)(event);
+              setAtalho("personalizado");
+            }}
+          />
+        </CampoE02>
+        <CampoE02 rotulo="Período rápido">
+          <div className="e02-7-atalhos-periodo">
+            {(
+              [
+                ["hoje", "Hoje"],
+                ["7", "7 dias"],
+                ["30", "30 dias"],
+                ["personalizado", "Personalizado"],
+              ] as const
+            ).map(([id, rotulo]) => (
+              <button
+                key={id}
+                type="button"
+                className="e02-7-btn e02-7-btn-mini"
+                data-ativo={atalho === id ? "true" : undefined}
+                aria-pressed={atalho === id}
+                onClick={() => aplicarAtalho(id)}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
         </CampoE02>
       </BarraFiltrosE02>
       {invalido && (
@@ -232,7 +298,11 @@ export function HistoricoSalgados({
                       {produtos.find((p) => p.id === m.produto_id)?.nome ?? "Sabor indisponível"}
                     </td>
                     <td>{m.lotes?.codigo ?? "—"}</td>
-                    <td>{operacoes[m.tipo] ?? m.tipo}</td>
+                    <td>
+                      <SeloE02 tom={tomOperacao[m.tipo] ?? "cinza"}>
+                        {operacoes[m.tipo] ?? m.tipo}
+                      </SeloE02>
+                    </td>
                     <td>{m.quantidade}</td>
                     <td>
                       {m.saldo_anterior} → {m.saldo_posterior}
@@ -289,6 +359,10 @@ export function HistoricoSalgados({
       ? registrosPagina.reduce((total, movimento) => total + Math.abs(movimento.quantidade), 0)
       : undefined;
   const ultimo = registrosPagina[0];
+  const responsaveis = new Set(
+    registrosPagina.flatMap((movimento) => (movimento.usuario_id ? [movimento.usuario_id] : [])),
+  ).size;
+  const tipos = new Set(registrosPagina.map((movimento) => movimento.tipo)).size;
   return (
     <div className="e02-7-empilhado">
       <div className="visual-v01-cards e02-7-kpis">
@@ -325,9 +399,13 @@ export function HistoricoSalgados({
         />
         <IndicadorE02
           icone={ClipboardList}
-          rotulo="Página consultada"
-          valor={pagina + 1}
-          detalhe="Até 25 eventos por página"
+          rotulo="Responsáveis nesta página"
+          valor={pronto ? responsaveis : "—"}
+          detalhe={
+            pronto
+              ? `${tipos} ${tipos === 1 ? "tipo de operação" : "tipos de operação"}`
+              : "Aguardando consulta"
+          }
           tom="cinza"
         />
       </div>

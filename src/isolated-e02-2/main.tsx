@@ -102,6 +102,7 @@ salvarConfiguracaoProduto({
   vendaCongelada: true,
   disponivelPdv: true,
   disponivelCardapio: true,
+  precoMonte50: null,
   precoSabor50: null,
   precoCongelado: 1.1,
 });

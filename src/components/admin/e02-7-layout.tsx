@@ -1,6 +1,7 @@
 import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import "./e02-7-layout.css";
 
 /**
@@ -272,6 +273,35 @@ export function MiniIndicadorE02({
         <b>{valor}</b>
         {detalhe && <small>{detalhe}</small>}
       </div>
+    </div>
+  );
+}
+
+export function InterruptorE02({
+  rotulo,
+  descricao,
+  checked,
+  onChange,
+  disabled,
+}: {
+  rotulo: string;
+  descricao?: ReactNode;
+  checked: boolean;
+  onChange: (valor: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className={"e02-7-interruptor" + (disabled ? " e02-7-interruptor-desativado" : "")}>
+      <span className="e02-7-interruptor-texto">
+        <b>{rotulo}</b>
+        {descricao ? <small>{descricao}</small> : null}
+      </span>
+      <Switch
+        aria-label={rotulo}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }

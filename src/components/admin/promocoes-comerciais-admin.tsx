@@ -41,12 +41,16 @@ type ProdutoPromocao = {
   disponivel?: boolean | null;
 };
 
-type SituacaoPromocao = "ativa" | "fora" | "inativa" | "sem-preco" | "indisponivel";
+type SituacaoPromocao = "ativa" | "fora" | "inativa" | "sem-preco" | "invalida" | "indisponivel";
 
 function situacaoPromocao(produto: ProdutoPromocao): SituacaoPromocao {
   if (produto.promo_ativo === false) return "inativa";
   if (produto.disponivel === false) return "indisponivel";
   if (produto.preco_promocional == null) return "sem-preco";
+  const promo = Number(produto.preco_promocional);
+  const cheio = Number(produto.preco);
+  // Preço zerado, negativo ou que não representa desconto não é promoção válida.
+  if (!Number.isFinite(promo) || promo <= 0 || (cheio > 0 && promo >= cheio)) return "invalida";
   return isPromoAtiva(produto) ? "ativa" : "fora";
 }
 
@@ -55,6 +59,7 @@ const ROTULO_SITUACAO: Record<SituacaoPromocao, string> = {
   fora: "Fora do período",
   inativa: "Promoção inativa",
   "sem-preco": "Sem preço promocional",
+  invalida: "Preço promocional inválido",
   indisponivel: "Produto indisponível",
 };
 
@@ -63,6 +68,7 @@ const TOM_SITUACAO: Record<SituacaoPromocao, "verde" | "ouro" | "cinza" | "verme
   fora: "ouro",
   inativa: "cinza",
   "sem-preco": "cinza",
+  invalida: "vermelho",
   indisponivel: "vermelho",
 };
 
@@ -92,23 +98,44 @@ export function PromocoesComerciaisAdmin({
   const paginacao = usePaginacao(filtrados, 10);
 
   const ativas = produtos.filter((produto) => situacaoPromocao(produto) === "ativa").length;
-  const configuradas = produtos.filter((produto) => produto.preco_promocional != null).length;
+  const configuradas = produtos.filter(
+    (produto) =>
+      produto.preco_promocional != null && situacaoPromocao(produto) !== "invalida",
+  ).length;
   const fora = produtos.filter((produto) => situacaoPromocao(produto) === "fora").length;
-  const semPromocao = produtos.length - configuradas;
+  const invalidas = produtos.filter((produto) => situacaoPromocao(produto) === "invalida").length;
+  const semPromocao = produtos.length - configuradas - invalidas;
 
   async function salvar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (!editando) return;
     const dados = new FormData(evento.currentTarget);
+    const precoPromocional = dados.get("preco_promocional")
+      ? Number(dados.get("preco_promocional"))
+      : null;
+    const precoCheio = Number(editando.preco);
+    if (
+      precoPromocional !== null &&
+      (!Number.isFinite(precoPromocional) ||
+        precoPromocional <= 0 ||
+        (precoCheio > 0 && precoPromocional >= precoCheio))
+    ) {
+      toast.error("Informe um preço promocional positivo e menor que o preço cheio.");
+      return;
+    }
+    const inicio = String(dados.get("promo_inicio") ?? "") || null;
+    const fim = String(dados.get("promo_fim") ?? "") || null;
+    if (inicio && fim && inicio > fim) {
+      toast.error("O início da promoção deve ser anterior ao fim.");
+      return;
+    }
     setSalvando(true);
     const { error } = await supabase
       .from("produtos")
       .update({
-        preco_promocional: dados.get("preco_promocional")
-          ? Number(dados.get("preco_promocional"))
-          : null,
-        promo_inicio: String(dados.get("promo_inicio") ?? "") || null,
-        promo_fim: String(dados.get("promo_fim") ?? "") || null,
+        preco_promocional: precoPromocional,
+        promo_inicio: inicio,
+        promo_fim: fim,
         promo_ativo: dados.get("promo_ativo") === "on",
       })
       .eq("id", editando.id);
@@ -134,10 +161,17 @@ export function PromocoesComerciaisAdmin({
         />
         <IndicadorE02
           icone={CheckCircle2}
-          rotulo="Com preço promocional"
+          rotulo="Com preço promocional válido"
           valor={configuradas}
           detalhe={`${produtos.length} produtos no catálogo`}
           tom="ouro"
+        />
+        <IndicadorE02
+          icone={TriangleAlert}
+          rotulo="Preço promocional inválido"
+          valor={invalidas}
+          detalhe="Zerado, negativo ou sem desconto"
+          tom="vermelho"
         />
         <IndicadorE02
           icone={CalendarClock}
@@ -182,6 +216,7 @@ export function PromocoesComerciaisAdmin({
                   <option value="fora">Fora do período</option>
                   <option value="inativa">Promoção inativa</option>
                   <option value="sem-preco">Sem preço promocional</option>
+                  <option value="invalida">Preço promocional inválido</option>
                   <option value="indisponivel">Produto indisponível</option>
                 </SelectE02>
               </CampoE02>
@@ -231,7 +266,13 @@ export function PromocoesComerciaisAdmin({
                             <td className="num">{brl(produto.preco)}</td>
                             <td className="num">
                               {produto.preco_promocional ? (
-                                <b className="e02-7-verde">{brl(produto.preco_promocional)}</b>
+                                situacao === "invalida" ? (
+                                  <b className="e02-7-vermelho">
+                                    {brl(produto.preco_promocional)}
+                                  </b>
+                                ) : (
+                                  <b className="e02-7-verde">{brl(produto.preco_promocional)}</b>
+                                )
                               ) : (
                                 <span className="e02-7-suave">—</span>
                               )}
@@ -335,10 +376,13 @@ export function PromocoesComerciaisAdmin({
                     <Input
                       name="preco_promocional"
                       type="number"
-                      min={0}
+                      min={0.01}
                       step="0.01"
                       defaultValue={editando.preco_promocional ?? ""}
                     />
+                    <small className="e02-7-suave">
+                      Deve ser positivo e menor que o preço cheio ({brl(editando.preco)}).
+                    </small>
                   </label>
                   <label>
                     <span>Início</span>

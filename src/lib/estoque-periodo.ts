@@ -32,6 +32,7 @@ export function calcularEstoquePeriodo(params: {
       saldoPeriodo: null,
       disponivelReal: null,
       necessidadeFabricacao: null,
+      reservasFuturas: null,
       compromissosPeriodo: [],
       compromissosAntes: [],
     };
@@ -41,6 +42,9 @@ export function calcularEstoquePeriodo(params: {
     (item) => item.pendente > 0 && item.data >= inicio && item.data < fim,
   );
   const anteriores = params.compromissos.filter((item) => item.pendente > 0 && item.data < inicio);
+  // Reservas posteriores ao período continuam protegidas e não entram no saldo,
+  // mas precisam ficar visíveis para não serem confundidas com disponibilidade.
+  const futuras = params.compromissos.filter((item) => item.pendente > 0 && item.data >= fim);
   const reservasPeriodo = emPeriodo.reduce((soma, item) => soma + item.pendente, 0);
   const saldoPeriodo = params.fisico - reservasPeriodo;
   const margem = Math.max(0, Math.trunc(params.margem ?? 100));
@@ -52,6 +56,7 @@ export function calcularEstoquePeriodo(params: {
     // Nunca libera reservas futuras nem trata saldo do período como disponível.
     disponivelReal: params.disponivelReal,
     necessidadeFabricacao: Math.max(0, margem - saldoPeriodo),
+    reservasFuturas: futuras.reduce((soma, item) => soma + item.pendente, 0),
     compromissosPeriodo: emPeriodo,
     compromissosAntes: anteriores,
   };

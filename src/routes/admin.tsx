@@ -93,13 +93,16 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { BlocoVisual, CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import {
   AbasE02,
+  AvisoE02,
   BarraFiltrosE02,
   BuscaE02,
   CabecalhoE02,
   CampoE02,
   DetalheCabecalhoE02,
   IndicadorE02,
+  InterruptorE02,
   ListaInfoE02,
+  MiniIndicadorE02,
   PaginacaoE02,
   PainelE02,
   SecaoDetalheE02,
@@ -120,14 +123,17 @@ import type { ComboCadastro, SaborParaCombo } from "@/lib/combo-cadastro";
 import {
   saboresEstoque as catalogoSabores,
   categoriasProdutosSalgados,
+  categoriaSaborPorSlug,
   normalizarNomeSabor,
 } from "@/lib/catalogo-sabores-estoque";
 import {
+  carregarConfiguracaoModalidades,
   carregarConfiguracoesProdutos,
   configuracaoProdutoPadrao,
   salvarConfiguracaoProduto,
   type ConfiguracaoComercialProduto,
 } from "@/lib/configuracao-comercial";
+import { PRECOS_REFERENCIA_POR_CATEGORIA_SABOR } from "@/lib/pdv-modalidades";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import {
   carregarCombosLocais,
@@ -1629,14 +1635,80 @@ function ProdutosAdmin({
     useState<ConfiguracaoComercialProduto>(() => configuracaoProdutoPadrao(""));
   const [imagemFormUrl, setImagemFormUrl] = useState("");
   const [enviandoImagemProduto, setEnviandoImagemProduto] = useState(false);
+  const [disponivelForm, setDisponivelForm] = useState(true);
+  const [destaqueForm, setDestaqueForm] = useState(false);
   const termo = (foco || busca).trim().toLowerCase();
-  const emMultiplos = (produto: { tipo_venda?: string | null }) =>
-    (produto.tipo_venda ?? "combo_50") === "combo_50";
-  /**
-   * E02.7 — rótulo derivado das modalidades reais de venda (Admin/PDV/cardápio).
-   * `tipo_venda` continua como fallback legado para produtos ainda não configurados.
-   */
   const configuracoesProdutos = useMemo(() => carregarConfiguracoesProdutos(), [produtos]);
+  /** Padroniza a exibição sem alterar o nome persistido. */
+  const nomeExibicao = (nome: unknown) => {
+    const texto = String(nome ?? "").trim();
+    if (!texto) return "—";
+    return texto
+      .split(/\s+/)
+      .map((palavra, indice) =>
+        indice > 0 && /^(de|da|do|das|dos|com|e)$/.test(palavra)
+          ? palavra
+          : palavra.charAt(0).toLocaleUpperCase("pt-BR") + palavra.slice(1),
+      )
+      .join(" ");
+  };
+  const referenciasModalidades = useMemo(() => carregarConfiguracaoModalidades(), []);
+  const categoriaSaborProduto = (produto: { categorias?: { slug?: string | null } | null }) =>
+    categoriaSaborPorSlug(String(produto.categorias?.slug ?? ""));
+  const ehSalgadoCategoria = (produto: { categorias?: { slug?: string | null } | null }) =>
+    categoriaSaborProduto(produto) !== null;
+  /**
+   * E02.7.2 — a modalidade exibida vem das modalidades efetivamente configuradas.
+   * `tipo_venda` permanece apenas como fallback legado de produto não configurado.
+   */
+  const emMultiplos = (produto: {
+    id?: string;
+    tipo_venda?: string | null;
+    categorias?: { slug?: string | null } | null;
+  }) => {
+    const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
+    if (config) return config.monteCombo || config.vendaSabor50;
+    return (produto.tipo_venda ?? "combo_50") === "combo_50";
+  };
+  /** Ativo no cadastro e liberado em ao menos um canal de venda. */
+  const disponivelEfetivo = (produto: { id?: string; disponivel?: boolean | null }) => {
+    if (!produto.disponivel) return false;
+    const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
+    return !config || config.disponivelPdv || config.disponivelCardapio;
+  };
+  const preco50Sabor = (produto: { id?: string; categorias?: { slug?: string | null } | null }) => {
+    const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
+    const categoria = categoriaSaborProduto(produto);
+    const referencia = categoria
+      ? (referenciasModalidades.vendaSabor50[categoria] ??
+        referenciasModalidades.monteCombo[categoria])
+      : null;
+    return config?.precoSabor50 ?? config?.precoMonte50 ?? referencia ?? null;
+  };
+  /** Preço da porção de 50 no Monte seu Combo, com herança da categoria. */
+  const preco50Monte = (produto: { id?: string; categorias?: { slug?: string | null } | null }) => {
+    const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
+    const categoria = categoriaSaborProduto(produto);
+    const referencia = categoria
+      ? (referenciasModalidades.monteCombo[categoria] ??
+        referenciasModalidades.vendaSabor50[categoria])
+      : null;
+    return config?.precoMonte50 ?? referencia ?? null;
+  };
+  /**
+   * Salgado preparado não tem preço unitário comercial: o valor legado de
+   * R$ 0,85 é custo/registro antigo e não pode aparecer como preço de venda.
+   */
+  const precoComercial = (produto: {
+    id?: string;
+    preco?: unknown;
+    preco_promocional?: unknown;
+    categorias?: { slug?: string | null } | null;
+  }) => {
+    if (ehSalgadoCategoria(produto)) return preco50Sabor(produto);
+    const valor = Number(produto.preco_promocional ?? produto.preco);
+    return Number.isFinite(valor) && valor > 0 ? valor : null;
+  };
   const nomeModalidade = (produto: { id: string; tipo_venda?: string | null; nome?: string }) => {
     const config = configuracoesProdutos[produto.id];
     const legado = emMultiplos(produto) ? "Múltiplos de 50" : "Unidade";
@@ -1650,9 +1722,10 @@ function ProdutosAdmin({
   };
   const visiveis = produtos.filter((p) =>
     String(p.nome ?? "").toLowerCase().includes(termo) &&
-    (situacao === "todas" || !!p.disponivel === (situacao === "ativo")) &&
+    (situacao === "todas" ||
+      (situacao === "ativo" ? disponivelEfetivo(p) : !disponivelEfetivo(p))) &&
     (categoria === "todas" || p.categoria_id === categoria) &&
-    (modalidade === "todas" || (p.tipo_venda ?? "combo_50") === modalidade),
+    (modalidade === "todas" || (emMultiplos(p) ? "combo_50" : "unidade") === modalidade),
   );
   /** Sugestões nominalmente conferidas; exigem clique explícito do operador. */
   const sugestoesPendentes = useMemo(
@@ -1676,6 +1749,14 @@ function ProdutosAdmin({
     [produtos, sabores],
   );
   const detalhe = editando ?? visiveis.find((p) => p.id === produtoSelecionado) ?? visiveis[0];
+  const categoriaSaborDetalhe = detalhe ? categoriaSaborProduto(detalhe) : null;
+  const vinculadoDetalhe = !!detalhe && sabores.some((sabor) => sabor.produto_id === detalhe.id);
+  const precoDetalhe = detalhe ? precoComercial(detalhe) : null;
+  const precoMonteDetalhe = detalhe ? preco50Monte(detalhe) : null;
+  const precoSaborDetalhe = detalhe
+    ? (configuracoesProdutos[detalhe.id]?.precoSabor50 ?? precoDetalhe)
+    : null;
+  const configDetalhe = detalhe ? configuracoesProdutos[detalhe.id] : undefined;
   const categoriaForm = categorias.find((item) => item.id === (categoriaFormId || editando?.categoria_id || categorias[0]?.id));
   const slugCategoriaForm = String(categoriaForm?.slug ?? "").toLowerCase();
   const ehSalgadoForm = !!saborFormChave || (
@@ -1683,6 +1764,27 @@ function ProdutosAdmin({
     !slugCategoriaForm.includes("bebida") &&
     !slugCategoriaForm.includes("refrigerante")
   );
+  const categoriaSaborForm = categoriaSaborPorSlug(slugCategoriaForm);
+  const referenciaPrecoForm = categoriaSaborForm
+    ? {
+        monte: referenciasModalidades.monteCombo[categoriaSaborForm],
+        sabor50: referenciasModalidades.vendaSabor50[categoriaSaborForm],
+        congelado: referenciasModalidades.congelados[categoriaSaborForm],
+      }
+    : { monte: null, sabor50: null, congelado: null };
+  /** Rótulo coerente com o processo real da categoria/modalidade. */
+  const rotuloTempo = !ehSalgadoForm
+    ? "Tempo de preparo (seg)"
+    : slugCategoriaForm.includes("congel") ||
+        (configComercialForm.vendaCongelada &&
+          !configComercialForm.monteCombo &&
+          !configComercialForm.vendaSabor50)
+      ? "Tempo de finalização do congelado (seg)"
+      : slugCategoriaForm.includes("assa") ||
+          slugCategoriaForm.includes("empada") ||
+          slugCategoriaForm.includes("pizza")
+        ? "Tempo de forno 50 un (seg)"
+        : "Fritura 50 un (seg)";
 
   useEffect(() => {
     if (!novo && !editando) return;
@@ -1692,14 +1794,23 @@ function ProdutosAdmin({
     setSaborFormChave(sabores.find((sabor) => sabor.produto_id === produtoId)?.chave ?? "");
     setCategoriaFormId(String(editando?.categoria_id ?? categorias[0]?.id ?? ""));
     setImagemFormUrl(String(editando?.imagem_url ?? ""));
+    setDisponivelForm(editando?.disponivel ?? true);
+    setDestaqueForm(editando?.destaque ?? false);
   }, [editando, novo, categorias, sabores]);
 
-  const ativos = produtos.filter((p) => p.disponivel).length;
+  const ativos = produtos.filter(disponivelEfetivo).length;
+  const semVinculo = produtos.filter(
+    (p) => ehSalgadoCategoria(p) && !sabores.some((sabor) => sabor.produto_id === p.id),
+  ).length;
+  const semPreco = produtos.filter((p) => precoComercial(p) === null).length;
+  const semEstoque = produtos.filter(
+    (p) => !ehSalgadoCategoria(p) && (p.estoque === null || p.estoque === undefined),
+  ).length;
   const metricas = [
     { icone: Package, label: "Produtos cadastrados", valor: produtos.length, tom: "ouro" as const, detalhe: "Catálogo comercial completo" },
-    { icone: ClipboardList, label: "Em múltiplos de 50", valor: produtos.filter(emMultiplos).length, tom: "azul" as const, detalhe: "Composição por porção" },
-    { icone: CheckCircle2, label: "Disponíveis", valor: ativos, tom: "verde" as const, detalhe: "Liberados para venda" },
-    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos, tom: "vermelho" as const, detalhe: "Fora dos canais de venda" },
+    { icone: ClipboardList, label: "Em múltiplos de 50", valor: produtos.filter(emMultiplos).length, tom: "azul" as const, detalhe: "Modalidades configuradas" },
+    { icone: CheckCircle2, label: "Disponíveis", valor: ativos, tom: "verde" as const, detalhe: "Ativo e liberado em ao menos um canal" },
+    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos, tom: "vermelho" as const, detalhe: "Inativo ou fora dos canais" },
   ];
   const paginacaoProdutos = usePaginacao(visiveis, 10);
   const [buscaSabor, setBuscaSabor] = useState("");
@@ -1944,6 +2055,33 @@ function ProdutosAdmin({
             />
           ))}
         </div>
+      )}
+      {abaCatalogo === "Produtos" && !carregando && !erro && (
+        <PainelE02
+          icone={TriangleAlert}
+          titulo="Conferência do catálogo"
+          descricao="Cada situação é contada separadamente; não são a mesma pendência."
+        >
+          <div className="e02-7-minis" data-testid="produtos-pendencias">
+            <MiniIndicadorE02
+              rotulo="Ativos no cadastro"
+              valor={produtos.filter((p) => p.disponivel).length}
+              tom="verde"
+            />
+            <MiniIndicadorE02
+              rotulo="Fora de venda"
+              valor={produtos.length - ativos}
+              tom="vermelho"
+            />
+            <MiniIndicadorE02 rotulo="Sem preço comercial" valor={semPreco} tom="ouro" />
+            <MiniIndicadorE02 rotulo="Sem vínculo de estoque" valor={semVinculo} tom="azul" />
+            <MiniIndicadorE02
+              rotulo="Sem estoque cadastrado"
+              valor={semEstoque}
+              tom="cinza"
+            />
+          </div>
+        </PainelE02>
       )}
       {(abaCatalogo === "Montar Combo" || abaCatalogo === "Combos Prontos") && (
         <CadastroCombosAdmin
@@ -2204,153 +2342,345 @@ function ProdutosAdmin({
         <form
           key={editando?.id ?? "novo"}
           onSubmit={(e) => salvar(e, editando?.id)}
-          className="e02-7-form grid gap-3 sm:grid-cols-2"
+          className="e02-7-form"
         >
-          <div className="space-y-1">
-            <Label>Nome</Label>
-            <Input name="nome" defaultValue={editando?.nome ?? ""} required />
+          {/* Identificação: fotografia, nome, categoria e vínculo oficial. */}
+          <div className="e02-7-form-grade">
+            <div className="space-y-2">
+              <Label>Fotografia</Label>
+              <input type="hidden" name="imagem_url" value={imagemFormUrl} />
+              <div className="flex flex-wrap items-start gap-3">
+                {imagemFormUrl ? (
+                  <img
+                    src={imagemFormUrl}
+                    alt="Fotografia atual do produto"
+                    className="h-24 w-28 rounded-md border border-border object-cover"
+                  />
+                ) : (
+                  <span
+                    className="e02-7-avatar"
+                    style={{ width: 96, height: 96 }}
+                    aria-label="Sem fotografia"
+                  >
+                    <Package size={30} aria-hidden />
+                  </span>
+                )}
+                <div className="grid min-w-[220px] flex-1 gap-2">
+                  <Input
+                    aria-label="Selecionar fotografia do computador"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    disabled={enviandoImagemProduto}
+                    onChange={selecionarFotoProduto}
+                  />
+                  <Input
+                    aria-label="URL da fotografia"
+                    value={imagemFormUrl}
+                    onChange={(e) => setImagemFormUrl(e.target.value)}
+                    placeholder="URL existente (opcional)"
+                  />
+                  <small className="text-xs text-muted-foreground">
+                    {enviandoImagemProduto
+                      ? "Preparando a imagem…"
+                      : "JPG, PNG, WebP ou AVIF de até 12 MB."}
+                  </small>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label>Nome</Label>
+                <Input name="nome" defaultValue={editando?.nome ?? ""} required />
+              </div>
+              <div className="space-y-1">
+                <Label>Categoria</Label>
+                <select
+                  name="categoria_id"
+                  value={categoriaFormId || editando?.categoria_id || categorias[0]?.id || ""}
+                  onChange={(e) => setCategoriaFormId(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {categorias.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label>Vínculo com sabor oficial (manual)</Label>
+                <select
+                  name="sabor_chave"
+                  aria-label="Vínculo com sabor oficial"
+                  value={saborFormChave}
+                  onChange={(e) => setSaborFormChave(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Sem vínculo</option>
+                  {sabores.map((sabor) => (
+                    <option key={sabor.chave} value={sabor.chave}>
+                      {sabor.nome} · {sabor.categoria}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  Identidade por chave canônica. Nenhum vínculo é criado automaticamente.
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label>Categoria</Label>
-            <select
-              name="categoria_id"
-              value={categoriaFormId || editando?.categoria_id || categorias[0]?.id || ""}
-              onChange={(e) => setCategoriaFormId(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-            >
-              {categorias.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <Label>Descrição</Label>
-            <Textarea name="descricao" defaultValue={editando?.descricao ?? ""} />
-          </div>
+
+          <fieldset
+            className="space-y-3 rounded-lg border border-border p-3"
+            data-testid="configuracao-comercial-produto"
+          >
+            <legend className="px-1 text-sm font-semibold">Modalidades</legend>
+            <div className="e02-7-form-grade">
+              <InterruptorE02
+                rotulo="Participa do Monte seu Combo"
+                descricao="Porção de 50 montada pelo cliente"
+                checked={configComercialForm.monteCombo}
+                onChange={(valor) =>
+                  setConfigComercialForm((atual) => ({ ...atual, monteCombo: valor }))
+                }
+              />
+              <InterruptorE02
+                rotulo="Venda por sabor (50)"
+                descricao="Porção fechada de 50 unidades"
+                checked={configComercialForm.vendaSabor50}
+                onChange={(valor) =>
+                  setConfigComercialForm((atual) => ({ ...atual, vendaSabor50: valor }))
+                }
+              />
+              <InterruptorE02
+                rotulo="Venda congelada por unidade"
+                descricao="Unidade avulsa, sem preparo"
+                checked={configComercialForm.vendaCongelada}
+                onChange={(valor) =>
+                  setConfigComercialForm((atual) => ({ ...atual, vendaCongelada: valor }))
+                }
+              />
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-3 rounded-lg border border-border p-3">
+            <legend className="px-1 text-sm font-semibold">Preços por modalidade</legend>
+            <p className="text-xs text-muted-foreground">
+              Exceção vazia herda o padrão da categoria. Nenhum valor é gravado automaticamente.
+            </p>
+            <div className="e02-7-form-grade">
+              <div className="space-y-1">
+                <Label>Por 50 · Monte seu Combo</Label>
+                <Input
+                  aria-label="Preço por 50 no Monte seu Combo"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={configComercialForm.precoMonte50 ?? ""}
+                  onChange={(e) =>
+                    setConfigComercialForm((atual) => ({
+                      ...atual,
+                      precoMonte50: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                  placeholder={
+                    referenciaPrecoForm.monte === null
+                      ? "Sem padrão de categoria"
+                      : `Herda ${brl(referenciaPrecoForm.monte)}`
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Por 50 · venda por sabor</Label>
+                <Input
+                  aria-label="Preço por 50 na venda por sabor"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={configComercialForm.precoSabor50 ?? ""}
+                  onChange={(e) =>
+                    setConfigComercialForm((atual) => ({
+                      ...atual,
+                      precoSabor50: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                  placeholder={
+                    referenciaPrecoForm.sabor50 === null
+                      ? "Sem padrão de categoria"
+                      : `Herda ${brl(referenciaPrecoForm.sabor50)}`
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Unitário congelado</Label>
+                <Input
+                  aria-label="Preço por unidade congelada"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={configComercialForm.precoCongelado ?? ""}
+                  onChange={(e) =>
+                    setConfigComercialForm((atual) => ({
+                      ...atual,
+                      precoCongelado: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                  placeholder={
+                    referenciaPrecoForm.congelado === null
+                      ? "Sem preço congelado configurado"
+                      : `Herda ${brl(referenciaPrecoForm.congelado)}`
+                  }
+                />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-3 rounded-lg border border-border p-3">
+            <legend className="px-1 text-sm font-semibold">Canais e situação</legend>
+            <div className="e02-7-form-grade">
+              <InterruptorE02
+                rotulo="Disponível no PDV"
+                checked={configComercialForm.disponivelPdv}
+                onChange={(valor) =>
+                  setConfigComercialForm((atual) => ({ ...atual, disponivelPdv: valor }))
+                }
+              />
+              <InterruptorE02
+                rotulo="Disponível no cardápio digital"
+                checked={configComercialForm.disponivelCardapio}
+                onChange={(valor) =>
+                  setConfigComercialForm((atual) => ({ ...atual, disponivelCardapio: valor }))
+                }
+              />
+              <InterruptorE02
+                rotulo="Produto ativo"
+                descricao="Desligue para retirar de todos os canais"
+                checked={disponivelForm}
+                onChange={setDisponivelForm}
+              />
+              <InterruptorE02
+                rotulo="Destaque (Mais pedidos)"
+                checked={destaqueForm}
+                onChange={setDestaqueForm}
+              />
+            </div>
+            <input type="hidden" name="disponivel" value={disponivelForm ? "on" : ""} />
+            <input type="hidden" name="destaque" value={destaqueForm ? "on" : ""} />
+          </fieldset>
+
           {ehSalgadoForm ? (
             <>
               <input type="hidden" name="preco" value={Number(editando?.preco ?? 0)} />
               <input type="hidden" name="tipo_venda" value={editando?.tipo_venda ?? "combo_50"} />
             </>
           ) : (
-            <>
+            <div className="e02-7-form-grade">
               <div className="space-y-1">
                 <Label>Preço por unidade</Label>
-                <Input name="preco" type="number" min={0} step="0.01" defaultValue={editando?.preco ?? ""} required />
+                <Input
+                  name="preco"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  defaultValue={editando?.preco ?? ""}
+                  required
+                />
               </div>
               <div className="space-y-1">
                 <Label>Tipo de venda</Label>
-                <select name="tipo_venda" defaultValue={editando?.tipo_venda ?? "unidade"} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <select
+                  name="tipo_venda"
+                  defaultValue={editando?.tipo_venda ?? "unidade"}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
                   <option value="unidade">Venda por unidade</option>
                   <option value="combo_50">Porção de 50</option>
                 </select>
               </div>
-            </>
+            </div>
           )}
-          <div className="space-y-1">
-            <Label>Vínculo com sabor oficial (manual)</Label>
-            <select
-              name="sabor_chave"
-              aria-label="Vínculo com sabor oficial"
-              value={saborFormChave}
-              onChange={(e) => setSaborFormChave(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-            >
-              <option value="">Sem vínculo</option>
-              {sabores.map((sabor) => (
-                <option key={sabor.chave} value={sabor.chave}>{sabor.nome} · {sabor.categoria}</option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              Identidade por chave canônica. Nenhum vínculo é criado automaticamente; a ativação depende da migration 0129.
+
+          <details className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Descrição</summary>
+            <div className="mt-3">
+              <Textarea name="descricao" defaultValue={editando?.descricao ?? ""} />
+            </div>
+          </details>
+
+          <details className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Estoque e embalagens</summary>
+            {ehSalgadoForm ? (
+              <div className="mt-3 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                <b>Estoque físico por sabor</b>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  O saldo deste salgado é controlado somente no Estoque de Salgados. Não há segundo
+                  estoque comercial neste formulário.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2"
+                  onClick={onEstoque}
+                >
+                  <Snowflake size={16} aria-hidden /> Abrir Estoque de Salgados
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-3 e02-7-form-grade">
+                <div className="space-y-1">
+                  <Label>Estoque próprio (não salgados)</Label>
+                  <Input name="estoque" type="number" defaultValue={editando?.estoque ?? 100} />
+                </div>
+                <div className="space-y-1">
+                  <Label>Estoque mínimo (alerta)</Label>
+                  <Input
+                    name="estoque_minimo"
+                    type="number"
+                    defaultValue={editando?.estoque_minimo ?? 0}
+                  />
+                </div>
+              </div>
+            )}
+          </details>
+
+          <details className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Custos e produção</summary>
+            <div className="mt-3 e02-7-form-grade">
+              <div className="space-y-1">
+                <Label>Custo (margem estimada, opcional)</Label>
+                <Input name="custo" type="number" step="0.01" defaultValue={editando?.custo ?? ""} />
+              </div>
+              <div className="space-y-1">
+                <Label>{rotuloTempo}</Label>
+                <Input
+                  name="tempo_fritura_s"
+                  type="number"
+                  min={0}
+                  placeholder={ehSalgadoForm ? "210" : "Opcional"}
+                  defaultValue={editando?.tempo_fritura_s ?? ""}
+                />
+                <small className="text-xs text-muted-foreground">
+                  {slugCategoriaForm.includes("assa") ||
+                  slugCategoriaForm.includes("empada") ||
+                  slugCategoriaForm.includes("pizza")
+                    ? "Assados e empadas usam forno; não há fritura."
+                    : configComercialForm.vendaCongelada &&
+                        !configComercialForm.monteCombo &&
+                        !configComercialForm.vendaSabor50
+                      ? "Congelado não passa por fritura no cadastro."
+                      : "Tempo usado no planejamento da produção."}
+                </small>
+              </div>
+            </div>
+          </details>
+
+          <details className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Dados fiscais (contador)</summary>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Sem NCM a NF-e bloqueia. Os códigos não são preenchidos automaticamente.
             </p>
-          </div>
-          <fieldset className="space-y-3 rounded-lg border border-border p-3 sm:col-span-2" data-testid="configuracao-comercial-produto">
-            <legend className="px-1 text-sm font-semibold">Participação e preços por modalidade</legend>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={configComercialForm.monteCombo} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, monteCombo: e.target.checked }))} />
-                Participa do Monte seu Combo
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={configComercialForm.vendaSabor50} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, vendaSabor50: e.target.checked }))} />
-                Venda por sabor (50)
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={configComercialForm.vendaCongelada} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, vendaCongelada: e.target.checked }))} />
-                Venda congelada por unidade
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={configComercialForm.disponivelPdv} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, disponivelPdv: e.target.checked }))} />
-                Disponível no PDV
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={configComercialForm.disponivelCardapio} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, disponivelCardapio: e.target.checked }))} />
-                Disponível no cardápio digital
-              </label>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label>Exceção: preço por 50 preparados (opcional)</Label>
-                <Input aria-label="Preço por 50 preparados" type="number" min={0} step="0.01" defaultValue={configComercialForm.precoSabor50 ?? ""} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, precoSabor50: e.target.value === "" ? null : Number(e.target.value) }))} placeholder="Usa padrão da categoria ou preço atual" />
-              </div>
-              <div className="space-y-1">
-                <Label>Preço por unidade congelada (opcional)</Label>
-                <Input aria-label="Preço por unidade congelada" type="number" min={0} step="0.01" defaultValue={configComercialForm.precoCongelado ?? ""} onChange={(e) => setConfigComercialForm((atual) => ({ ...atual, precoCongelado: e.target.value === "" ? null : Number(e.target.value) }))} placeholder="Sem preço congelado configurado" />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">Exceções e participação são salvas somente neste navegador nesta etapa. O preço comercial atual não é sobrescrito.</p>
-          </fieldset>
-          {ehSalgadoForm ? (
-            <div className="rounded-lg border border-border bg-muted/20 p-3 text-sm sm:col-span-2">
-              <b>Estoque físico por sabor</b>
-              <p className="mt-1 text-xs text-muted-foreground">O saldo deste salgado é controlado somente no Estoque de Salgados. Não há segundo estoque comercial neste formulário.</p>
-              <Button type="button" variant="outline" className="mt-2" onClick={onEstoque}><Snowflake size={16} aria-hidden /> Abrir Estoque de Salgados</Button>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <Label>Estoque próprio (não salgados)</Label>
-                <Input name="estoque" type="number" defaultValue={editando?.estoque ?? 100} />
-              </div>
-              <div className="space-y-1">
-                <Label>Estoque mínimo (alerta)</Label>
-                <Input name="estoque_minimo" type="number" defaultValue={editando?.estoque_minimo ?? 0} />
-              </div>
-            </>
-          )}
-          <details className="sm:col-span-2 rounded-lg border border-border p-3">
-            <summary className="cursor-pointer text-sm font-semibold">Informações técnicas, operacionais e fiscais</summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Label>Custo (margem estimada, opcional)</Label>
-            <Input name="custo" type="number" step="0.01" defaultValue={editando?.custo ?? ""} />
-          </div>
-          <div className="space-y-1">
-            <Label>Fritura 50un em seg (padrão 210)</Label>
-            <Input
-              name="tempo_fritura_s"
-              type="number"
-              min={0}
-              placeholder="210"
-              defaultValue={editando?.tempo_fritura_s ?? ""}
-            />
-          </div>
-          <div className="space-y-2 sm:col-span-2">
-            <Label>Fotografia</Label>
-            <input type="hidden" name="imagem_url" value={imagemFormUrl} />
-            <div className="flex flex-wrap items-center gap-3">
-              {imagemFormUrl && <img src={imagemFormUrl} alt="Fotografia atual do produto" className="h-20 w-24 rounded-md border border-border object-cover" />}
-              <Input aria-label="Selecionar fotografia do computador" type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={enviandoImagemProduto} onChange={selecionarFotoProduto} className="max-w-sm" />
-            </div>
-            <Input aria-label="URL da fotografia" value={imagemFormUrl} onChange={(e) => setImagemFormUrl(e.target.value)} placeholder="URL existente (opcional)" />
-          </div>
-          <section className="sm:col-span-2 rounded-lg border border-border p-3">
-            <h3 className="text-sm font-semibold">Dados fiscais (contador) — sem NCM a NF-e bloqueia</h3>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1 sm:col-span-2">
+            <div className="mt-3 e02-7-form-grade">
+              <div className="space-y-1" style={{ gridColumn: "1 / -1" }}>
                 <Label>Descrição fiscal (opcional)</Label>
                 <Input name="descricao_fiscal" defaultValue={editando?.descricao_fiscal ?? ""} />
               </div>
@@ -2411,28 +2741,14 @@ function ProdutosAdmin({
                   placeholder="Ex: 102"
                 />
               </div>
-              <div className="space-y-1 sm:col-span-2">
+              <div className="space-y-1" style={{ gridColumn: "1 / -1" }}>
                 <Label>GTIN/EAN (opcional)</Label>
                 <Input name="gtin" inputMode="numeric" defaultValue={editando?.gtin ?? ""} />
               </div>
             </div>
-          </section>
-            </div>
           </details>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="disponivel"
-              defaultChecked={editando?.disponivel ?? true}
-            />{" "}
-            Disponível
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="destaque" defaultChecked={editando?.destaque ?? false} />{" "}
-            ⭐ Destaque (Mais pedidos)
-          </label>
-          <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit">Salvar</Button>
+
+          <div className="e02-7-form-acoes e02-7-form-rodape">
             <Button
               type="button"
               variant="outline"
@@ -2442,6 +2758,9 @@ function ProdutosAdmin({
               }}
             >
               Cancelar
+            </Button>
+            <Button type="submit" className="e02-7-btn e02-7-btn-ouro">
+              Salvar
             </Button>
           </div>
         </form>
@@ -2458,7 +2777,13 @@ function ProdutosAdmin({
             </tr></thead>
             <tbody>{paginacaoProdutos.visiveis.map((p) => {
               const ehSalgadoVinculado = sabores.some((sabor) => sabor.produto_id === p.id);
+              const categoriaSaborItem = categoriaSaborProduto(p);
+              const config = configuracoesProdutos[p.id];
+              const preco = precoComercial(p);
+              const precoMonte = preco50Monte(p);
+              const precoSabor = config?.precoSabor50 ?? preco;
               const baixo = !ehSalgadoVinculado && Number(p.estoque_minimo ?? 0) > 0 && Number(p.estoque ?? 0) < Number(p.estoque_minimo);
+              const efetivo = disponivelEfetivo(p);
               return <Fragment key={p.id}>
                 <tr data-selecionado={detalhe?.id === p.id ? "true" : undefined}>
                   <td>
@@ -2472,8 +2797,16 @@ function ProdutosAdmin({
                       )}
                       </span>
                       <span>
-                        <strong>{p.nome}</strong>
-                        <small>{ehSalgadoVinculado ? "Estoque físico no Estoque de Salgados" : baixo ? `Estoque ${p.estoque} · abaixo do mínimo` : `Estoque próprio ${p.estoque}`}</small>
+                        <strong>{nomeExibicao(p.nome)}</strong>
+                        <small>
+                          {categoriaSaborItem
+                            ? ehSalgadoVinculado
+                              ? "Estoque no Estoque de Salgados"
+                              : "Sem vínculo de estoque"
+                            : baixo
+                              ? `Estoque ${p.estoque} · abaixo do mínimo`
+                              : `Estoque próprio ${p.estoque ?? 0}`}
+                        </small>
                         {!p.ncm && <small className="e02-7-ouro">Sem NCM</small>}
                       </span>
                     </button>
@@ -2481,8 +2814,55 @@ function ProdutosAdmin({
                   <td>{p.categorias?.nome ?? "—"}</td>
                   <td>{nomeModalidade(p)}</td>
                   <td>
-                    <b>{ehSalgadoVinculado ? "Preços por modalidade" : `${brl(p.preco_promocional ?? p.preco)} / un.`}</b>
-                    {p.preco_promocional && <small className="e02-7-suave" style={{ display: "block" }}>Promoção</small>}
+                    {categoriaSaborItem ? (
+                      <>
+                        {config?.monteCombo && (
+                          <small className="e02-7-suave" style={{ display: "block" }}>
+                            Monte 50:{" "}
+                            <b>
+                              {precoMonte === null
+                                ? "sem preço"
+                                : `${brl(precoMonte)} / 50 un.`}
+                            </b>
+                          </small>
+                        )}
+                        {config?.vendaSabor50 && (
+                          <small className="e02-7-suave" style={{ display: "block" }}>
+                            Sabor 50:{" "}
+                            <b>
+                              {precoSabor === null
+                                ? "sem preço"
+                                : `${brl(precoSabor)} / 50 un.`}
+                            </b>
+                          </small>
+                        )}
+                        {!config?.monteCombo && !config?.vendaSabor50 && (
+                          <b>
+                            {preco === null
+                              ? "50 un. não configurado"
+                              : `50 un. ${brl(preco)}`}
+                          </b>
+                        )}
+                        {config?.vendaCongelada && (
+                          <small className="e02-7-suave" style={{ display: "block" }}>
+                            Congelado{" "}
+                            {config.precoCongelado === null
+                              ? "sem preço"
+                              : `${brl(config.precoCongelado)} / un.`}
+                          </small>
+                        )}
+                        {preco === null && (
+                          <small className="e02-7-ouro" style={{ display: "block" }}>
+                            Sem preço comercial
+                          </small>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <b>{preco === null ? "Sem preço" : `${brl(preco)} / un.`}</b>
+                        {p.preco_promocional && <small className="e02-7-suave" style={{ display: "block" }}>Promoção</small>}
+                      </>
+                    )}
                   </td>
                   <td>
                     <div className="flex items-center gap-2">
@@ -2491,15 +2871,21 @@ function ProdutosAdmin({
                         if (error) toast.error("Não foi possível atualizar a disponibilidade.");
                         else onChange();
                       }} />
-                      <span className={p.disponivel ? "e02-7-verde" : "e02-7-suave"}>{p.disponivel ? "Disponível" : "Indisponível"}</span>
+                      <span className={p.disponivel ? "e02-7-verde" : "e02-7-suave"}>{p.disponivel ? "Ativo" : "Inativo"}</span>
                     </div>
-                    {/* E02.7: ativo (status geral) × efetivamente disponível em cada canal. */}
+                    {/* E02.7.2: ativo (status geral) × efetivamente disponível em cada canal. */}
+                    <small className={efetivo ? "e02-7-verde" : "e02-7-ouro"} style={{ display: "block" }}>
+                      {efetivo
+                        ? "Disponível para venda"
+                        : p.disponivel
+                          ? "Ativo, mas fora dos canais"
+                          : "Fora de venda nos dois canais"}
+                    </small>
                     <small className="e02-7-suave" style={{ display: "block" }}>
                       {p.disponivel
-                        ? `PDV ${configuracoesProdutos[p.id]?.disponivelPdv === false ? "não" : "sim"} · Cardápio ${configuracoesProdutos[p.id]?.disponivelCardapio === false ? "não" : "sim"}`
-                        : "Fora de venda nos dois canais"}
+                        ? `PDV ${config?.disponivelPdv === false ? "não" : "sim"} · Cardápio ${config?.disponivelCardapio === false ? "não" : "sim"}`
+                        : "—"}
                     </small>
-                    {!p.disponivel && <small className="e02-7-vermelho" style={{ display: "block" }}>Indisponível nos canais</small>}
                   </td>
                   <td><div className="e02-7-acoes">
                     <Button type="button" size="sm" variant="outline" aria-expanded={movDe === p.id} onClick={() => setMovDe(movDe === p.id ? null : p.id)}>Estoque</Button>
@@ -2540,10 +2926,20 @@ function ProdutosAdmin({
                   }
                   selos={
                     <>
-                      <SeloE02 tom={detalhe.disponivel ? "verde" : "vermelho"} icone={detalhe.disponivel ? CheckCircle2 : TriangleAlert}>
-                        {detalhe.disponivel ? "Disponível" : "Indisponível"}
+                      <SeloE02
+                        tom={detalhe.disponivel ? (disponivelEfetivo(detalhe) ? "verde" : "ouro") : "vermelho"}
+                        icone={detalhe.disponivel ? CheckCircle2 : TriangleAlert}
+                      >
+                        {detalhe.disponivel
+                          ? disponivelEfetivo(detalhe)
+                            ? "Disponível"
+                            : "Ativo sem canal"
+                          : "Inativo"}
                       </SeloE02>
                       {emMultiplos(detalhe) && <SeloE02 tom="azul">Múltiplos de 50</SeloE02>}
+                      {categoriaSaborDetalhe && !vinculadoDetalhe && (
+                        <SeloE02 tom="ouro" icone={TriangleAlert}>Sem vínculo</SeloE02>
+                      )}
                     </>
                   }
                   acoes={
@@ -2556,15 +2952,70 @@ function ProdutosAdmin({
                   itens={[
                     ["Categoria", detalhe.categorias?.nome ?? "—"],
                     ["Modalidade", nomeModalidade(detalhe)],
-                    ["Preço atual", emMultiplos(detalhe) ? "Por modalidade" : brl(detalhe.preco_promocional ?? detalhe.preco)],
+                    ...(categoriaSaborDetalhe
+                      ? ([
+                          [
+                            "Monte seu Combo (50 un.)",
+                            configDetalhe?.monteCombo === false
+                              ? "Modalidade desativada"
+                              : precoMonteDetalhe === null
+                                ? "Sem preço por 50 configurado"
+                                : `${brl(precoMonteDetalhe)} / 50 un.`,
+                          ],
+                          [
+                            "Venda por sabor (50 un.)",
+                            configDetalhe?.vendaSabor50 === false
+                              ? "Modalidade desativada"
+                              : precoSaborDetalhe === null
+                                ? "Sem preço por 50 configurado"
+                                : `${brl(precoSaborDetalhe)} / 50 un.`,
+                          ],
+                          [
+                            "Congelado (unidade)",
+                            configDetalhe?.vendaCongelada
+                              ? configDetalhe.precoCongelado === null
+                                ? "Sem preço unitário configurado"
+                                : `${brl(configDetalhe.precoCongelado)} / un.`
+                              : "Modalidade desativada",
+                          ],
+                        ] satisfies Array<[string, string]>)
+                      : ([
+                          [
+                            "Preço comercial",
+                            precoDetalhe === null
+                              ? "Sem preço cadastrado"
+                              : `${brl(precoDetalhe)} / un.`,
+                          ],
+                        ] satisfies Array<[string, string]>)),
+                    [
+                      "Canais",
+                      detalhe.disponivel
+                        ? `PDV ${configDetalhe?.disponivelPdv === false ? "não" : "sim"} · Cardápio ${configDetalhe?.disponivelCardapio === false ? "não" : "sim"}`
+                        : "Fora de venda",
+                    ],
                     ["Custo cadastrado", detalhe.custo == null ? "—" : brl(detalhe.custo)],
-                    ["Embalagem", "Vínculo indisponível no cadastro"],
+                    [
+                      "Estoque",
+                      categoriaSaborDetalhe
+                        ? vinculadoDetalhe
+                          ? "Compartilhado no Estoque de Salgados"
+                          : "Sem vínculo confirmado"
+                        : `${detalhe.estoque ?? 0} un. próprio`,
+                    ],
+                    [
+                      "Embalagem",
+                      categoriaSaborDetalhe
+                        ? "Controlada pelo Estoque de Salgados"
+                        : "Embalagem não cadastrada",
+                    ],
                   ]}
                 />
                 <SecaoDetalheE02 icone={Link2} titulo="Estoque e composição">
                   <p className="e02-7-texto-apoio">
-                    {emMultiplos(detalhe)
-                      ? "A composição por sabor não está disponível neste cadastro. Consulte o Estoque de Salgados."
+                    {categoriaSaborDetalhe
+                      ? vinculadoDetalhe
+                        ? "Este salgado usa o estoque físico único do Estoque de Salgados; não existe estoque próprio paralelo."
+                        : "Este salgado ainda não tem vínculo confirmado. O saldo continua no Estoque de Salgados e só é associado após confirmação manual."
                       : "Este item possui estoque próprio, independente do Estoque de Salgados."}
                   </p>
                   <Button type="button" variant="outline" className="e02-7-btn e02-7-btn-mini" onClick={onEstoque}>

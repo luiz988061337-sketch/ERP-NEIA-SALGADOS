@@ -91,7 +91,7 @@ async function consultarSalgadosDemo() {
         "id, nome, imagem_url, disponivel, estoque, estoque_minimo, tipo_venda, unidade_medida, categoria_id",
       )
       .order("nome"),
-    supabase.from("lotes").select("id, codigo, validade, restante, status, produto_id"),
+    supabase.from("lotes").select("id, codigo, produzido_em, validade, restante, status, produto_id"),
     supabase.from("reservas_estoque").select("id, pedido_id, produto_id, quantidade, status"),
     supabase.from("reserva_consumos").select("id, reserva_id, quantidade"),
     supabase
@@ -159,7 +159,7 @@ async function consultarSalgados(signal: AbortSignal) {
         `
         id, nome, imagem_url, disponivel, estoque, estoque_minimo, tipo_venda, unidade_medida,
         categorias!inner(slug, nome),
-        lotes(id, codigo, validade, restante, status),
+        lotes(id, codigo, produzido_em, validade, restante, status),
         movimentos:estoque_movimentacoes(id),
         reservas_estoque(id, pedido_id, quantidade, status, reserva_consumos(quantidade))
       `,
@@ -558,7 +558,7 @@ export function SalgadosAdmin({
             <button className="e02-7-btn" onClick={() => abrir("ajuste")}>
               <ClipboardList size={17} /> Inventário
             </button>
-            <button className="e02-7-btn" onClick={() => abrirHistorico()}>
+            <button className="e02-7-btn" onClick={() => setVisao("Histórico")}>
               <History size={17} /> Histórico
             </button>
             {admin && (
@@ -598,6 +598,8 @@ export function SalgadosAdmin({
             nome: String(produto.nome ?? ""),
           }))}
           onConfirmarVinculo={onConfirmarVinculo}
+          vinculos={vinculos}
+          persistidos={(data?.vinculos ?? []).map((vinculo) => vinculo.chave)}
           podeMovimentar={podeMovimentar}
           abrirCadastroVinculos={(nome) => onProdutos(nome)}
           abrirPerda={() => abrir("perda")}
@@ -789,11 +791,35 @@ export function SalgadosAdmin({
                 </label>
               )}
             </div>
+            {tipo === "perda" && lote && (
+              <p className="est-dialog-saldo">
+                Físico no lote <strong>{lote.restante}</strong> · Reservado do sabor{" "}
+                <strong>{produto?.reservado ?? 0}</strong> · Disponível protegido{" "}
+                <strong>{Math.max(0, disponivelUtil)}</strong>
+              </p>
+            )}
+            {tipo === "perda" &&
+              lote &&
+              contado !== "" &&
+              Number(contado) > Math.max(0, disponivelUtil) && (
+                <p role="alert" className="est-dialog-alerta">
+                  Esta perda compromete reservas ativas. O registro só é permitido após regularizar
+                  os compromissos; as reservas não são liberadas silenciosamente.
+                </p>
+              )}
             {tipo === "ajuste" && (
-              <p>
-                Saldo registrado <strong>{lote?.restante ?? "—"}</strong> · Diferença{" "}
+              <p className="est-dialog-saldo">
+                Saldo registrado <strong>{lote?.restante ?? "—"}</strong> · Contado{" "}
+                <strong>{contado === "" ? "—" : contado}</strong> · Diferença{" "}
                 <strong>{lote && contado !== "" ? Number(contado) - lote.restante : "—"}</strong> ·
-                Autorização {admin ? "Administrador" : "Necessário perfil administrador"}
+                Reservado <strong>{produto?.reservado ?? 0}</strong> · Disponível{" "}
+                <strong>{Math.max(0, disponivelUtil)}</strong> →{" "}
+                <strong>
+                  {lote && contado !== ""
+                    ? Math.max(0, Number(contado) - (produto?.reservado ?? 0))
+                    : "—"}
+                </strong>{" "}
+                · Autorização {admin ? "Administrador" : "Necessário perfil administrador"}
               </p>
             )}
             {tipo === "liberar" && (
@@ -833,7 +859,13 @@ export function SalgadosAdmin({
                   salvando || !vinculado || !podeMovimentar || (tipo === "ajuste" && !admin)
                 }
               >
-                {salvando ? "Confirmando…" : "Confirmar operação"}
+                {salvando
+                  ? "Confirmando…"
+                  : tipo === "perda"
+                    ? "Confirmar perda"
+                    : tipo === "ajuste"
+                      ? "Confirmar ajuste"
+                      : "Confirmar operação"}
               </button>
             </div>
           </form>
