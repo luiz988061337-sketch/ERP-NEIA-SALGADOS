@@ -244,6 +244,43 @@
   padding: 0;
 }
 
+/* --------------------- painel compacto (E02.7.3) ------------------------ */
+.e02-7-painel-compacto .e02-7-painel-cabecalho {
+  padding: 9px 14px;
+  gap: 8px;
+}
+.e02-7-painel-compacto .e02-7-painel-titulo {
+  gap: 8px;
+}
+.e02-7-painel-compacto .e02-7-painel-titulo > svg {
+  width: 17px;
+  height: 17px;
+}
+.e02-7-painel-compacto .e02-7-painel-titulo h2 {
+  font-size: 15px;
+}
+.e02-7-painel-compacto .e02-7-painel-corpo {
+  padding: 10px 14px 12px;
+}
+.e02-7-nota-conferencia {
+  color: var(--e02-suave);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: right;
+}
+.e02-7-painel-compacto .e02-7-mini {
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.e02-7-painel-compacto .e02-7-mini span {
+  font-size: 12px;
+}
+.e02-7-painel-compacto .e02-7-mini b {
+  margin-top: 0;
+  font-size: 15px;
+}
+
 /* --------------------------------- grade --------------------------------- */
 .e02-7-grade {
   display: grid;

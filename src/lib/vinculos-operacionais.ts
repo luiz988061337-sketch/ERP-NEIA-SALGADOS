@@ -27,6 +27,27 @@ export type VinculoManual = {
   origem: "manual" | "sugestao-confirmada";
 };
 
+export type SituacaoVinculo = "persistido" | "local" | "pendente";
+
+/**
+ * E02.7.3 — fonte única de classificação de vínculo comercial × sabor canônico.
+ * "Persistido" exige confirmação com vínculo efetivo (produto válido) no banco;
+ * "local" exige confirmação manual no browser; sem nenhuma das duas, o vínculo
+ * permanece "pendente". A existência do sabor canônico não comprova vínculo.
+ */
+export function situacaoVinculo(params: {
+  produtoIdPersistido?: string | null;
+  produtoIdLocal?: string | null;
+}): SituacaoVinculo {
+  const produtoIdPersistido =
+    typeof params.produtoIdPersistido === "string" ? params.produtoIdPersistido.trim() : "";
+  const produtoIdLocal =
+    typeof params.produtoIdLocal === "string" ? params.produtoIdLocal.trim() : "";
+  if (produtoIdPersistido) return "persistido";
+  if (produtoIdLocal) return "local";
+  return "pendente";
+}
+
 /**
  * Sugestões conferidas manualmente em 30/11/2026. Não são aplicadas sozinhas:
  * aparecem na interface para confirmação do operador.

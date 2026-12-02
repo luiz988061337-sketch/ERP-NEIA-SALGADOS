@@ -33,8 +33,10 @@ import {
 type ProdutoPromocao = {
   id: string;
   nome: string;
-  preco: number;
   preco_promocional?: number | null;
+  precoComercial?: number | null;
+  /** Unidade do preço comercial exibido (ex.: "50 un." para salgado preparado). */
+  precoUnidade?: string | null;
   promo_inicio?: string | null;
   promo_fim?: string | null;
   promo_ativo?: boolean | null;
@@ -43,14 +45,45 @@ type ProdutoPromocao = {
 
 type SituacaoPromocao = "ativa" | "fora" | "inativa" | "sem-preco" | "invalida" | "indisponivel";
 
+/**
+ * E02.7.3 — preço cheio exibido nas promoções: sempre o preço comercial da
+ * modalidade. Sem preço comercial válido não há promoção e nada é exibido como
+ * zero: o valor legado de R$ 0,85 não é preço de salgado preparado.
+ */
+function precoCheioExibicao(produto: ProdutoPromocao): { valor: number | null; texto: string } {
+  const bruto = Number(produto.precoComercial);
+  const valor = Number.isFinite(bruto) && bruto > 0 ? bruto : null;
+  const unidade = produto.precoUnidade ? ` / ${produto.precoUnidade}` : "";
+  return { valor, texto: valor === null ? "—" : `${brl(valor)}${unidade}` };
+}
+
+/** Desconto real contra o preço comercial; sem cheio válido não há desconto. */
+function descontoTexto(produto: ProdutoPromocao): string {
+  const cheio = precoCheioExibicao(produto).valor;
+  const promo = Number(produto.preco_promocional);
+  if (cheio === null || !Number.isFinite(promo) || promo <= 0 || promo >= cheio) return "—";
+  return `${Math.round((1 - promo / cheio) * 100)}%`;
+}
+
+/** Promocional exibido na mesma unidade do preço cheio comercial. */
+function precoPromocionalTexto(produto: ProdutoPromocao): string {
+  const promo = Number(produto.preco_promocional);
+  if (!Number.isFinite(promo)) return "—";
+  const unidade = produto.precoUnidade ? ` / ${produto.precoUnidade}` : "";
+  return `${brl(promo)}${unidade}`;
+}
+
 function situacaoPromocao(produto: ProdutoPromocao): SituacaoPromocao {
   if (produto.promo_ativo === false) return "inativa";
   if (produto.disponivel === false) return "indisponivel";
   if (produto.preco_promocional == null) return "sem-preco";
   const promo = Number(produto.preco_promocional);
-  const cheio = Number(produto.preco);
-  // Preço zerado, negativo ou que não representa desconto não é promoção válida.
-  if (!Number.isFinite(promo) || promo <= 0 || (cheio > 0 && promo >= cheio)) return "invalida";
+  // E02.7.3 — compara-se o promocional somente contra o preço cheio comercial
+  // (por modalidade). Sem preço comercial válido a promoção não existe: o valor
+  // legado de R$ 0,85 do salgado preparado não é preço comercial nem desconto.
+  const cheio = Number(produto.precoComercial);
+  // Preço comercial ausente/zerado, promocional inválido ou sem desconto real.
+  if (!Number.isFinite(promo) || promo <= 0 || !(cheio > 0) || promo >= cheio) return "invalida";
   return isPromoAtiva(produto) ? "ativa" : "fora";
 }
 
@@ -113,14 +146,16 @@ export function PromocoesComerciaisAdmin({
     const precoPromocional = dados.get("preco_promocional")
       ? Number(dados.get("preco_promocional"))
       : null;
-    const precoCheio = Number(editando.preco);
+    const precoCheio = Number(editando.precoComercial);
     if (
       precoPromocional !== null &&
       (!Number.isFinite(precoPromocional) ||
         precoPromocional <= 0 ||
-        (precoCheio > 0 && precoPromocional >= precoCheio))
+        !Number.isFinite(precoCheio) ||
+        precoCheio <= 0 ||
+        precoPromocional >= precoCheio)
     ) {
-      toast.error("Informe um preço promocional positivo e menor que o preço cheio.");
+      toast.error("Informe um preço promocional positivo e menor que o preço comercial válido.");
       return;
     }
     const inicio = String(dados.get("promo_inicio") ?? "") || null;
@@ -230,7 +265,7 @@ export function PromocoesComerciaisAdmin({
                       <tr>
                         <th scope="col">Produto</th>
                         <th scope="col" className="num">
-                          Preço atual
+                          Preço cheio
                         </th>
                         <th scope="col" className="num">
                           Promocional
@@ -263,15 +298,15 @@ export function PromocoesComerciaisAdmin({
                                 </div>
                               </div>
                             </td>
-                            <td className="num">{brl(produto.preco)}</td>
+                            <td className="num">{precoCheioExibicao(produto).texto}</td>
                             <td className="num">
                               {produto.preco_promocional ? (
                                 situacao === "invalida" ? (
                                   <b className="e02-7-vermelho">
-                                    {brl(produto.preco_promocional)}
+                                    {precoPromocionalTexto(produto)}
                                   </b>
                                 ) : (
-                                  <b className="e02-7-verde">{brl(produto.preco_promocional)}</b>
+                                  <b className="e02-7-verde">{precoPromocionalTexto(produto)}</b>
                                 )
                               ) : (
                                 <span className="e02-7-suave">—</span>
@@ -352,17 +387,12 @@ export function PromocoesComerciaisAdmin({
                 />
                 <ListaInfoE02
                   itens={[
-                    ["Preço cheio", brl(editando.preco)],
+                    ["Preço cheio", precoCheioExibicao(editando).texto],
                     [
                       "Promocional atual",
-                      editando.preco_promocional ? brl(editando.preco_promocional) : "—",
+                      editando.preco_promocional ? precoPromocionalTexto(editando) : "—",
                     ],
-                    [
-                      "Desconto",
-                      editando.preco_promocional && editando.preco > 0
-                        ? `${Math.round((1 - editando.preco_promocional / editando.preco) * 100)}%`
-                        : "—",
-                    ],
+                    ["Desconto", descontoTexto(editando)],
                   ]}
                 />
                 <form
@@ -381,7 +411,9 @@ export function PromocoesComerciaisAdmin({
                       defaultValue={editando.preco_promocional ?? ""}
                     />
                     <small className="e02-7-suave">
-                      Deve ser positivo e menor que o preço cheio ({brl(editando.preco)}).
+                      {precoCheioExibicao(editando).valor === null
+                        ? "Este produto não tem preço comercial válido; a promoção ficará inválida."
+                        : `Deve ser positivo e menor que o preço cheio (${precoCheioExibicao(editando).texto}).`}
                     </small>
                   </label>
                   <label>

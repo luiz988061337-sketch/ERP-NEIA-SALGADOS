@@ -114,7 +114,7 @@ conferir("05 · preço final ignora promoção inválida e mantém o preço chei
 
 conferir("06 · tela de promoções sinaliza preço promocional inválido", () => {
   assert.match(promoAdmin, /Preço promocional inválido/);
-  assert.match(promoAdmin, /preço promocional positivo e menor que o preço cheio/i);
+  assert.match(promoAdmin, /preço promocional positivo e menor que o preço comercial válido/i);
   assert.match(promoAdmin, /situacao === "invalida"/);
 });
 

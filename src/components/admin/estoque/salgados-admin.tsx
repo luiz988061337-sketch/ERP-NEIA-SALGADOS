@@ -307,9 +307,15 @@ export function SalgadosAdmin({
     data?.vinculos ?? null,
     data?.ordens ?? [],
   );
-  const idsConfirmados = new Map<string, string | null>(
-    (data?.vinculos ?? []).map((sabor) => [sabor.chave, sabor.produto_id]),
-  );
+  // E02.7.3 — fonte única: somente vínculos persistidos com produto efetivo entram
+  // como confirmados no banco; linhas sem vínculo efetivo seguem para a conferência local.
+  const vinculosPersistidos = new Map<string, string>();
+  for (const sabor of data?.vinculos ?? []) {
+    const produtoId = String(sabor.produto_id ?? "").trim();
+    if (sabor.chave && produtoId) vinculosPersistidos.set(sabor.chave, produtoId);
+  }
+  const idsConfirmados = new Map<string, string | null>();
+  for (const [chave, produtoId] of vinculosPersistidos) idsConfirmados.set(chave, produtoId);
   // A interface não infere vínculo por nome: somente a confirmação persistida
   // (0129) ou a confirmação manual local autoriza a associação operacional.
   for (const vinculo of vinculos) idsConfirmados.set(vinculo.chave, vinculo.produtoId);
@@ -599,7 +605,7 @@ export function SalgadosAdmin({
           }))}
           onConfirmarVinculo={onConfirmarVinculo}
           vinculos={vinculos}
-          persistidos={(data?.vinculos ?? []).map((vinculo) => vinculo.chave)}
+          persistidos={[...vinculosPersistidos.keys()]}
           podeMovimentar={podeMovimentar}
           abrirCadastroVinculos={(nome) => onProdutos(nome)}
           abrirPerda={() => abrir("perda")}

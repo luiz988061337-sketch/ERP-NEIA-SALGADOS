@@ -142,8 +142,10 @@ import {
   salvarComboLocal,
   salvarVinculo,
   SUGESTOES_CONFIRMADAS,
+  situacaoVinculo,
   sugestaoParaProduto,
 } from "@/lib/vinculos-operacionais";
+import type { SituacaoVinculo } from "@/lib/vinculos-operacionais";
 import { FichasAdmin } from "@/components/admin/estoque/fichas-admin";
 import { FornecedoresAdmin } from "@/components/admin/estoque/fornecedores-admin";
 import { ComprasAdmin } from "@/components/admin/estoque/compras-admin";
@@ -359,6 +361,22 @@ function Admin() {
       produto_id: porIdRemoto.get(sabor.chave)?.produto_id ?? sabor.produto_id,
     }));
   }, [saboresEstoque, vinculosLocais]);
+  /**
+   * E02.7.3 — fonte única de classificação de vínculo: persistido no banco
+   * (com produto efetivo válido) × confirmado localmente × pendente.
+   */
+  const saboresVinculosPersistidosMap = new Map<string, string>();
+  for (const sabor of saboresEstoque ?? []) {
+    const produtoId = String(sabor.produto_id ?? "").trim();
+    if (sabor.chave && produtoId) saboresVinculosPersistidosMap.set(sabor.chave, produtoId);
+  }
+  const saboresVinculosLocaisMap = new Map<string, string>();
+  for (const vinculo of vinculosLocais) saboresVinculosLocaisMap.set(vinculo.chave, vinculo.produtoId);
+  const situacaoSabores = (chave: string): SituacaoVinculo =>
+    situacaoVinculo({
+      produtoIdPersistido: saboresVinculosPersistidosMap.get(chave) ?? null,
+      produtoIdLocal: saboresVinculosLocaisMap.get(chave) ?? null,
+    });
 
   const { data: cupons } = useQuery({
     queryKey: ["admin-cupons"],
@@ -1012,6 +1030,7 @@ function Admin() {
               toast.success("Rascunho salvo localmente e disponível para o PDV após confirmação.");
             }}
             painelCategorias={<CategoriasAdmin categorias={categorias ?? []} onChange={refreshAll} />}
+            situacaoSabores={situacaoSabores}
           />
         </TabsContent>
 
@@ -1602,6 +1621,7 @@ function ProdutosAdmin({
   onConfirmarVinculo,
   onSalvarCombo,
   painelCategorias,
+  situacaoSabores,
 }: {
   produtos: any[];
   categorias: any[];
@@ -1616,6 +1636,7 @@ function ProdutosAdmin({
   onConfirmarVinculo: (vinculo: Omit<VinculoManual, "confirmadoEm">) => void;
   onSalvarCombo: (combo: ComboCadastro) => void;
   painelCategorias: React.ReactNode;
+  situacaoSabores: (chave: string) => SituacaoVinculo;
 }) {
   const [editando, setEditando] = useState<any | null>(null);
   const [novo, setNovo] = useState(false);
@@ -1676,6 +1697,28 @@ function ProdutosAdmin({
     const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
     return !config || config.disponivelPdv || config.disponivelCardapio;
   };
+  /**
+   * E02.7.3 — disponibilidade para venda composta: ativo × canal × preço comercial
+   * válido × vínculo efetivo × estoque disponível. Produto ativo não é disponível
+   * para venda; nenhum fallback legado libera venda sem condição válida.
+   */
+  const disponivelVendaEfetivo = (produto: {
+    id?: string;
+    disponivel?: boolean | null;
+    preco?: unknown;
+    preco_promocional?: unknown;
+    categorias?: { slug?: string | null } | null;
+    estoque?: number | string | null;
+  }) => {
+    if (!disponivelEfetivo(produto)) return false;
+    if (precoComercial(produto) === null) return false;
+    const vinculado = ehSalgadoCategoria(produto)
+      ? sabores.some((sabor) => sabor.produto_id === produto.id)
+      : true;
+    if (!vinculado) return false;
+    if (!ehSalgadoCategoria(produto) && Number(produto.estoque ?? 0) <= 0) return false;
+    return true;
+  };
   const preco50Sabor = (produto: { id?: string; categorias?: { slug?: string | null } | null }) => {
     const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
     const categoria = categoriaSaborProduto(produto);
@@ -1709,6 +1752,13 @@ function ProdutosAdmin({
     const valor = Number(produto.preco_promocional ?? produto.preco);
     return Number.isFinite(valor) && valor > 0 ? valor : null;
   };
+  /**
+   * E02.7.3 — preço cheio de referência das promoções: mesma fonte do preço
+   * comercial, porém sempre sem o promocional, para comparar o desconto contra
+   * o preço normal do canal (salgado usa a porção de 50; R$ 0,85 segue legado).
+   */
+  const precoCheioComercial = (produto: Parameters<typeof precoComercial>[0]) =>
+    precoComercial({ ...produto, preco_promocional: null });
   const nomeModalidade = (produto: { id: string; tipo_venda?: string | null; nome?: string }) => {
     const config = configuracoesProdutos[produto.id];
     const legado = emMultiplos(produto) ? "Múltiplos de 50" : "Unidade";
@@ -1723,7 +1773,7 @@ function ProdutosAdmin({
   const visiveis = produtos.filter((p) =>
     String(p.nome ?? "").toLowerCase().includes(termo) &&
     (situacao === "todas" ||
-      (situacao === "ativo" ? disponivelEfetivo(p) : !disponivelEfetivo(p))) &&
+      (situacao === "ativo" ? disponivelVendaEfetivo(p) : !disponivelVendaEfetivo(p))) &&
     (categoria === "todas" || p.categoria_id === categoria) &&
     (modalidade === "todas" || (emMultiplos(p) ? "combo_50" : "unidade") === modalidade),
   );
@@ -1798,7 +1848,7 @@ function ProdutosAdmin({
     setDestaqueForm(editando?.destaque ?? false);
   }, [editando, novo, categorias, sabores]);
 
-  const ativos = produtos.filter(disponivelEfetivo).length;
+  const ativos = produtos.filter(disponivelVendaEfetivo).length;
   const semVinculo = produtos.filter(
     (p) => ehSalgadoCategoria(p) && !sabores.some((sabor) => sabor.produto_id === p.id),
   ).length;
@@ -1809,8 +1859,8 @@ function ProdutosAdmin({
   const metricas = [
     { icone: Package, label: "Produtos cadastrados", valor: produtos.length, tom: "ouro" as const, detalhe: "Catálogo comercial completo" },
     { icone: ClipboardList, label: "Em múltiplos de 50", valor: produtos.filter(emMultiplos).length, tom: "azul" as const, detalhe: "Modalidades configuradas" },
-    { icone: CheckCircle2, label: "Disponíveis", valor: ativos, tom: "verde" as const, detalhe: "Ativo e liberado em ao menos um canal" },
-    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos, tom: "vermelho" as const, detalhe: "Inativo ou fora dos canais" },
+    { icone: CheckCircle2, label: "Disponíveis", valor: ativos, tom: "verde" as const, detalhe: "Ativo, com preço comercial e vínculo válidos" },
+    { icone: TriangleAlert, label: "Indisponíveis", valor: produtos.length - ativos, tom: "vermelho" as const, detalhe: "Inativo, sem preço, sem vínculo ou sem estoque" },
   ];
   const paginacaoProdutos = usePaginacao(visiveis, 10);
   const [buscaSabor, setBuscaSabor] = useState("");
@@ -1830,7 +1880,9 @@ function ProdutosAdmin({
     () => [...new Set(sabores.map((sabor) => sabor.categoria))],
     [sabores],
   );
-  const saboresVinculados = sabores.filter((sabor) => !!sabor.produto_id).length;
+  const saboresVinculados = sabores.filter(
+    (sabor) => situacaoSabores(sabor.chave) !== "pendente",
+  ).length;
   const saboresPendentes = sabores.length - saboresVinculados;
 
   async function selecionarFotoProduto(evento: React.ChangeEvent<HTMLInputElement>) {
@@ -2060,7 +2112,12 @@ function ProdutosAdmin({
         <PainelE02
           icone={TriangleAlert}
           titulo="Conferência do catálogo"
-          descricao="Cada situação é contada separadamente; não são a mesma pendência."
+          className="e02-7-painel-compacto"
+          acoes={
+            <span className="e02-7-nota-conferencia">
+              Cada situação é contada separadamente; não são a mesma pendência.
+            </span>
+          }
         >
           <div className="e02-7-minis" data-testid="produtos-pendencias">
             <MiniIndicadorE02
@@ -2102,7 +2159,24 @@ function ProdutosAdmin({
         />
       )}
       {abaCatalogo === "Modalidades" && <ModalidadesComerciaisAdmin />}
-      {abaCatalogo === "Promoções" && <PromocoesComerciaisAdmin produtos={produtos} onChange={onChange} />}
+      {abaCatalogo === "Promoções" && (
+        <PromocoesComerciaisAdmin
+          produtos={
+            (produtos ?? []).map((produto) => ({
+              id: produto.id,
+              nome: produto.nome,
+              preco_promocional: produto.preco_promocional == null ? null : Number(produto.preco_promocional),
+              precoComercial: precoCheioComercial(produto),
+              precoUnidade: ehSalgadoCategoria(produto) ? "50 un." : null,
+              promo_inicio: produto.promo_inicio ?? null,
+              promo_fim: produto.promo_fim ?? null,
+              promo_ativo: produto.promo_ativo ?? null,
+              disponivel: produto.disponivel ?? null,
+            }))
+          }
+          onChange={onChange}
+        />
+      )}
       {abaCatalogo === "Sabores e Categorias" ? (
         <div className="e02-7-empilhado">
           <div className="e02-7-kpis">

@@ -287,8 +287,12 @@ export function EstoqueVisualV01({
     const somar = (fn: (sabor: SaborVisual) => number | null) => {
       const valores = linhasExibidas.map(fn);
       const incompletos = valores.filter((valor) => valor === null).length;
+      // E02.7.3 — totais parciais: só somam valores conhecidos; quando nenhum sabor
+      // está cadastrado, o total permanece desconhecido (nunca zero confirmado).
+      const conhecidos = valores.filter((valor): valor is number => valor !== null).map((valor) => valor);
+      const total = conhecidos.length > 0 ? conhecidos.reduce((soma, valor) => soma + valor, 0) : null;
       return {
-        total: valores.reduce<number>((soma, valor) => soma + (valor ?? 0), 0),
+        total,
         incompletos,
       };
     };
@@ -305,7 +309,7 @@ export function EstoqueVisualV01({
           <IndicadorE02
             icone={Package}
             rotulo="Saldo do período"
-            valor={saldoPeriodo.total}
+            valor={saldoPeriodo.total ?? "—"}
             detalhe={detalheSoma("Físico atual − reservas do período", saldoPeriodo.incompletos)}
             tom="ouro"
           />
@@ -319,21 +323,21 @@ export function EstoqueVisualV01({
           <IndicadorE02
             icone={CheckCircle2}
             rotulo="Disponível real"
-            valor={disponivelReal.total}
+            valor={disponivelReal.total ?? "—"}
             detalhe={detalheSoma("Todas as reservas vigentes", disponivelReal.incompletos)}
             tom="verde"
           />
           <IndicadorE02
             icone={CalendarDays}
             rotulo="Reservas futuras"
-            valor={futuras.total}
+            valor={futuras.total ?? "—"}
             detalhe={detalheSoma("Posteriores ao período", futuras.incompletos)}
             tom="cinza"
           />
           <IndicadorE02
             icone={TriangleAlert}
             rotulo="Precisa fabricar"
-            valor={fabricacao.total}
+            valor={fabricacao.total ?? "—"}
             detalhe={`${linhasComFabricacao.length} sabores acima do saldo`}
             tom="vermelho"
           />
