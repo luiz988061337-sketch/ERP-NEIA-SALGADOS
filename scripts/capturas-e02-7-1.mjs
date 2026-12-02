@@ -122,14 +122,15 @@ try {
   const estoque = "Visões do estoque";
 
   // Cadastro de Produtos e Combos — 7 abas.
-  await abrir("/admin", "Cadastro de Produtos e Combos");
+  await abrir("/admin#produtos", "Cadastro de Produtos e Combos");
   await captura("01", "Produtos", cadastro, "Cadastro de Produtos e Combos");
   for (const aba of ["Montar Combo", "Combos Prontos", "Promoções", "Sabores e Categorias", "Modalidades"]) {
     await ativarAba(aba, cadastro);
     await captura("02", "Cadastro · " + aba, cadastro);
   }
-  await ativarAba("Embalagens", cadastro);
-  await captura("03", "Cadastro · Embalagens", cadastro);
+  await abrir("/admin#embalagens", "Cadastro único de embalagens");
+  await ativarAba("Cadastro", "Seções de embalagens");
+  await captura("03", "Embalagens · Cadastro", "Seções de embalagens", "Cadastro único de embalagens");
 
   // Estoque de Salgados — 10 abas.
   await abrir("/admin#estoque-salgados", "Estoque de Salgados");
