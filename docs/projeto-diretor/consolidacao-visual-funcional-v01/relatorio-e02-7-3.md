@@ -60,6 +60,13 @@ inalterado; somente a exibição do total mudou).
 | `npm run teste:combo-cadastro-e02-1` | 11/11 |
 | `npm run teste:cadastro-comercial-e02-3` | 9/9 |
 | `npm run teste:insumos` | todas as regras K passando |
+| `npm run build:homolog` | 409 arquivos, 0 referências de produção, 1 chave publishable íntegra (`1f2315807669`) |
+
+A primeira tentativa de build foi **bloqueada pela barreira P0**
+(`proteger-build.mjs`) por herdar configuração de produção do terminal; o
+build só rodou após carregar o ambiente local de homologação
+(`neia-e02-2-local.env`, `NEIA_AMBIENTE=homologacao`, `VITE_DEMO_PREVIEW=0`).
+Nenhuma barreira foi contornada.
 
 Somente testes direcionados foram executados; nenhuma auditoria concluída foi
 repetida. `npm run lint` segue com os problemas pré-existentes do repositório
