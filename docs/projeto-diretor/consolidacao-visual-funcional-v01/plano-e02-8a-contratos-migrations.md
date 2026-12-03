@@ -123,7 +123,8 @@ Todos os salgados continuam com **estoque físico único por sabor**, compartilh
    para os componentes.
 3. **`0146`** — catálogo comercial com combos `disponivel=false`; vínculos e
    cadastros manuais; nunca importação automática de `localStorage`.
-4. **`0147`** (a produzir na E02.8.B) — RPCs de escrita do catálogo
+4. **`0147`** (produzida na E02.8.B; minuta local, não aplicada) — RPCs de
+   escrita do catálogo
    (`salvar_configuracao_comercial`, `salvar_combo_comercial`,
    `salvar_cadastro_embalagem`), admin only, `SECURITY DEFINER`, `search_path`
    fixo, idempotência por chave + fingerprint.
@@ -158,7 +159,11 @@ homologação, aprovação manual e checkpoint versionado antes do avanço.
 3. As cinco correspondências nome → produto (Bolinho de calabresa, Bolinho de
    milho com queijo, Bolinha de queijo, Coxinha de frango, Risoles de presunto e
    queijo): conferência manual; **nunca** vínculo automático por semelhança.
-4. Aprovar os preços de referência por 50 unidades e por garrafa.
+   Proposta detalhada em `vinculos-e-precos-e02-8b.md` §1 — **aguardando
+   aprovação**; nenhum vínculo criado.
+4. Aprovar os preços de referência por 50 unidades e por garrafa
+   (`vinculos-e-precos-e02-8b.md` §2–§3) e decidir o preço da modalidade
+   congelado (§4 — permanece sem preço, sem valor inventado).
 5. Confirmar a migração das chaves locais (`neia.e02.2.*`, `neia.e02.3.*`,
    `neia.e02.7.embalagens.v1`) via exportação assistida.
 
@@ -170,7 +175,7 @@ homologação, aprovação manual e checkpoint versionado antes do avanço.
 | `0133` | ACL das RPCs de reserva | branch `estoque-operacional-vinculos` | **Não** |
 | `0144`/`0145` | PDV atômico no contrato `0142` | árvore atual | **Não** |
 | `0146` | Catálogo comercial (tabelas) | árvore atual | **Não** |
-| `0147` | Escrita do catálogo + embalagens (prevista) | a produzir (E02.8.B) | — |
+| `0147` | Escrita do catálogo + embalagens (RPCs idempotentes, admin only) | árvore atual (minuta local) | **Não** — ensaio em cluster descartável PG17 verde |
 | `0148` | Fabricação múltipla (prevista) | a produzir (E02.8.C) | — |
 
 Enquanto `0129`/`0133`/`0146` não forem aplicadas em homologação com
