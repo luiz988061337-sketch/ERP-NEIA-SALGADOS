@@ -102,7 +102,7 @@ import {
   type VinculoManual,
 } from "@/lib/vinculos-operacionais";
 import { validarComboCadastro, type ComboCadastro } from "@/lib/combo-cadastro";
-import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
+import { consultarSaldosCanonicosProdutos, consultarVinculosCanonicos } from "@/lib/estoque-canonico-sabores";
 
 export const Route = createFileRoute("/pdv")({
   head: () => ({ meta: [{ title: "PDV Balcão — Néia Salgados" }] }),
@@ -288,7 +288,13 @@ export function PDV({
   const [relogio, setRelogio] = useState(agoraSP());
   // E02.2 — estado local das modalidades. Nenhum destes valores é gravado no
   // banco nesta etapa; vínculos são confirmados manualmente pelo operador.
-  const [vinculos, setVinculos] = useState<VinculoManual[]>(() => carregarVinculos());
+  const [vinculosLocais, setVinculos] = useState<VinculoManual[]>(() => carregarVinculos());
+  const { data: vinculosBanco } = useQuery({
+    queryKey: ["vinculos-canonicos-salgados", user?.id],
+    queryFn: ({ signal }) => consultarVinculosCanonicos(signal),
+    enabled: !preview && !!permitido,
+  });
+  const vinculos = useMemo(() => preview ? vinculosLocais : vinculosBanco ?? [], [preview, vinculosLocais, vinculosBanco]);
   const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
   const [saborSelecionado, setSaborSelecionado] = useState("");
   const [monteCategoria, setMonteCategoria] = useState("fritos");
@@ -407,11 +413,9 @@ export function PDV({
         const produtoId = saborPorChave.get(chave) ?? null;
         const produto = produtoId ? (produtoPorId.get(produtoId) as any) : null;
         const configuracao = produtoId ? configuracoesProdutos[produtoId] : undefined;
-        const precoBase = produto ? precoPositivo(precoFinal(produto)) : null;
         const preco50 = produtoId
           ? precoPositivo(configuracao?.precoSabor50) ??
-            precoPositivo(configuracaoModalidades.vendaSabor50[categoriaSabor]) ??
-            (precoBase === null ? null : precoBase * PASSO_COMBO)
+            precoPositivo(configuracaoModalidades.vendaSabor50[categoriaSabor])
           : null;
         const disponivel = saldosPorChave.get(chave) ?? null;
         const restante = restantePorChave.get(chave) ?? null;
@@ -1218,15 +1222,13 @@ export function PDV({
     }
     // Estoque único por sabor: soma o consumo de todas as modalidades e bloqueia
     // quando a disponibilidade conhecida é insuficiente.
-    if (!BUILD_PDV_CONTRATO_0144) {
-      const consumo = consumoFisicoPorChave(itens, chavePorProduto);
-      for (const [chave, quantidade] of consumo) {
-        const disponivel = saldosPorChave.get(chave);
-        if (disponivel === null || disponivel === undefined || quantidade > disponivel) {
-          const nome = saboresEstoque.find(([oficial]) => oficial === chave)?.[2] ?? chave;
-          toast.error(mensagemEstoqueInsuficiente({ nome, atual: 0, solicitado: quantidade, disponivel }));
-          return;
-        }
+    const consumo = consumoFisicoPorChave(itens, chavePorProduto);
+    for (const [chave, quantidade] of consumo) {
+      const disponivel = saldosPorChave.get(chave);
+      if (disponivel === null || disponivel === undefined || quantidade > disponivel) {
+        const nome = saboresEstoque.find(([oficial]) => oficial === chave)?.[2] ?? chave;
+        toast.error(mensagemEstoqueInsuficiente({ nome, atual: 0, solicitado: quantidade, disponivel }));
+        return;
       }
     }
     const validos = pagtos.filter((p) => (Number(p.valor) || 0) > 0 && p.meio);

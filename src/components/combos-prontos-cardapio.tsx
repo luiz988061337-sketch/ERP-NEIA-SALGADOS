@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
-import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
+import { consultarSaldosCanonicosProdutos, consultarVinculosCanonicos } from "@/lib/estoque-canonico-sabores";
 import { componentesDoCombo, mapaProdutoParaChave } from "@/lib/vinculos-operacionais";
 import { componentesValidos, somaComponentes } from "@/lib/combo-componentes";
 import { consumoFisicoPorChave } from "@/lib/pdv-modalidades";
@@ -16,8 +16,13 @@ import { Button } from "@/components/ui/button";
 
 /** Mesmos combos/vínculos do Admin e PDV; nenhum dado interno é exposto. */
 export function CombosProntosCardapio() {
-  const { combos, vinculos } = useCatalogoComercialLocal();
+  const { combos } = useCatalogoComercialLocal();
   const { add, items } = useCart();
+  const { data: vinculos = [] } = useQuery({
+    queryKey: ["cardapio-vinculos-canonicos"],
+    queryFn: ({ signal }) => consultarVinculosCanonicos(signal),
+    enabled: combos.some((combo) => combo.disponivel && combo.disponivelCardapio !== false),
+  });
   const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
   const sabores = saboresEstoque.map(([chave, categoria, nome]) => ({
     chave,

@@ -122,7 +122,8 @@ await conferir("02 · cinco vínculos nominais conferidos, sem inferência", () 
   assert.match(admin, /Confirmar sugestão/);
   assert.match(admin, /saborChave,[\s\S]*?origem: "sugestao-confirmada"/);
   assert.match(visual, /Nenhum nome é vinculado automaticamente/);
-  assert.match(salgadosAdmin, /idsConfirmados\.set\(vinculo\.chave, vinculo\.produtoId\)/);
+  assert.match(salgadosAdmin, /const idsConfirmados = vinculosPersistidos/);
+  assert.match(pdv, /consultarVinculosCanonicos\(signal\)/);
 });
 
 await conferir("03 · Monte seu Combo 13 + 12 + 9 + 8 + 8 = 50", () => {

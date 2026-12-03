@@ -18,6 +18,7 @@ const globos = globalThis as typeof globalThis & {
   __PDV_CAIXA_ABERTA__?: boolean;
   __PDV_PEDIDO_ID__?: string;
   __PDV_ACEITE_FALHA__?: boolean;
+  __E02_2_FIXTURE__?: { vinculos: { chave: string; produtoId: string }[] };
 };
 
 function copiar<T>(valor: T): T {
@@ -25,6 +26,15 @@ function copiar<T>(valor: T): T {
 }
 
 function resolver(estado: Estado): { data: unknown; error: null } {
+  if (estado.tabela === "sabores_estoque" && estado.operacao === "select") {
+    return {
+      data: (globos.__E02_2_FIXTURE__?.vinculos ?? []).map(({ chave, produtoId }) => ({
+        chave,
+        produto_id: produtoId,
+      })),
+      error: null,
+    };
+  }
   if (estado.tabela === "caixa_sessoes" && estado.operacao === "select") {
     if (globos.__PDV_CAIXA_ABERTA__ === false) return { data: null, error: null };
     return {
@@ -66,6 +76,15 @@ function construtor(tabela: string) {
     },
     neq(coluna: string, valor: unknown) {
       estado.filtros.push([coluna, valor]);
+      return api;
+    },
+    in() {
+      return api;
+    },
+    not() {
+      return api;
+    },
+    abortSignal() {
       return api;
     },
     order() {

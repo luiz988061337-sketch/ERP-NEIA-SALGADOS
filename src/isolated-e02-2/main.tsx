@@ -21,7 +21,7 @@ import { Toaster } from "sonner";
 import { PDV } from "@/routes/pdv";
 import { criarComboTeste } from "@/lib/combo-cadastro";
 import { salvarComboLocal, salvarVinculo } from "@/lib/vinculos-operacionais";
-import { salvarConfiguracaoProduto } from "@/lib/configuracao-comercial";
+import { carregarConfiguracaoModalidades, salvarConfiguracaoModalidades, salvarConfiguracaoProduto } from "@/lib/configuracao-comercial";
 import "../styles.css";
 import "../erp-dark.css";
 import "../l1-a-legibilidade.css";
@@ -76,6 +76,11 @@ localStorage.removeItem("neia.e02.2.vinculos.v1");
 localStorage.removeItem("neia.e02.2.combos.v1");
 localStorage.removeItem("neia.e02.3.configuracao-produtos.v1");
 localStorage.removeItem("neia.e02.3.modalidades.v1");
+const modalidadesFixture = carregarConfiguracaoModalidades();
+salvarConfiguracaoModalidades({
+  ...modalidadesFixture,
+  vendaSabor50: { fritos: 42.5, "mini-pasteis": 45, assados: 50, empadas: 54, "mini-pizzas": 54 },
+});
 const vinculosFixture: Array<[string, number]> = [
   ["coxinha-frango", 0],
   ["bolinha-queijo", 1],
