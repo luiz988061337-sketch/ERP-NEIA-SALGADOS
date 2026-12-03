@@ -48,16 +48,13 @@ import { AbasE02, CabecalhoE02 } from "@/components/admin/e02-7-layout";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import { OrganizadorSabores } from "./salgados-organizador";
 import "./salgados-admin.css";
+import { registrarFabricacaoMultipla } from "@/lib/fabricacao-salgados";
 
 /**
  * A lista oficial organiza o painel. Saldos, lotes e movimentações dos
  * sabores vinculados vêm das mesmas fontes operacionais do estoque E01.
  */
 
-type RespostaRpcE02 = { data: unknown; error: unknown };
-type ClienteRpcE02 = {
-  rpc(fn: string, args: Record<string, unknown>): PromiseLike<RespostaRpcE02>;
-};
 const numero = new Intl.NumberFormat("pt-BR");
 const diaLoja = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Sao_Paulo",
@@ -311,7 +308,6 @@ export function SalgadosAdmin({
   const { data: funcoes } = useRoles(user?.id);
   const admin = funcoes?.includes("admin") ?? false;
   const podeMovimentar = admin || !!funcoes?.includes("producao");
-  const clienteRpcE02 = supabase as unknown as ClienteRpcE02;
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["admin-estoque-salgados"],
     queryFn: ({ signal }) => consultarSalgados(signal),
@@ -449,14 +445,14 @@ export function SalgadosAdmin({
     const chave = crypto.randomUUID();
     const fingerprint = crypto.randomUUID();
     await gravar(async () => {
-      const r = await clienteRpcE02.rpc("registrar_fabricacao_multipla", {
-        p_lancamento: itens,
-        p_fabricacao: fabricacao,
-        p_validade: validade,
-        p_codigo_base: codigo,
-        p_chave_idempotencia: chave,
-        p_fingerprint: fingerprint,
-        p_observacao: observacao,
+      const r = await registrarFabricacaoMultipla({
+        lancamento: itens,
+        fabricacao,
+        validade,
+        codigoBase: codigo,
+        chaveIdempotencia: chave,
+        fingerprint,
+        observacao,
       });
       if (r.error) throw r.error;
       toast.success(`Fabricação registrada (${itens.length} lotes).`);

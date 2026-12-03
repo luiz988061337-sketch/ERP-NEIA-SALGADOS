@@ -41,7 +41,7 @@ conferir("02 · lançamento não exige múltiplos de 50", () => {
 conferir("03 · UI de fabricação múltipla confirma o conjunto em uma ação", () => {
   assert.match(admin, /janela === "fabricacao"/);
   assert.match(admin, /Fabricação múltipla/);
-  assert.match(admin, /registrar_fabricacao_multipla/);
+  assert.match(admin, /registrarFabricacaoMultipla/);
   assert.match(admin, /confirmarFabricacao/);
 });
 
