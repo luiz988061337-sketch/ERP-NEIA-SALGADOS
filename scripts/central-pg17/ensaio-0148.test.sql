@@ -357,4 +357,48 @@ BEGIN
 END;
 $$;
 
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_data date := (now() AT TIME ZONE 'America/Sao_Paulo')::date;
+  v_itens jsonb := '[{"sabor":"kibe","quantidade":10},{"sabor":"kibe","quantidade":12,"sequencia":2}]';
+  v_chave uuid := 'e0000122-0000-0000-0000-000000000022';
+BEGIN
+  SELECT public.registrar_fabricacao_multipla(v_itens, v_data, v_data + 4, 'FRT-011', v_chave, 'fp-022')
+    INTO v_resp;
+  PERFORM public.test_assert(v_resp->>'total_lotes' = '2', 'dois lotes para o mesmo sabor');
+  PERFORM public.test_assert(
+    EXISTS (SELECT 1 FROM public.lotes WHERE codigo = 'FRT-011-kibe-2' AND quantidade = 12),
+    'segundo lote mantém código e quantidade próprios'
+  );
+  PERFORM public.test_assert(
+    v_resp = public.registrar_fabricacao_multipla(v_itens, v_data, v_data + 4, 'FRT-011', v_chave, 'fp-022'),
+    'replay não cria lotes adicionais'
+  );
+END;
+$$;
+
+DO $$
+DECLARE
+  v_combo jsonb := '{"nome":"Kit para ensaio","categoria":"Variados","composicao":"fixa","quantidadeBase":50,"precoBaseCentavos":5290,"disponivel":false,"disponivelPdv":false,"disponivelCardapio":false,"refrigerantes":{"preparado:vedete-taubaina-2l":1}}';
+  v_resposta jsonb;
+BEGIN
+  INSERT INTO public.comercial_bebidas (chave, nome, preco_centavos)
+  VALUES ('preparado:vedete-taubaina-2l', 'Vedete Taubaína 2L', 1200);
+  v_resposta := public.salvar_combo_comercial('e02-9-1-ensaio', v_combo, '{"kibe":50}',
+    'e0000123-0000-0000-0000-000000000023', 'fp-023');
+  PERFORM public.test_assert(
+    v_resposta->>'disponivel' = 'false' AND EXISTS (
+      SELECT 1 FROM public.comercial_combo_bebidas WHERE combo_chave = 'e02-9-1-ensaio' AND quantidade = 1
+    ), 'kit persiste composição de bebidas e segue inativo');
+  BEGIN
+    PERFORM public.salvar_combo_comercial('e02-9-1-ensaio', v_combo || '{"disponivel":true}', '{"kibe":50}',
+      'e0000124-0000-0000-0000-000000000024', 'fp-024');
+    RAISE EXCEPTION 'ativacao_indevida';
+  EXCEPTION WHEN raise_exception THEN
+    PERFORM public.test_assert(SQLERRM = 'combo_bebidas_apenas_rascunho_fixo', 'kit recusa ativação sem reserva');
+  END;
+END;
+$$;
+
 \echo 0148_OK

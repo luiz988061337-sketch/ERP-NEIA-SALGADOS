@@ -402,7 +402,7 @@ BEGIN
   PERFORM set_config('neia.test_uid', '11111111-1111-1111-1111-111111111111', false);
   v_resp := public.salvar_cadastro_embalagem(
     'cccccccc-cccc-cccc-cccc-cccccccccccc',
-    '{"tipo": "caixa_50", "capacidade": null, "categorias": ["fritos"], "pedidoEmCaixa50": true, "aceitaCongelados": true, "observacao": "Ensaio"}'::jsonb,
+    '{"tipo": "saquinho_pequeno", "capacidade": null, "categorias": ["fritos"], "pedidoEmCaixa50": true, "aceitaCongelados": true, "observacao": "Ensaio"}'::jsonb,
     'e0000030-0000-0000-0000-000000000030', 'fp-30');
   PERFORM public.test_assert(v_resp ->> 'salvo' = 'true', 'embalagem: cadastro aceito');
 
