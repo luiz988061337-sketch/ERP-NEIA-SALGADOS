@@ -13,7 +13,11 @@
 import { normalizarNomeSabor } from "./catalogo-sabores-estoque";
 import type { ComboCadastro } from "./combo-cadastro";
 import type { ComponenteCombo } from "./combo-componentes";
-import { COMBOS_PRONTOS_PREPARADOS } from "./catalogo-comercial-preparado";
+import {
+  COMBOS_COM_REFRIGERANTES_RASCUNHOS,
+  COMBOS_PRONTOS_PREPARADOS,
+} from "./catalogo-comercial-preparado";
+import { comboAguardaLiberacao } from "./combo-cadastro";
 import { avisarCanaisLocais } from "./configuracao-comercial";
 
 const CHAVE_VINCULOS = "neia.e02.2.vinculos.v1";
@@ -26,6 +30,7 @@ export type VinculoManual = {
   confirmadoEm: string;
   origem: "manual" | "sugestao-confirmada";
 };
+type IdentidadeVinculo = Pick<VinculoManual, "chave" | "produtoId">;
 
 export type SituacaoVinculo = "persistido" | "local" | "pendente";
 
@@ -133,11 +138,11 @@ export function sugestaoParaProduto(nome: string) {
   );
 }
 
-export function mapaProdutoParaChave(vinculos: readonly VinculoManual[] = carregarVinculos()) {
+export function mapaProdutoParaChave(vinculos: readonly IdentidadeVinculo[] = carregarVinculos()) {
   return new Map(vinculos.map((vinculo) => [vinculo.produtoId, vinculo.chave] as const));
 }
 
-export function mapaChaveParaProduto(vinculos: readonly VinculoManual[] = carregarVinculos()) {
+export function mapaChaveParaProduto(vinculos: readonly IdentidadeVinculo[] = carregarVinculos()) {
   return new Map(vinculos.map((vinculo) => [vinculo.chave, vinculo.produtoId] as const));
 }
 
@@ -146,15 +151,16 @@ export function carregarCombosLocais(): ComboCadastro[] {
     (combo) => typeof combo?.id === "string" && typeof combo?.nome === "string",
   );
   const porId = new Map(gravados.map((combo) => [combo.id, combo]));
-  // Os 25 rascunhos são código versionado; edições locais prevalecem pelo ID.
-  // Não há gravação automática nem ativação: `disponivel` continua falso até
-  // uma ação explícita com vínculos, preço e estoque canônico válidos.
-  const preparados = COMBOS_PRONTOS_PREPARADOS.map((combo) => porId.get(combo.id) ?? combo);
-  const idsPreparados = new Set(COMBOS_PRONTOS_PREPARADOS.map((combo) => combo.id));
-  return [...preparados, ...gravados.filter((combo) => !idsPreparados.has(combo.id))];
+  const catalogo = [...COMBOS_PRONTOS_PREPARADOS, ...COMBOS_COM_REFRIGERANTES_RASCUNHOS];
+  const preparados = catalogo.map((combo) => porId.get(combo.id) ?? combo);
+  const idsPreparados = new Set(catalogo.map((combo) => combo.id));
+  return [...preparados, ...gravados.filter((combo) => !idsPreparados.has(combo.id))].map(
+    (combo) => (comboAguardaLiberacao(combo) ? { ...combo, disponivel: false } : combo),
+  );
 }
 
 export function salvarComboLocal(combo: ComboCadastro): ComboCadastro[] {
+  if (comboAguardaLiberacao(combo)) combo = { ...combo, disponivel: false };
   const atual = carregarCombosLocais();
   const indice = atual.findIndex((item) => item.id === combo.id);
   const proximo = [...atual];
@@ -167,7 +173,7 @@ export function salvarComboLocal(combo: ComboCadastro): ComboCadastro[] {
 /** Confirmação manual de disponibilidade de um rascunho para o PDV. */
 export function confirmarComboLocal(id: string, disponivel: boolean): ComboCadastro[] {
   const proximo = carregarCombosLocais().map((combo) =>
-    combo.id === id ? { ...combo, disponivel } : combo,
+    combo.id === id ? { ...combo, disponivel: disponivel && !comboAguardaLiberacao(combo) } : combo,
   );
   gravar(CHAVE_COMBOS, proximo);
   return proximo;
@@ -176,8 +182,9 @@ export function confirmarComboLocal(id: string, disponivel: boolean): ComboCadas
 /** Componentes físicos de um combo cadastrado, já converts para produtoId. */
 export function componentesDoCombo(
   combo: ComboCadastro,
-  vinculos: readonly VinculoManual[] = carregarVinculos(),
+  vinculos: readonly IdentidadeVinculo[] = carregarVinculos(),
 ): ComponenteCombo[] {
+  if (comboAguardaLiberacao(combo)) return [];
   const porChave = mapaChaveParaProduto(vinculos);
   const componentes: ComponenteCombo[] = [];
   for (const [chave, quantidade] of Object.entries(combo.quantidades)) {

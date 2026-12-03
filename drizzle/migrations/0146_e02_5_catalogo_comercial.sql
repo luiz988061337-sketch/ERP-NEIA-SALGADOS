@@ -44,6 +44,7 @@ CREATE TABLE public.comercial_combos (
   composicao text NOT NULL CHECK (composicao IN ('fixa','personalizada')),
   quantidade_base integer NOT NULL CHECK (quantidade_base > 0 AND quantidade_base % 50 = 0),
   preco_base_centavos integer NOT NULL CHECK (preco_base_centavos > 0),
+  desconto_centavos integer CHECK (desconto_centavos >= 0 AND desconto_centavos < preco_base_centavos),
   disponivel boolean NOT NULL DEFAULT false,
   disponivel_pdv boolean NOT NULL DEFAULT true,
   disponivel_cardapio boolean NOT NULL DEFAULT true,
@@ -59,6 +60,20 @@ CREATE TABLE public.comercial_combo_sabores (
   PRIMARY KEY (combo_chave, sabor_chave)
 );
 
+CREATE TABLE public.comercial_bebidas (
+  chave text PRIMARY KEY,
+  nome text NOT NULL,
+  preco_centavos integer NOT NULL CHECK (preco_centavos > 0),
+  produto_id uuid UNIQUE REFERENCES public.produtos(id)
+);
+
+CREATE TABLE public.comercial_combo_bebidas (
+  combo_chave text NOT NULL REFERENCES public.comercial_combos(chave) ON DELETE CASCADE,
+  bebida_chave text NOT NULL REFERENCES public.comercial_bebidas(chave),
+  quantidade integer NOT NULL CHECK (quantidade > 0),
+  PRIMARY KEY (combo_chave, bebida_chave)
+);
+
 CREATE TABLE public.comercial_operacoes (
   chave_idempotencia uuid PRIMARY KEY,
   fingerprint text NOT NULL,
@@ -70,6 +85,8 @@ ALTER TABLE public.comercial_produto_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comercial_categoria_precos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comercial_combos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comercial_combo_sabores ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.comercial_bebidas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.comercial_combo_bebidas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.comercial_operacoes ENABLE ROW LEVEL SECURITY;
 
 -- Leitura da equipe; escrita direta permanece bloqueada. A RPC administrativa
@@ -94,17 +111,23 @@ CREATE POLICY comercial_combo_sabores_leitura ON public.comercial_combo_sabores
     public.has_role(auth.uid(), 'admin'::public.app_role) OR
     public.has_role(auth.uid(), 'atendente'::public.app_role)
   );
+CREATE POLICY comercial_bebidas_leitura ON public.comercial_bebidas
+  FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'admin'::public.app_role));
+CREATE POLICY comercial_combo_bebidas_leitura ON public.comercial_combo_bebidas
+  FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'admin'::public.app_role));
 
 -- Nenhuma policy de escrita e nenhum acesso anônimo direto a dados operacionais.
 REVOKE ALL ON public.comercial_produto_config FROM PUBLIC, anon;
 REVOKE ALL ON public.comercial_categoria_precos FROM PUBLIC, anon;
 REVOKE ALL ON public.comercial_combos FROM PUBLIC, anon;
 REVOKE ALL ON public.comercial_combo_sabores FROM PUBLIC, anon;
+REVOKE ALL ON public.comercial_bebidas, public.comercial_combo_bebidas FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.comercial_operacoes FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.comercial_produto_config TO authenticated;
 GRANT SELECT ON public.comercial_categoria_precos TO authenticated;
 GRANT SELECT ON public.comercial_combos TO authenticated;
 GRANT SELECT ON public.comercial_combo_sabores TO authenticated;
+GRANT SELECT ON public.comercial_bebidas, public.comercial_combo_bebidas TO authenticated;
 
 -- A ativação remota exige RPC posterior com validação transacional de vínculos,
 -- preço, categoria e disponibilidade. Este artefato não ativa os 25 rascunhos.

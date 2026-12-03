@@ -37,8 +37,11 @@ import {
 } from "@/components/admin/e02-7-layout";
 import { brl } from "@/lib/format";
 import { categoriasSaboresEstoque } from "@/lib/catalogo-sabores-estoque";
+import { REFRIGERANTES_PREPARADOS } from "@/lib/catalogo-comercial-preparado";
 import {
   CATEGORIAS_COMBO_CADASTRO,
+  comboAguardaLiberacao,
+  temRefrigerantes,
   totalDaComposicao,
   validarComboCadastro,
   type ComboCadastro,
@@ -142,7 +145,10 @@ export function CadastroCombosAdmin({
       (nomesPorChave.get(chave) ?? chave).toLocaleLowerCase("pt-BR").includes(termo),
     );
     return (
-      (modo === "monte" || filtroCategoria === "todas" || combo.categoria === filtroCategoria) &&
+      (modo === "monte" ||
+        filtroCategoria === "todas" ||
+        combo.categoria === filtroCategoria ||
+        (filtroCategoria === "com_refrigerantes" && temRefrigerantes(combo))) &&
       (filtroStatus === "todos" ||
         (filtroStatus === "ativo" ? combo.disponivel : !combo.disponivel)) &&
       (filtroPdv === "todos" ||
@@ -770,6 +776,7 @@ export function CadastroCombosAdmin({
                 {categoriasComFiltro.map((categoria) => (
                   <option key={categoria}>{categoria}</option>
                 ))}
+                <option value="com_refrigerantes">Combos com Refrigerantes</option>
               </SelectE02>
             </CampoE02>
             <CampoE02 rotulo="Status">
@@ -813,7 +820,7 @@ export function CadastroCombosAdmin({
                 <table className="e02-7-tabela" style={{ minWidth: 980 }}>
                   <thead>
                     <tr>
-                      <th scope="col">Combo (50 salgados)</th>
+                      <th scope="col">Combo</th>
                       <th scope="col">Categoria</th>
                       <th scope="col">Unidade comercial</th>
                       <th scope="col" className="num">
@@ -863,6 +870,14 @@ export function CadastroCombosAdmin({
                                         <b>{quantidade} un.</b>
                                       </li>
                                     ))}
+                                  {REFRIGERANTES_PREPARADOS.filter(
+                                    ({ chaveLocal }) =>
+                                      (combo.refrigerantes?.[chaveLocal] ?? 0) > 0,
+                                  ).map(({ chaveLocal, nome }) => (
+                                    <li key={chaveLocal} className="e02-7-texto-apoio">
+                                      {nome} · <b>{combo.refrigerantes?.[chaveLocal]} garrafa(s)</b>
+                                    </li>
+                                  ))}
                                 </ul>
                               </details>
                             )}
@@ -870,7 +885,9 @@ export function CadastroCombosAdmin({
                           <td>
                             <SeloE02 tom="cinza">{combo.categoria}</SeloE02>
                           </td>
-                          <td className="e02-7-texto-apoio">1 unidade = 50 salgados</td>
+                          <td className="e02-7-texto-apoio">
+                            {estado.total} salgados{temRefrigerantes(combo) ? " + bebidas" : ""}
+                          </td>
                           <td className="num">
                             <b>{brl(combo.preco)}</b>
                           </td>
@@ -1016,6 +1033,22 @@ export function CadastroCombosAdmin({
                     : "Composição fixa por sabor"}
                 </p>
               </div>
+              <label>
+                <span>Desconto opcional (R$)</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={dados.descontoCentavos == null ? "" : dados.descontoCentavos / 100}
+                  onChange={(e) =>
+                    setDados({
+                      ...dados,
+                      descontoCentavos:
+                        e.target.value === "" ? null : Math.round(Number(e.target.value) * 100),
+                    })
+                  }
+                />
+              </label>
             </div>
             <label>
               <span>Descrição</span>
@@ -1062,7 +1095,8 @@ export function CadastroCombosAdmin({
                 <input
                   type="checkbox"
                   aria-label="Disponibilidade comercial"
-                  checked={dados.disponivel}
+                  checked={dados.disponivel && !comboAguardaLiberacao(dados)}
+                  disabled={comboAguardaLiberacao(dados)}
                   onChange={(e) => setDados({ ...dados, disponivel: e.target.checked })}
                 />
               </label>
@@ -1114,6 +1148,32 @@ export function CadastroCombosAdmin({
                   </div>
                 </section>
               ))}
+            </fieldset>
+
+            <fieldset className="e02-7-detalhe-secao">
+              <legend>Refrigerantes por garrafa</legend>
+              <div className="e02-7-form-grade">
+                {REFRIGERANTES_PREPARADOS.map(({ chaveLocal, nome }) => (
+                  <label key={chaveLocal}>
+                    <span>{nome}</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={dados.refrigerantes?.[chaveLocal] ?? 0}
+                      onChange={(e) =>
+                        setDados({
+                          ...dados,
+                          refrigerantes: {
+                            ...dados.refrigerantes,
+                            [chaveLocal]: Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
             </fieldset>
 
             <div data-testid="totalizador-composicao" className="e02-7-aviso e02-7-aviso-azul">

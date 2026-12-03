@@ -56,7 +56,7 @@ ALTER TABLE public.comercial_produto_config
 -- =============================================
 CREATE TABLE public.comercial_embalagens (
   insumo_id uuid PRIMARY KEY REFERENCES public.insumos(id) ON DELETE CASCADE,
-  tipo text NOT NULL CHECK (tipo IN ('caixa_50', 'caixa_100', 'saco', 'avulsa')),
+  tipo text NOT NULL CHECK (tipo IN ('caixa_50', 'caixa_100', 'saquinho_pequeno', 'saquinho_grande', 'saco', 'avulsa')),
   capacidade integer CHECK (capacidade IS NULL OR capacidade > 0),
   categorias text[] NOT NULL DEFAULT '{}',
   pedido_em_caixa_50 boolean NOT NULL DEFAULT true,
@@ -341,6 +341,8 @@ DECLARE
   v_encontrados integer;
   v_sem_vinculo integer;
   v_soma integer;
+  v_desconto integer;
+  v_bebidas jsonb;
 BEGIN
   IF NOT public.has_role(auth.uid(), 'admin'::public.app_role) THEN
     RAISE EXCEPTION 'sem_permissao: somente administradores gravam o catalogo comercial';
@@ -391,9 +393,38 @@ BEGIN
     RAISE EXCEPTION 'quantidade_base_nao_multipla_50: %', v_quantidade_base;
   END IF;
   v_preco := public.comercial_cfg_inteiro(p_combo, 'precoBaseCentavos', 1);
+  IF jsonb_typeof(p_combo -> 'descontoCentavos') IS DISTINCT FROM 'null'
+     AND p_combo ? 'descontoCentavos' THEN
+    v_desconto := public.comercial_cfg_inteiro(p_combo, 'descontoCentavos', 0);
+  END IF;
+  IF v_desconto >= v_preco THEN
+    RAISE EXCEPTION 'combo_desconto_invalido';
+  END IF;
+  v_bebidas := coalesce(p_combo -> 'refrigerantes', '{}'::jsonb);
+  IF jsonb_typeof(v_bebidas) <> 'object' THEN
+    RAISE EXCEPTION 'combo_bebidas_invalidas';
+  END IF;
   v_disponivel := public.comercial_cfg_bool(p_combo, 'disponivel');
   v_disponivel_pdv := public.comercial_cfg_bool(p_combo, 'disponivelPdv');
   v_disponivel_cardapio := public.comercial_cfg_bool(p_combo, 'disponivelCardapio');
+  IF v_bebidas <> '{}'::jsonb THEN
+    IF v_composicao <> 'fixa' OR v_disponivel THEN
+      RAISE EXCEPTION 'combo_bebidas_apenas_rascunho_fixo';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM jsonb_each(v_bebidas) e
+      WHERE e.key NOT IN (SELECT chave FROM public.comercial_bebidas)
+         OR jsonb_typeof(e.value) <> 'number'
+         OR e.value::text !~ '^[1-9][0-9]{0,8}$'
+    ) THEN
+      RAISE EXCEPTION 'combo_bebidas_invalidas';
+    END IF;
+  END IF;
+  IF v_disponivel AND (p_chave LIKE 'e02-9-1-%' OR EXISTS (
+    SELECT 1 FROM public.comercial_combo_bebidas WHERE combo_chave = p_chave
+  )) THEN
+    RAISE EXCEPTION 'combo_bebidas_ativacao_bloqueada';
+  END IF;
 
   -- Identidade canônica: só sabores que existem em sabores_estoque.
   -- Nenhum vínculo ou nome é inferido por semelhança.
@@ -448,11 +479,11 @@ BEGIN
 
   INSERT INTO public.comercial_combos (
     chave, nome, descricao, imagem_url, categoria, composicao,
-    quantidade_base, preco_base_centavos,
+    quantidade_base, preco_base_centavos, desconto_centavos,
     disponivel, disponivel_pdv, disponivel_cardapio
   ) VALUES (
     p_chave, btrim(v_nome), v_descricao, v_imagem, v_categoria, v_composicao,
-    v_quantidade_base, v_preco,
+    v_quantidade_base, v_preco, v_desconto,
     v_disponivel, v_disponivel_pdv, v_disponivel_cardapio
   )
   ON CONFLICT (chave) DO UPDATE SET
@@ -463,6 +494,7 @@ BEGIN
     composicao = EXCLUDED.composicao,
     quantidade_base = EXCLUDED.quantidade_base,
     preco_base_centavos = EXCLUDED.preco_base_centavos,
+    desconto_centavos = EXCLUDED.desconto_centavos,
     disponivel = EXCLUDED.disponivel,
     disponivel_pdv = EXCLUDED.disponivel_pdv,
     disponivel_cardapio = EXCLUDED.disponivel_cardapio,
@@ -475,6 +507,10 @@ BEGIN
   SELECT p_chave, k,
          CASE WHEN v_composicao = 'fixa' THEN (p_sabores ->> k)::integer ELSE NULL END
     FROM unnest(v_chaves) AS k;
+
+  DELETE FROM public.comercial_combo_bebidas WHERE combo_chave = p_chave;
+  INSERT INTO public.comercial_combo_bebidas (combo_chave, bebida_chave, quantidade)
+  SELECT p_chave, e.key, e.value::text::integer FROM jsonb_each(v_bebidas) e;
 
   v_resposta := jsonb_build_object(
     'salvo', true,
@@ -564,11 +600,16 @@ BEGIN
       RAISE EXCEPTION 'embalagem_invalida: objeto de cadastro esperado';
     END IF;
     v_tipo := public.comercial_cfg_texto(p_cadastro, 'tipo', 20);
-    IF v_tipo IS NULL OR v_tipo NOT IN ('caixa_50', 'caixa_100', 'saco', 'avulsa') THEN
-      RAISE EXCEPTION 'embalagem_tipo_invalido: caixa_50, caixa_100, saco ou avulsa';
+    IF v_tipo IS NULL OR v_tipo NOT IN ('caixa_50', 'caixa_100', 'saquinho_pequeno', 'saquinho_grande', 'saco', 'avulsa') THEN
+      RAISE EXCEPTION 'embalagem_tipo_invalido';
     END IF;
-    -- Capacidade só quando informada; ausência nunca vira número inventado.
-    v_capacidade := public.comercial_cfg_inteiro_opcional(p_cadastro, 'capacidade');
+    v_capacidade := CASE v_tipo
+      WHEN 'caixa_50' THEN 50
+      WHEN 'caixa_100' THEN 100
+      WHEN 'saquinho_pequeno' THEN NULL
+      WHEN 'saquinho_grande' THEN NULL
+      ELSE public.comercial_cfg_inteiro_opcional(p_cadastro, 'capacidade')
+    END;
     v_categorias := coalesce(p_cadastro -> 'categorias', '[]'::jsonb);
     IF jsonb_typeof(v_categorias) <> 'array' THEN
       RAISE EXCEPTION 'embalagem_categorias_invalidas: lista esperada';
@@ -581,7 +622,11 @@ BEGIN
       RAISE EXCEPTION 'embalagem_categorias_invalidas: categoria desconhecida';
     END IF;
     v_pedido_caixa := public.comercial_cfg_bool(p_cadastro, 'pedidoEmCaixa50');
-    v_congelados := public.comercial_cfg_bool(p_cadastro, 'aceitaCongelados');
+    v_congelados := CASE
+      WHEN v_tipo IN ('caixa_50', 'caixa_100') THEN false
+      WHEN v_tipo IN ('saquinho_pequeno', 'saquinho_grande') THEN true
+      ELSE public.comercial_cfg_bool(p_cadastro, 'aceitaCongelados')
+    END;
     v_observacao := coalesce(public.comercial_cfg_texto(p_cadastro, 'observacao', 500), '');
 
     INSERT INTO public.comercial_embalagens (
