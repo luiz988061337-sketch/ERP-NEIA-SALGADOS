@@ -1,5 +1,24 @@
 import type { ComboCadastro } from "./combo-cadastro";
 import { saboresEstoque } from "./catalogo-sabores-estoque";
+import type { CategoriaSaborEstoque } from "./catalogo-sabores-estoque";
+
+/** Valores aprovados em 03/12/2026. A importação assistida grava em centavos. */
+export const PRECOS_CATEGORIA_APROVADOS = {
+  fritos: { monte_combo: 4250, sabor_50: 4250, congelado: 75 },
+  "mini-pasteis": { monte_combo: 4500, sabor_50: 4500, congelado: 80 },
+  assados: { monte_combo: 5000, sabor_50: 5000, congelado: 90 },
+  empadas: { monte_combo: 5400, sabor_50: 5400, congelado: 98 },
+  "mini-pizzas": { monte_combo: 5400, sabor_50: 5400, congelado: 98 },
+} as const satisfies Record<CategoriaSaborEstoque, Record<string, number>>;
+
+/** Conferir os UUIDs manualmente; os nomes são rótulos, nunca critérios de vínculo. */
+export const VINCULOS_COMERCIAIS_APROVADOS = {
+  "bolinho-calabresa": "Bolinho de calabresa",
+  "bolinho-milho-queijo": "Bolinho de milho com queijo",
+  "bolinha-queijo": "Bolinho de queijo",
+  "coxinha-frango": "Coxinha",
+  "risoles-presunto-queijo": "Risolis",
+} as const;
 
 /**
  * Registros locais de conferência E02.5. Não são produtos do Supabase e não
@@ -14,6 +33,7 @@ export const PRODUTOS_SABORES_PREPARADOS = saboresEstoque.map(([saborChave, cate
   imagemUrl: null,
   precoSabor50: null,
   precoCongelado: null,
+  precosAprovadosCentavos: PRECOS_CATEGORIA_APROVADOS[categoria],
   disponivelPdv: false,
   disponivelCardapio: false,
 }));
@@ -73,7 +93,7 @@ function combo(
   };
 }
 
-/** 25 rascunhos fixos: cinco por categoria, sempre 50 salgados físicos. */
+/** 25 combos aprovados, com ativação pendente: cinco por categoria, 50 unidades cada. */
 export const COMBOS_PRONTOS_PREPARADOS: readonly ComboCadastro[] = [
   combo("Fritos", 42.5, 1, {
     nome: "Clássico da Néia",
@@ -254,3 +274,33 @@ export const COMBOS_PRONTOS_PREPARADOS: readonly ComboCadastro[] = [
     quantidades: { "pizza-calabresa": 20, "pizza-queijo": 15, "pizza-presunto-queijo": 15 },
   }),
 ];
+
+const MODELOS_COM_BEBIDAS = [
+  ["economico", "Econômico", "e02-5-fritos-01", 1, "vedete-taubaina-2l", 1, 5290],
+  ["classico", "Clássico", "e02-5-fritos-01", 1, "coca-cola-2l", 1, 5790],
+  ["pastel", "Pastel", "e02-5-mini-pasteis-01", 1, "fanta-laranja-2l", 1, 5790],
+  ["assados", "Assados", "e02-5-assados-01", 1, "coca-cola-2l", 1, 6490],
+  ["familia", "Família", "e02-5-fritos-01", 2, "coca-cola-2l", 1, 9990],
+  ["festa", "Festa", "e02-5-fritos-01", 4, "coca-cola-2l", 2, 19990],
+  ["super-festa", "Super Festa", "e02-5-fritos-01", 6, "coca-cola-2l", 3, 29990],
+] as const;
+
+export const COMBOS_COM_REFRIGERANTES_RASCUNHOS: readonly ComboCadastro[] =
+  MODELOS_COM_BEBIDAS.map(([chave, nome, baseId, porcoes, bebida, garrafas, preco]) => {
+    const base = COMBOS_PRONTOS_PREPARADOS.find((combo) => combo.id === baseId);
+    if (!base) throw new Error(`Composição oficial ausente: ${baseId}`);
+    return {
+      ...base,
+      id: `e02-9-1-${chave}`,
+      nome,
+      descricao: "",
+      preco: preco / 100,
+      quantidades: Object.fromEntries(
+        Object.entries(base.quantidades).map(([sabor, quantidade]) => [sabor, quantidade * porcoes]),
+      ),
+      refrigerantes: { [`preparado:${bebida}`]: garrafas },
+      disponivel: false,
+      disponivelPdv: false,
+      disponivelCardapio: false,
+    };
+  });
