@@ -477,6 +477,17 @@
 .est-dialog-tabela tbody tr:hover {
   background: #182027;
 }
+.est-dialog-tabela .est-historico-compacto {
+  min-width: 620px;
+}
+.est-dialog-tabela .est-historico-compacto :is(td, th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.est-historico-natureza {
+  display: block;
+  color: var(--a01-suave);
+}
 
 /* E02.8.C.1/E02.9 — somente a janela compacta de fabricação múltipla. */
 .est-fabricacao-dialogo {
@@ -536,7 +547,7 @@
 }
 .est-fabricacao-sabor {
   display: grid;
-  grid-template-columns: minmax(190px, 1.5fr) minmax(115px, 0.55fr) minmax(175px, 0.85fr);
+  grid-template-columns: minmax(155px, 1.5fr) minmax(90px, 0.55fr) minmax(136px, 0.85fr) 88px;
   gap: 10px;
   align-items: center;
   min-height: 62px;
@@ -607,7 +618,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .est-fabricacao-sabor {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+  .est-fabricacao-sabor-identidade {
+    grid-column: 1 / -1;
   }
 }
 

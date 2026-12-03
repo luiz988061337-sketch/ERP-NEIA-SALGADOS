@@ -286,7 +286,7 @@ export function HistoricoSalgados({
         "Operação",
         "Natureza",
         "Quantidade",
-        "Saldo",
+        "Saldo anterior → posterior",
         "Responsável",
         "Pedido",
         "Motivo e observações",
@@ -322,6 +322,9 @@ export function HistoricoSalgados({
         <SeloE02 tom={tomOperacao[movimento.tipo] ?? "cinza"}>
           {operacoesMovimentacao[movimento.tipo] ?? movimento.tipo}
         </SeloE02>
+        {painel && naturezaMovimentacao(movimento.tipo) === "Reserva comercial" && (
+          <small className="est-historico-natureza">Reserva comercial</small>
+        )}
       </td>
       {!painel && <td>{naturezaMovimentacao(movimento.tipo)}</td>}
       <td>{numero.format(movimento.quantidade)}</td>
@@ -464,7 +467,10 @@ export function HistoricoSalgados({
       {!invalido && (!ids.length || resultado.isSuccess) && (
         <div className="est-dialog-tabela e02-7-tabela-rolagem">
           {registrosPagina.length ? (
-            <table className="e02-7-tabela" style={{ minWidth: painel ? 790 : 1450 }}>
+            <table
+              className={painel ? "e02-7-tabela est-historico-compacto" : "e02-7-tabela"}
+              style={painel ? undefined : { minWidth: 1450 }}
+            >
               <thead>
                 <tr>
                   {colunas.map((coluna) => (

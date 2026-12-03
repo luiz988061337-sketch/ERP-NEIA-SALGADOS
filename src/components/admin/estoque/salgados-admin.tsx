@@ -314,6 +314,7 @@ export function SalgadosAdmin({
   const [fabFabricacao, setFabFabricacao] = useState("");
   const [fabValidade, setFabValidade] = useState("");
   const [fabValidades, setFabValidades] = useState<Record<string, string>>({});
+  const [fabLotesExtras, setFabLotesExtras] = useState<Record<string, number[]>>({});
   const [fabCategoria, setFabCategoria] = useState("fritos");
   const [fabObservacao, setFabObservacao] = useState("");
   const operacaoEmCurso = useRef(false);
@@ -356,11 +357,8 @@ export function SalgadosAdmin({
     const produtoId = String(sabor.produto_id ?? "").trim();
     if (sabor.chave && produtoId) vinculosPersistidos.set(sabor.chave, produtoId);
   }
-  const idsConfirmados = new Map<string, string | null>();
-  for (const [chave, produtoId] of vinculosPersistidos) idsConfirmados.set(chave, produtoId);
-  // A interface não infere vínculo por nome: somente a confirmação persistida
-  // (0129) ou a confirmação manual local autoriza a associação operacional.
-  for (const vinculo of vinculos) idsConfirmados.set(vinculo.chave, vinculo.produtoId);
+  // Conferências locais aparecem na aba de vínculos. A operação usa o banco.
+  const idsConfirmados = vinculosPersistidos;
   const produtosPorId = new Map((produtos ?? []).map((produto) => [produto.id, produto]));
   const linhas = sabores.map((sabor) => {
     const id = idsConfirmados.get(sabor.chave);
@@ -398,13 +396,22 @@ export function SalgadosAdmin({
     categoria,
     nome,
   }));
-  const itensFabricacao = saboresFabricacao
-    .filter((sabor) => (qtds[sabor.chave] ?? "").trim() !== "")
-    .map((sabor) => ({
-      sabor: sabor.chave,
-      quantidade: Number(qtds[sabor.chave]),
-      validade: fabValidades[sabor.chave] || undefined,
-    }));
+  const itensFabricacao = saboresFabricacao.flatMap((sabor) =>
+    [1, ...(fabLotesExtras[sabor.chave] ?? [])].flatMap((sequencia) => {
+      const campo = sequencia === 1 ? sabor.chave : `${sabor.chave}:${sequencia}`;
+      return qtds[campo]?.trim()
+        ? [
+            {
+              sabor: sabor.chave,
+              categoria: sabor.categoria,
+              quantidade: Number(qtds[campo]),
+              validade: fabValidades[campo] || undefined,
+              sequencia,
+            },
+          ]
+        : [];
+    }),
+  );
   const itensValidosFabricacao = itensFabricacao.filter(
     (item) => Number.isSafeInteger(item.quantidade) && item.quantidade > 0,
   );
@@ -413,17 +420,21 @@ export function SalgadosAdmin({
     0,
   );
   const totalCategoriaFabricacao = (categoria: string) =>
-    saboresFabricacao
-      .filter((sabor) => sabor.categoria === categoria)
-      .reduce((total, sabor) => {
-        const quantidade = Number(qtds[sabor.chave]);
-        return Number.isSafeInteger(quantidade) && quantidade > 0 ? total + quantidade : total;
-      }, 0);
+    itensValidosFabricacao
+      .filter((item) => item.categoria === categoria)
+      .reduce((total, item) => total + item.quantidade, 0);
+  const contarSaboresFabricacao = (categoria?: string) =>
+    new Set(
+      itensValidosFabricacao
+        .filter((item) => !categoria || item.categoria === categoria)
+        .map((item) => item.sabor),
+    ).size;
   const contratoDisponivel =
     !!contratoFabricacao.data && !contratoFabricacao.isError && !contratoFabricacao.isFetching;
   const identidadesCanonicas = new Map(
     contratoFabricacao.data?.sabores.map((sabor) => [sabor.chave, sabor.produto_id]) ?? [],
   );
+  const permiteLotesExtras = contratoDisponivel && contratoFabricacao.data.recursos.lotes_repetidos;
   const erroDadosFabricacao = validarDadosFabricacao({
     lancamento: itensFabricacao,
     fabricacao: fabFabricacao,
@@ -444,7 +455,9 @@ export function SalgadosAdmin({
           ? "A validação do contrato operacional ainda está em andamento."
           : !contratoDisponivel
             ? "O contrato operacional de fabricação múltipla não está disponível neste banco."
-            : (erroDadosFabricacao ??
+            : ((!permiteLotesExtras && itensFabricacao.some((item) => item.sequencia > 1)
+                ? "O contrato instalado não permite mais de um lote por sabor."
+                : erroDadosFabricacao) ??
               (saborSemIdentidade
                 ? `O sabor ${saborSemIdentidade.sabor} não possui identidade canônica vinculada no banco.`
                 : null));
@@ -462,6 +475,7 @@ export function SalgadosAdmin({
     setFabFabricacao(dataInicial);
     setFabValidade("");
     setFabValidades({});
+    setFabLotesExtras({});
     setFabCategoria("fritos");
     setFabObservacao("");
   }
@@ -1079,12 +1093,7 @@ export function SalgadosAdmin({
                 aria-label="Categorias da fabricação"
               >
                 {categoriasSaboresEstoque.map((categoria) => {
-                  const preenchidos = saboresFabricacao.filter(
-                    (sabor) =>
-                      sabor.categoria === categoria.id &&
-                      Number.isSafeInteger(Number(qtds[sabor.chave])) &&
-                      Number(qtds[sabor.chave]) > 0,
-                  ).length;
+                  const preenchidos = contarSaboresFabricacao(categoria.id);
                   return (
                     <button
                       key={categoria.id}
@@ -1129,58 +1138,96 @@ export function SalgadosAdmin({
               >
                 {saboresFabricacao
                   .filter((sabor) => sabor.categoria === fabCategoria)
-                  .map((sabor) => {
-                    const identidadeConfirmada = !!identidadesCanonicas.get(sabor.chave);
-                    return (
-                      <article className="est-fabricacao-sabor" key={sabor.chave}>
-                        <div className="est-fabricacao-sabor-identidade">
-                          <strong>{sabor.nome}</strong>
-                          <small>
-                            {contratoDisponivel
-                              ? identidadeConfirmada
-                                ? "Identidade canônica confirmada"
-                                : "Sem vínculo canônico; preencher bloqueia a gravação"
-                              : "Validação canônica no banco"}
-                          </small>
-                        </div>
-                        <label>
-                          <span>Quantidade</span>
-                          <input
-                            name={`qtd_${sabor.chave}`}
-                            data-fabricacao-quantidade="true"
-                            aria-label={`Quantidade de ${sabor.nome}`}
-                            type="number"
-                            min={1}
-                            max={2147483647}
-                            step={1}
-                            inputMode="numeric"
-                            value={qtds[sabor.chave] ?? ""}
-                            onChange={(event) => {
-                              setQtds((atual) => ({ ...atual, [sabor.chave]: event.target.value }));
-                              setErro("");
-                            }}
-                          />
-                        </label>
-                        <label>
-                          <span>Validade individual</span>
-                          <input
-                            aria-label={`Validade individual de ${sabor.nome}`}
-                            title="Vazia = validade padrão"
-                            type="date"
-                            min={fabFabricacao > hoje ? fabFabricacao : hoje}
-                            value={fabValidades[sabor.chave] ?? ""}
-                            onChange={(event) => {
-                              setFabValidades((atual) => ({
-                                ...atual,
-                                [sabor.chave]: event.target.value,
-                              }));
-                              setErro("");
-                            }}
-                          />
-                        </label>
-                      </article>
-                    );
-                  })}
+                  .flatMap((sabor) =>
+                    [1, ...(fabLotesExtras[sabor.chave] ?? [])].map((sequencia) => {
+                      const identidadeConfirmada = !!identidadesCanonicas.get(sabor.chave);
+                      const extras = fabLotesExtras[sabor.chave] ?? [];
+                      const campo = sequencia === 1 ? sabor.chave : `${sabor.chave}:${sequencia}`;
+                      const rotulo =
+                        sequencia === 1 ? sabor.nome : `${sabor.nome}, lote ${sequencia}`;
+                      return (
+                        <article className="est-fabricacao-sabor" key={campo}>
+                          <div className="est-fabricacao-sabor-identidade">
+                            <strong>{rotulo}</strong>
+                            {contratoDisponivel && !identidadeConfirmada && (
+                              <small>Vínculo pendente</small>
+                            )}
+                          </div>
+                          <label>
+                            <span>Quantidade</span>
+                            <input
+                              name={`qtd_${campo}`}
+                              data-fabricacao-quantidade="true"
+                              aria-label={`Quantidade de ${rotulo}`}
+                              type="number"
+                              min={1}
+                              max={2147483647}
+                              step={1}
+                              inputMode="numeric"
+                              value={qtds[campo] ?? ""}
+                              onChange={(event) => {
+                                setQtds((atual) => ({ ...atual, [campo]: event.target.value }));
+                                setErro("");
+                              }}
+                            />
+                          </label>
+                          <label>
+                            <span>Validade individual</span>
+                            <input
+                              aria-label={`Validade individual de ${rotulo}`}
+                              title="Vazia = validade padrão"
+                              type="date"
+                              min={fabFabricacao > hoje ? fabFabricacao : hoje}
+                              value={fabValidades[campo] ?? ""}
+                              onChange={(event) => {
+                                setFabValidades((atual) => ({
+                                  ...atual,
+                                  [campo]: event.target.value,
+                                }));
+                                setErro("");
+                              }}
+                            />
+                          </label>
+                          {sequencia === 1 ? (
+                            permiteLotesExtras &&
+                            identidadeConfirmada &&
+                            (extras.at(-1) ?? 1) < 64 && (
+                              <button
+                                type="button"
+                                className="e02-7-btn"
+                                aria-label={`Adicionar lote de ${sabor.nome}`}
+                                onClick={() =>
+                                  setFabLotesExtras({
+                                    ...fabLotesExtras,
+                                    [sabor.chave]: [...extras, (extras.at(-1) ?? 1) + 1],
+                                  })
+                                }
+                              >
+                                + Lote
+                              </button>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              className="e02-7-btn"
+                              aria-label={`Remover ${rotulo}`}
+                              onClick={() => {
+                                setFabLotesExtras({
+                                  ...fabLotesExtras,
+                                  [sabor.chave]: extras.filter((id) => id !== sequencia),
+                                });
+                                setQtds({ ...qtds, [campo]: "" });
+                                setFabValidades({ ...fabValidades, [campo]: "" });
+                                setErro("");
+                              }}
+                            >
+                              Remover
+                            </button>
+                          )}
+                        </article>
+                      );
+                    }),
+                  )}
               </section>
 
               <label>
@@ -1203,11 +1250,11 @@ export function SalgadosAdmin({
                         (oficial) => oficial.chave === item.sabor,
                       )!;
                       return (
-                        <li key={item.sabor}>
+                        <li key={`${item.sabor}:${item.sequencia}`}>
                           <strong>{sabor.nome}</strong> · {numero.format(item.quantidade)} un. ·
                           validade {formatarData(item.validade || fabValidade)}
                           <br />
-                          <code>{codigoLoteFabricacao(fabCodigo, item.sabor)}</code>
+                          <code>{codigoLoteFabricacao(fabCodigo, item.sabor, item.sequencia)}</code>
                         </li>
                       );
                     })}
@@ -1231,7 +1278,7 @@ export function SalgadosAdmin({
                 </div>
                 <div>
                   <span>Sabores preenchidos</span>
-                  <strong>{itensValidosFabricacao.length} de 26</strong>
+                  <strong>{contarSaboresFabricacao()} de 26</strong>
                 </div>
                 <div>
                   <span>Total geral</span>

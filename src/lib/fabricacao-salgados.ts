@@ -13,6 +13,7 @@ export type RespostaRpcE02 = { data: unknown; error: unknown };
 export type ItemFabricacao = {
   sabor: string;
   quantidade: number;
+  sequencia?: number;
   /** Exceção individual; quando ausente, a RPC usa a validade padrão. */
   validade?: string | undefined;
 };
@@ -34,6 +35,7 @@ export type ContratoFabricacao = {
     validade_individual: boolean;
     codigo_automatico: boolean;
     lotes_individualizados: boolean;
+    lotes_repetidos: boolean;
   };
   sabores: { chave: string; produto_id: string | null }[];
 };
@@ -78,6 +80,7 @@ export function lerContratoFabricacao(dado: unknown): ContratoFabricacao | null 
       validade_individual: true,
       codigo_automatico: true,
       lotes_individualizados: true,
+      lotes_repetidos: flags["lotes_repetidos"] === true,
     },
     sabores,
   };
@@ -89,8 +92,8 @@ export function gerarBaseLoteFabricacao(fabricacao: string, id = globalThis.cryp
   return `FAB-${data}-${id.replaceAll("-", "").slice(0, 12).toUpperCase()}`;
 }
 
-export function codigoLoteFabricacao(base: string, sabor: string) {
-  return `${base}-${sabor}`;
+export function codigoLoteFabricacao(base: string, sabor: string, sequencia = 1) {
+  return `${base}-${sabor}${sequencia > 1 ? `-${sequencia}` : ""}`;
 }
 
 export function validarDadosFabricacao({
@@ -117,13 +120,21 @@ export function validarDadosFabricacao({
     return "A validade padrão deve ser igual ou posterior à fabricação e à data atual.";
   if (!codigoBase || codigoBase.length > 48)
     return "A base automática dos códigos de lote é inválida.";
-  if (!lancamento.length) return "Informe ao menos uma quantidade maior que zero.";
+  if (!lancamento.length || lancamento.length > 64) return "Informe entre 1 e 64 lotes.";
   let total = 0;
-  const sabores = new Set<string>();
+  const codigos = new Set<string>();
   for (const item of lancamento) {
-    if (!item.sabor || sabores.has(item.sabor))
-      return "Há sabor ausente ou duplicado no lançamento.";
-    sabores.add(item.sabor);
+    const sequencia = item.sequencia ?? 1;
+    const codigo = codigoLoteFabricacao(codigoBase, item.sabor, sequencia);
+    if (
+      !item.sabor ||
+      !Number.isInteger(sequencia) ||
+      sequencia < 1 ||
+      sequencia > 64 ||
+      codigos.has(codigo)
+    )
+      return "Há lote inválido ou duplicado no lançamento.";
+    codigos.add(codigo);
     if (!Number.isSafeInteger(item.quantidade) || item.quantidade < 1)
       return "As quantidades preenchidas devem ser números inteiros maiores que zero.";
     if (item.quantidade > 2147483647 || total + item.quantidade > 2147483647)
@@ -132,8 +143,7 @@ export function validarDadosFabricacao({
     const validadeLote = item.validade || validade;
     if (!dataValida(validadeLote) || validadeLote < (fabricacao > hoje ? fabricacao : hoje))
       return "Toda validade individual deve ser igual ou posterior à fabricação e à data atual.";
-    if (codigoLoteFabricacao(codigoBase, item.sabor).length > 80)
-      return "Um dos códigos automáticos excede 80 caracteres.";
+    if (codigo.length > 80) return "Um dos códigos automáticos excede 80 caracteres.";
   }
   return null;
 }

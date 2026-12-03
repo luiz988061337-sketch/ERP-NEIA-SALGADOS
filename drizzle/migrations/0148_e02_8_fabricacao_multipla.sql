@@ -8,7 +8,7 @@
 --   * Quantidades ausentes/nulas/zero não geram lote (sem inventário automático).
 --   * Cada sabor com quantidade válida vira um lote próprio (FEFO, status
 --     controlado); quantidades são individuais, sem múltiplos de 50.
---   * Anti-duplicidade: sabor repetido na mesma lista é recusado; lançamento
+--   * Sabores podem repetir com sequências de lote distintas. Um lançamento
 --     repetido (mesma chave + fingerprint) devolve a resposta gravada.
 --   * Produtos sem vínculo persistido em sabores_estoque não entram no lançamento.
 --   * E02.8.C.1: validade padrão com exceção opcional em cada item; preflight
@@ -71,7 +71,8 @@ BEGIN
     'recursos', jsonb_build_object(
       'validade_individual', true,
       'codigo_automatico', true,
-      'lotes_individualizados', true
+      'lotes_individualizados', true,
+      'lotes_repetidos', true
     ),
     'sabores', coalesce((
       SELECT jsonb_agg(jsonb_build_object('chave', s.chave, 'produto_id', s.produto_id) ORDER BY s.ordem)
@@ -120,7 +121,9 @@ DECLARE
   v_validade_item date;
   v_codigo_base text;
   v_observacao text := left(btrim(coalesce(p_observacao, '')), 503);
-  v_sabores text[] := ARRAY[]::text[];
+  v_codigos text[] := ARRAY[]::text[];
+  v_sequencia integer;
+  v_assinatura text;
   v_item record;
   v_sabor text;
   v_quantidade integer;
@@ -128,7 +131,7 @@ DECLARE
   v_codigo text;
   v_lote_id uuid;
   v_lotes jsonb := '[]'::jsonb;
-  v_soma integer := 0;
+  v_soma bigint := 0;
   v_estoque integer;
   v_ativos bigint;
   v_reservado bigint;
@@ -148,12 +151,16 @@ BEGIN
 
   -- Serializa repetições concorrentes da mesma confirmação antes de qualquer
   -- lote; a transação inteira continua atômica e o replay devolve a resposta.
+  v_assinatura := jsonb_build_array(
+    'fabricacao_multipla', v_autor, p_lancamento, p_fabricacao,
+    p_validade, p_codigo_base, v_observacao, p_fingerprint
+  )::text;
   PERFORM pg_advisory_xact_lock(hashtextextended(p_chave_idempotencia::text, 0));
   SELECT fingerprint, resposta INTO v_fingerprint, v_resposta
     FROM public.comercial_operacoes
    WHERE chave_idempotencia = p_chave_idempotencia;
   IF FOUND THEN
-    IF v_fingerprint IS DISTINCT FROM p_fingerprint THEN
+    IF v_fingerprint IS DISTINCT FROM v_assinatura THEN
       RAISE EXCEPTION 'idempotencia_divergente: mesma chave com fingerprint diferente';
     END IF;
     RETURN v_resposta;
@@ -167,23 +174,37 @@ BEGIN
     RAISE EXCEPTION 'fabricacao_invalida: dados de fabricacao ou codigo invalidos';
   END IF;
 
-  v_soma := 0;
+  -- A mesma ordem de bloqueio é usada em todos os lançamentos.
+  PERFORM p.id
+    FROM public.produtos p
+   WHERE p.id IN (
+     SELECT s.produto_id FROM public.sabores_estoque s
+     JOIN jsonb_array_elements(p_lancamento) e ON s.chave = btrim(e->>'sabor')
+   )
+   ORDER BY p.id FOR UPDATE OF p;
+
   FOR v_item IN
     SELECT e->>'sabor' AS sabor,
            (e->>'quantidade')::integer AS quantidade,
-           e->>'validade' AS validade
+           e->>'validade' AS validade,
+           coalesce((e->>'sequencia')::integer, 1) AS sequencia
       FROM jsonb_array_elements(p_lancamento) e
-     WHERE e ? 'sabor'
   LOOP
     v_sabor := btrim(v_item.sabor);
     v_quantidade := v_item.quantidade;
     IF v_sabor IS NULL OR length(v_sabor) < 3 THEN
       RAISE EXCEPTION 'sabor_invalido: %', v_sabor;
     END IF;
-    IF array_position(v_sabores, v_sabor) IS NOT NULL THEN
+    v_sequencia := v_item.sequencia;
+    IF v_sequencia NOT BETWEEN 1 AND 64 THEN
+      RAISE EXCEPTION 'sequencia_de_lote_invalida: %', v_sequencia;
+    END IF;
+    v_codigo := v_codigo_base || '-' || v_sabor ||
+      CASE WHEN v_sequencia > 1 THEN '-' || v_sequencia::text ELSE '' END;
+    IF v_codigo = ANY(v_codigos) THEN
       RAISE EXCEPTION 'sabor_duplicado: %', v_sabor;
     END IF;
-    v_sabores := array_append(v_sabores, v_sabor);
+    v_codigos := array_append(v_codigos, v_codigo);
     IF v_quantidade IS NULL OR v_quantidade < 1 THEN
       CONTINUE;
     END IF;
@@ -209,7 +230,6 @@ BEGIN
     SELECT s.produto_id INTO v_produto
       FROM public.sabores_estoque s
      WHERE s.chave = v_sabor AND s.produto_id IS NOT NULL;
-    v_codigo := btrim(coalesce(v_codigo_base, '') || '-' || v_sabor);
     IF length(v_codigo) > 80 THEN
       RAISE EXCEPTION 'lote_codigo_invalido: %', v_codigo;
     END IF;
@@ -258,16 +278,7 @@ BEGIN
     'lotes', v_lotes
   );
   INSERT INTO public.comercial_operacoes (chave_idempotencia, fingerprint, resposta)
-  VALUES (p_chave_idempotencia, p_fingerprint, v_resposta)
-  ON CONFLICT (chave_idempotencia) DO NOTHING;
-  IF NOT FOUND THEN
-    SELECT fingerprint INTO v_fingerprint
-      FROM public.comercial_operacoes
-     WHERE chave_idempotencia = p_chave_idempotencia;
-    IF v_fingerprint IS DISTINCT FROM p_fingerprint THEN
-      RAISE EXCEPTION 'idempotencia_divergente: mesma chave com fingerprint diferente';
-    END IF;
-  END IF;
+  VALUES (p_chave_idempotencia, v_assinatura, v_resposta);
   RETURN v_resposta;
 END;
 $$;
