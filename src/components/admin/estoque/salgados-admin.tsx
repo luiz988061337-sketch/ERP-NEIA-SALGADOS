@@ -54,6 +54,10 @@ import "./salgados-admin.css";
  * sabores vinculados vêm das mesmas fontes operacionais do estoque E01.
  */
 
+type RespostaRpcE02 = { data: unknown; error: unknown };
+type ClienteRpcE02 = {
+  rpc(fn: string, args: Record<string, unknown>): PromiseLike<RespostaRpcE02>;
+};
 const numero = new Intl.NumberFormat("pt-BR");
 const diaLoja = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Sao_Paulo",
@@ -274,7 +278,8 @@ type Janela =
   | "alertas"
   | "ajuda"
   | "conferencia"
-  | "foto";
+  | "foto"
+  | "fabricacao";
 
 export function SalgadosAdmin({
   vinculos = [],
@@ -294,6 +299,11 @@ export function SalgadosAdmin({
   const [historicoId, setHistoricoId] = useState<string>();
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [qtds, setQtds] = useState<Record<string, string>>({});
+  const [fabCodigo, setFabCodigo] = useState("");
+  const [fabFabricacao, setFabFabricacao] = useState("");
+  const [fabValidade, setFabValidade] = useState("");
+  const [fabObservacao, setFabObservacao] = useState("");
   const operacaoEmCurso = useRef(false);
   const envio = useRef<{ assinatura: string; id: string } | null>(null);
   const { user } = useSession();
@@ -301,6 +311,7 @@ export function SalgadosAdmin({
   const { data: funcoes } = useRoles(user?.id);
   const admin = funcoes?.includes("admin") ?? false;
   const podeMovimentar = admin || !!funcoes?.includes("producao");
+  const clienteRpcE02 = supabase as unknown as ClienteRpcE02;
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["admin-estoque-salgados"],
     queryFn: ({ signal }) => consultarSalgados(signal),
@@ -360,6 +371,11 @@ export function SalgadosAdmin({
     setLoteId("");
     setContado("");
     setHistoricoId(undefined);
+    setQtds({});
+    setFabCodigo("");
+    setFabFabricacao("");
+    setFabValidade("");
+    setFabObservacao("");
   }
   function abrirHistorico(id?: string) {
     abrir("historico");
@@ -395,6 +411,58 @@ export function SalgadosAdmin({
       ? falha.message
       : "O banco recusou a operação. Atualize os dados e confira o saldo.";
   }
+  async function confirmarFabricacao(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const dados = new FormData(event.currentTarget);
+    const fabricacao = String(dados.get("fab_fabricacao") ?? "").trim();
+    const validade = String(dados.get("fab_validade") ?? "").trim();
+    const codigo = String(dados.get("fab_codigo") ?? "").trim();
+    const observacao = String(dados.get("fab_observacao") ?? "").trim();
+    const hojeIso = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    if (!codigo) {
+      setErro("Informe a base do código do lote.");
+      return;
+    }
+    if (!fabricacao || !validade) {
+      setErro("Informe a data de fabricação e a data de validade.");
+      return;
+    }
+    if (fabricacao > hojeIso) {
+      setErro("A data de fabricação não pode estar no futuro.");
+      return;
+    }
+    if (validade < fabricacao) {
+      setErro("A data de validade deve ser posterior à data de fabricação.");
+      return;
+    }
+    const itens = linhas
+      .filter((s) => !!s.produto)
+      .map((s) => ({
+        sabor: s.chave,
+        quantidade: Number(String(dados.get(`qtd_${s.chave}`) ?? "") || 0),
+      }))
+      .filter((i) => Number.isInteger(i.quantidade) && i.quantidade >= 1);
+    if (itens.length === 0) {
+      setErro("Informe ao menos uma quantidade maior que zero.");
+      return;
+    }
+    const chave = crypto.randomUUID();
+    const fingerprint = crypto.randomUUID();
+    await gravar(async () => {
+      const r = await clienteRpcE02.rpc("registrar_fabricacao_multipla", {
+        p_lancamento: itens,
+        p_fabricacao: fabricacao,
+        p_validade: validade,
+        p_codigo_base: codigo,
+        p_chave_idempotencia: chave,
+        p_fingerprint: fingerprint,
+        p_observacao: observacao,
+      });
+      if (r.error) throw r.error;
+      toast.success(`Fabricação registrada (${itens.length} lotes).`);
+    }, "Fabricação registrada.");
+  }
+
   async function gravar(executar: () => Promise<void>, mensagem: string) {
     if (operacaoEmCurso.current) return;
     operacaoEmCurso.current = true;
@@ -568,6 +636,9 @@ export function SalgadosAdmin({
             </button>
             <button className="e02-7-btn" onClick={() => abrir("ajuste")}>
               <ClipboardList size={17} /> Inventário
+            </button>
+            <button className="e02-7-btn" onClick={() => abrir("fabricacao")}>
+              <Package size={17} /> Fabricação múltipla
             </button>
             <button className="e02-7-btn" onClick={() => setVisao("Histórico")}>
               <History size={17} /> Histórico
@@ -877,6 +948,84 @@ export function SalgadosAdmin({
                     : tipo === "ajuste"
                       ? "Confirmar ajuste"
                       : "Confirmar operação"}
+              </button>
+            </div>
+          </form>
+        </JanelaEstoque>
+      )}
+      {janela === "fabricacao" && (
+        <JanelaEstoque
+          titulo="Fabricação múltipla"
+          descricao="Uma confirmação registra os lotes de todos os sabores informados."
+          fechar={fechar}
+        >
+          <form className="neia-a01-form" onSubmit={(event) => void confirmarFabricacao(event)}>
+            <div className="est-dialog-grid">
+              {linhas
+                .filter((s) => !!s.produto)
+                .map((s) => (
+                  <label key={s.chave}>
+                    {s.nome}
+                    <input
+                      name={`qtd_${s.chave}`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      value={qtds[s.chave] ?? ""}
+                      onChange={(e) =>
+                        setQtds((atual) => ({ ...atual, [s.chave]: e.target.value }))
+                      }
+                    />
+                  </label>
+                ))}
+            </div>
+            <label>
+              Base do código do lote
+              <input
+                name="fab_codigo"
+                value={fabCodigo}
+                onChange={(e) => setFabCodigo(e.target.value)}
+                maxLength={80}
+              />
+            </label>
+            <div className="est-dialog-grid">
+              <label>
+                Data de fabricação
+                <input
+                  name="fab_fabricacao"
+                  type="date"
+                  value={fabFabricacao}
+                  onChange={(e) => setFabFabricacao(e.target.value)}
+                />
+              </label>
+              <label>
+                Data de validade
+                <input
+                  name="fab_validade"
+                  type="date"
+                  value={fabValidade}
+                  onChange={(e) => setFabValidade(e.target.value)}
+                />
+              </label>
+            </div>
+            <label>
+              Observações
+              <textarea
+                name="fab_observacao"
+                value={fabObservacao}
+                onChange={(e) => setFabObservacao(e.target.value)}
+                maxLength={300}
+                rows={2}
+              />
+            </label>
+            {erro && <p role="alert">{erro}</p>}
+            <div className="est-dialog-acoes">
+              <button type="button" onClick={fechar}>
+                Fechar
+              </button>
+              <button className="neia-a01-dourado" disabled={salvando}>
+                Confirmar fabricação
               </button>
             </div>
           </form>

@@ -1,0 +1,283 @@
+-- Ensaio LOCAL da minuta 0148 — cluster descartável; nada remoto.
+-- Cobre: permissão producao/admin, lançamento válido cria um lote por sabor,
+-- replay idempotente, fingerprint divergente, sabor desconhecido, duplicado,
+-- quantidade nula (skip), datas inválidas e rollback transacional.
+\set ON_ERROR_STOP on
+
+CREATE OR REPLACE FUNCTION public.test_assert(p_condicao boolean, p_mensagem text)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF p_condicao IS NOT TRUE THEN
+    RAISE EXCEPTION 'ASSERT: %', p_mensagem;
+  END IF;
+END;
+$$;
+
+CREATE TABLE IF NOT EXISTS public.test_respostas (
+  id text PRIMARY KEY,
+  resposta jsonb NOT NULL
+);
+
+-- =============================================
+-- Fixtures (inserções diretas de ensaio; sem auth)
+-- =============================================
+INSERT INTO auth.users (id) VALUES
+  ('11111111-1111-1111-1111-111111111111'::uuid),
+  ('22222222-2222-2222-2222-222222222222'::uuid),
+  ('33333333-3333-3333-3333-333333333333'::uuid);
+
+INSERT INTO public.test_roles (user_id, role) VALUES
+  ('11111111-1111-1111-1111-111111111111', 'admin'),
+  ('33333333-3333-3333-3333-333333333333', 'producao');
+
+INSERT INTO public.produtos (id, nome, estoque) VALUES
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Produto Ensaio A', 0),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Produto Ensaio B', 0);
+
+INSERT INTO public.sabores_estoque (chave, categoria, nome, ordem, produto_id) VALUES
+  ('coxinha-frango', 'Fritos', 'Coxinha de frango', 1, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+  ('kibe', 'Fritos', 'Kibe', 2, 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+
+-- =============================================
+-- 01 · lançamento válido por produção cria um lote por sabor
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  v_resp := public.registrar_fabricacao_multipla(
+    '[{"sabor": "coxinha-frango", "quantidade": 30}]'::jsonb,
+    '2026-12-01'::date, '2026-12-10'::date, 'FRT-001',
+    'e0000111-0000-0000-0000-000000000011', 'fp-011'
+  );
+  PERFORM public.test_assert(v_resp ->> 'status' = 'registrado', 'fab: status registrado');
+  PERFORM public.test_assert(v_resp ->> 'total_lotes' = '1', 'fab: um lote registrado');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 1, 'fab: exatamente um lote criado');
+  PERFORM public.test_assert(
+    EXISTS (SELECT 1 FROM public.lotes WHERE codigo = 'FRT-001-coxinha-frango'),
+    'fab: codigo derivado do sabor'
+  );
+END;
+$$;
+
+-- =============================================
+-- 02 · replay idempotente devolve a resposta sem duplicar lote
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  v_resp := public.registrar_fabricacao_multipla(
+    '[{"sabor": "coxinha-frango", "quantidade": 30}]'::jsonb,
+    '2026-12-01'::date, '2026-12-10'::date, 'FRT-001',
+    'e0000111-0000-0000-0000-000000000011', 'fp-011'
+  );
+  PERFORM public.test_assert(v_resp ->> 'status' = 'registrado', 'fab: replay devolve status');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 1, 'fab: replay nao criou lote novo');
+END;
+$$;
+
+-- =============================================
+-- 03 · mesma chave com fingerprint divergente e recusada
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "coxinha-frango", "quantidade": 30}]'::jsonb,
+      '2026-12-01'::date, '2026-12-10'::date, 'FRT-001',
+      'e0000111-0000-0000-0000-000000000011', 'fp-DIFERENTE'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%idempotencia_divergente%', 'fab: fingerprint divergente recusada');
+END;
+$$;
+
+-- =============================================
+-- 04 · não administrador sem permissão é barrado
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+BEGIN
+  PERFORM set_config('neia.test_uid', '22222222-2222-2222-2222-222222222222', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "coxinha-frango", "quantidade": 30}]'::jsonb,
+      '2026-12-01'::date, '2026-12-10'::date, 'FRT-001',
+      'e0000112-0000-0000-0000-000000000012', 'fp-012'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%sem_permissao%', 'fab: não-admin bloqueado');
+END;
+$$;
+
+-- =============================================
+-- 05 · sabor desconhecido aborta sem gravar nada
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "nao-existe", "quantidade": 5}]'::jsonb,
+      '2026-12-01'::date, '2026-12-10'::date, 'FRT-002',
+      'e0000113-0000-0000-0000-000000000013', 'fp-013'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%sabor_desconhecido%', 'fab: sabor desconhecido recusado');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 1, 'fab: falha não gravou lote');
+  PERFORM public.test_assert(
+    NOT EXISTS (SELECT 1 FROM public.comercial_operacoes WHERE chave_idempotencia = 'e0000113-0000-0000-0000-000000000013'::uuid),
+    'fab: falha não gravou operação'
+  );
+END;
+$$;
+
+-- =============================================
+-- 06 · sabor duplicado na mesma lista é recusado
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "coxinha-frango", "quantidade": 5}, {"sabor": "coxinha-frango", "quantidade": 5}]'::jsonb,
+      '2026-12-01'::date, '2026-12-10'::date, 'FRT-003',
+      'e0000114-0000-0000-0000-000000000014', 'fp-014'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%sabor_duplicado%', 'fab: sabor duplicado recusado');
+END;
+$$;
+
+-- =============================================
+-- 07 · quantidade nula não gera lote (sem inventário automático)
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  v_resp := public.registrar_fabricacao_multipla(
+    '[{"sabor": "coxinha-frango", "quantidade": null}]'::jsonb,
+    '2026-12-01'::date, '2026-12-10'::date, 'FRT-004',
+    'e0000115-0000-0000-0000-000000000015', 'fp-015'
+  );
+  PERFORM public.test_assert(v_resp ->> 'status' = 'registrado', 'fab: lançamento com quantidade nula aceito');
+  PERFORM public.test_assert(v_resp ->> 'total_lotes' = '0', 'fab: quantidade nula não gerou lote');
+  PERFORM public.test_assert(jsonb_array_length(v_resp -> 'lotes') = 0, 'fab: resposta sem lotes');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 1, 'fab: quantidade nula não criou lote novo');
+END;
+$$;
+
+-- =============================================
+-- 08 · data de fabricação posterior ao hoje é recusada
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "coxinha-frango", "quantidade": 5}]'::jsonb,
+      '2026-12-10'::date, '2026-12-20'::date, 'FRT-005',
+      'e0000116-0000-0000-0000-000000000016', 'fp-016'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%fabricacao_invalida%', 'fab: fabricação futura recusada');
+END;
+$$;
+
+-- =============================================
+-- 09 · falha no segundo item aborta o lançamento inteiro (transacional)
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+  v_lotes integer;
+  v_estoque_b integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "kibe", "quantidade": 12}, {"sabor": "nao-existe", "quantidade": 5}]'::jsonb,
+      '2026-12-01'::date, '2026-12-10'::date, 'FRT-006',
+      'e0000117-0000-0000-0000-000000000017', 'fp-017'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%sabor_desconhecido%', 'fab: falha no meio aborta');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 1, 'fab: transação não gravou lote parcial');
+  SELECT estoque INTO v_estoque_b FROM public.produtos WHERE id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  PERFORM public.test_assert(v_estoque_b = 0, 'fab: estoque não foi alterado no rollback');
+END;
+$$;
+
+-- =============================================
+-- 10 · lançamento com dois sabores cria dois lotes separados
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '11111111-1111-1111-1111-111111111111', false);
+  v_resp := public.registrar_fabricacao_multipla(
+    '[{"sabor": "kibe", "quantidade": 12}, {"sabor": "coxinha-frango", "quantidade": 0}]'::jsonb,
+    '2026-12-01'::date, '2026-12-10'::date, 'FRT-007',
+    'e0000118-0000-0000-0000-000000000018', 'fp-018'
+  );
+  PERFORM public.test_assert(v_resp ->> 'status' = 'registrado', 'fab: lançamento aceito');
+  PERFORM public.test_assert(v_resp ->> 'total_lotes' = '1', 'fab: quantidade zero não gerou lote (kibe apenas)');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 2, 'fab: lotes totais consistentes');
+END;
+$$;
+
+-- =============================================
+-- 11 · admin também pode lançar (permissão ampla)
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '11111111-1111-1111-1111-111111111111', false);
+  v_resp := public.registrar_fabricacao_multipla(
+    '[{"sabor": "kibe", "quantidade": 12}]'::jsonb,
+    '2026-12-01'::date, '2026-12-10'::date, 'FRT-008',
+    'e0000119-0000-0000-0000-000000000019', 'fp-019'
+  );
+  PERFORM public.test_assert(v_resp ->> 'status' = 'registrado', 'fab: admin autorizado');
+  PERFORM public.test_assert(v_resp ->> 'total_lotes' = '1', 'fab: admin lançou um lote');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 3, 'fab: lotes totais consistentes');
+END;
+$$;
+
+\echo 0148_OK

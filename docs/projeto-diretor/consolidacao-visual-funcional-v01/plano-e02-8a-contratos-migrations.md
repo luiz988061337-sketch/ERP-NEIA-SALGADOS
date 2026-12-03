@@ -128,8 +128,10 @@ Todos os salgados continuam com **estoque físico único por sabor**, compartilh
    (`salvar_configuracao_comercial`, `salvar_combo_comercial`,
    `salvar_cadastro_embalagem`), admin only, `SECURITY DEFINER`, `search_path`
    fixo, idempotência por chave + fingerprint.
-5. **`0148`** (a produzir na E02.8.C) — RPC transacional de fabricação
-   múltipla.
+5. **`0148`** (produzida na E02.8.C; minuta local, não aplicada) — RPC
+   transacional de lançamento múltiplo de fabricação
+   (`registrar_fabricacao_multipla`), um lote por sabor, confirmação única e
+   idempotência.
 6. **Componentes no fluxo financeiro** — migration nova e separada, posterior
    à `0145` (plano E02.5 §4.5), com ponte de reserva por `sabor_chave` sem
    dupla reserva; só então avaliar a attestation de componentes.
@@ -176,7 +178,7 @@ homologação, aprovação manual e checkpoint versionado antes do avanço.
 | `0144`/`0145` | PDV atômico no contrato `0142` | árvore atual | **Não** |
 | `0146` | Catálogo comercial (tabelas) | árvore atual | **Não** |
 | `0147` | Escrita do catálogo + embalagens (RPCs idempotentes, admin only) | árvore atual (minuta local) | **Não** — ensaio em cluster descartável PG17 verde |
-| `0148` | Fabricação múltipla (prevista) | a produzir (E02.8.C) | — |
+| `0148` | Fabricação múltipla (RPC transacional `registrar_fabricacao_multipla`) | árvore atual (minuta local) | **Não** — ensaio em cluster descartável PG17 verde |
 
 Enquanto `0129`/`0133`/`0146` não forem aplicadas em homologação com
 autorização, a persistência comercial segue dependente de aplicação remota e
