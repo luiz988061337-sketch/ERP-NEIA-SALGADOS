@@ -150,7 +150,12 @@ async function consultarSalgadosDemo() {
   return { produtos, pedidos: pedidos ?? [], vinculos: null, ordens: [] };
 }
 
-async function consultarSalgados(signal: AbortSignal) {
+/**
+ * E02.8.B — exportada para a regra canônica de disponibilidade do catálogo:
+ * o ProdutosAdmin usa a MESMA fonte de estoque dos salgados (mesma chave de
+ * query), sem consulta paralela nem saldo bruto divergente.
+ */
+export async function consultarSalgados(signal: AbortSignal) {
   if (ehModoDemo()) return consultarSalgadosDemo();
   const [{ data, error }, { data: pedidos }, cadastro] = await Promise.all([
     supabase

@@ -184,6 +184,10 @@ function TabelaSabores({ linhas, onVer }: { linhas: LinhaSabor[] } & AcoesSabor)
   );
 }
 
+/** E02.8.B — total parcial é anunciado; nunca aparece como soma completa. */
+const parcialTexto = (base: string, semCadastros: number) =>
+  semCadastros ? `${base} · ${semCadastros} sem cadastro` : base;
+
 function resumo(linhas: LinhaSabor[]) {
   const total = (campo: "fisico" | "reservado" | "disponivel") => {
     const valores = linhas.flatMap(({ situacao }) =>
@@ -191,10 +195,15 @@ function resumo(linhas: LinhaSabor[]) {
     );
     return valores.length ? valores.reduce((soma, valor) => soma + valor, 0) : null;
   };
+  const semCadastros = (campo: "fisico" | "reservado" | "disponivel") =>
+    linhas.filter(({ situacao }) => situacao[campo] === null).length;
   return {
     fisico: total("fisico"),
     reservado: total("reservado"),
     disponivel: total("disponivel"),
+    semFisico: semCadastros("fisico"),
+    semReservado: semCadastros("reservado"),
+    semDisponivel: semCadastros("disponivel"),
     baixos: linhas.filter(({ situacao }) => situacao.abaixo).length,
     zerados: linhas.filter(({ situacao }) => situacao.alertas.includes("zerado")).length,
     alertas: linhas.filter(({ situacao }) =>
@@ -296,14 +305,22 @@ export function EstoqueCategorias({
           icone={Layers}
           rotulo="Estoque físico"
           valor={formatarQuantidade(k.fisico)}
-          detalhe={k.fisico === null ? "Nenhum sabor com estoque cadastrado" : "Somatório das unidades em lotes"}
+          detalhe={
+            k.fisico === null
+              ? "Nenhum sabor com estoque cadastrado"
+              : parcialTexto("Somatório das unidades em lotes", k.semFisico)
+          }
           tom="azul"
         />
         <IndicadorE02
           icone={LockKeyhole}
           rotulo="Reservado"
           valor={formatarQuantidade(k.reservado)}
-          detalhe={k.reservado === null ? "Sem reservas registradas" : "Comprometido com pedidos"}
+          detalhe={
+            k.reservado === null
+              ? "Sem reservas registradas"
+              : parcialTexto("Comprometido com pedidos", k.semReservado)
+          }
           tom="ouro"
         />
         <IndicadorE02
@@ -313,7 +330,7 @@ export function EstoqueCategorias({
           detalhe={
             k.disponivel === null
               ? "Desconhecido não é zero confirmado"
-              : "Físico menos reservas"
+              : parcialTexto("Físico menos reservas", k.semDisponivel)
           }
           tom="verde"
         />

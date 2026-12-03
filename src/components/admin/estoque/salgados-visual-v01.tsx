@@ -80,6 +80,26 @@ type SaborVisual = {
     | undefined;
 };
 
+/**
+ * E02.8.B — saldo canônico do sabor: a situação calculada prevalece, inclusive
+ * quando é desconhecida (null). O bruto do produto pode trazer zero sem lotes e
+ * nunca pode virar saldo conhecido nem zerar o total.
+ */
+function saldoCanonico(
+  sabor: SaborVisual,
+  campo: "fisico" | "reservado" | "disponivel",
+) {
+  if (sabor.situacao) return sabor.situacao[campo];
+  return sabor.produto ? sabor.produto[campo] : null;
+}
+
+/**
+ * E02.8.B — colunas quantitativas: cabeçalho e células usam a MESMA regra de
+ * alinhamento, para não separar números à direita de valores à esquerda.
+ */
+const colunaQuantitativa = (coluna: string | undefined) =>
+  !!coluna && /un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo|Fabricar|Margem/i.test(coluna);
+
 function Tabela({
   colunas,
   dados,
@@ -100,11 +120,7 @@ function Tabela({
               <th
                 key={coluna}
                 scope="col"
-                className={
-                  /un\.|Físico|Reservado|Disponível|Pendente|Consumido|Mínimo|Fabricar|Margem/i.test(coluna)
-                    ? "num"
-                    : undefined
-                }
+                className={colunaQuantitativa(coluna) ? "num" : undefined}
               >
                 {coluna}
               </th>
@@ -115,7 +131,9 @@ function Tabela({
           {dados.map(({ id, celulas, selecionado }) => (
             <tr key={id} data-selecionado={selecionado ? "true" : undefined}>
               {celulas.map((valor, i) => (
-                <td key={i}>{valor}</td>
+                <td key={i} className={colunaQuantitativa(colunas[i]) ? "num" : undefined}>
+                  {valor}
+                </td>
               ))}
             </tr>
           ))}
@@ -253,9 +271,9 @@ export function EstoqueVisualV01({
   const detalhes = (sabor: SaborVisual) => (
     <ListaInfoE02
       itens={[
-        ["Físico do sabor", sabor.produto?.fisico ?? "—"],
-        ["Reservado do sabor", sabor.produto?.reservado ?? "—"],
-        ["Disponível do sabor", sabor.produto?.disponivel ?? "—"],
+        ["Físico do sabor", saldoCanonico(sabor, "fisico") ?? "—"],
+        ["Reservado do sabor", saldoCanonico(sabor, "reservado") ?? "—"],
+        ["Disponível do sabor", saldoCanonico(sabor, "disponivel") ?? "—"],
       ]}
     />
   );
@@ -268,8 +286,8 @@ export function EstoqueVisualV01({
     );
     const avaliar = (sabor: SaborVisual) =>
       calcularEstoquePeriodo({
-        fisico: sabor.produto?.fisico ?? null,
-        disponivelReal: sabor.produto?.disponivel ?? null,
+        fisico: saldoCanonico(sabor, "fisico"),
+        disponivelReal: saldoCanonico(sabor, "disponivel"),
         compromissos: (sabor.produto?.reservas ?? []).map((reserva) => ({
           pedidoId: reserva.pedidoId,
           data: dataPorPedido.get(reserva.pedidoId) ?? `${hoje}T12:00:00Z`,
@@ -571,11 +589,9 @@ export function EstoqueVisualV01({
       .sort((a, b) => (a.validade ?? "").localeCompare(b.validade ?? ""))) {
       if (!fefoPorSabor.has(item.sabor.chave)) fefoPorSabor.set(item.sabor.chave, item.id);
     }
-    const saldoSabor = (sabor: SaborVisual) => sabor.situacao?.fisico ?? sabor.produto?.fisico ?? null;
-    const reservadoSabor = (sabor: SaborVisual) =>
-      sabor.situacao?.reservado ?? sabor.produto?.reservado ?? null;
-    const disponivelSabor = (sabor: SaborVisual) =>
-      sabor.situacao?.disponivel ?? sabor.produto?.disponivel ?? null;
+    const saldoSabor = (sabor: SaborVisual) => saldoCanonico(sabor, "fisico");
+    const reservadoSabor = (sabor: SaborVisual) => saldoCanonico(sabor, "reservado");
+    const disponivelSabor = (sabor: SaborVisual) => saldoCanonico(sabor, "disponivel");
     return (
       <div className="e02-7-empilhado">
         <div className="e02-7-kpis">

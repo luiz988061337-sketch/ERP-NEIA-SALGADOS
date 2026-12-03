@@ -115,7 +115,7 @@ import { abaAdministrativa, ehAbaAdministrativa } from "@/lib/paineis-staff";
 import { LojaPanel, ResumoLojaV01 } from "@/components/admin/loja-panel";
 import { EntregasConfigPanel } from "@/components/admin/entregas-config-panel";
 import { InsumosAdmin } from "@/components/admin/estoque/insumos-admin";
-import { SalgadosAdmin } from "@/components/admin/estoque/salgados-admin";
+import { SalgadosAdmin, consultarSalgados } from "@/components/admin/estoque/salgados-admin";
 import { CadastroCombosAdmin } from "@/components/admin/cadastro-combos-admin";
 import { ModalidadesComerciaisAdmin } from "@/components/admin/modalidades-comerciais-admin";
 import { PromocoesComerciaisAdmin } from "@/components/admin/promocoes-comerciais-admin";
@@ -146,6 +146,7 @@ import {
   sugestaoParaProduto,
 } from "@/lib/vinculos-operacionais";
 import type { SituacaoVinculo } from "@/lib/vinculos-operacionais";
+import { lerSituacaoSalgado } from "@/lib/situacao-salgados";
 import { FichasAdmin } from "@/components/admin/estoque/fichas-admin";
 import { FornecedoresAdmin } from "@/components/admin/estoque/fornecedores-admin";
 import { ComprasAdmin } from "@/components/admin/estoque/compras-admin";
@@ -195,6 +196,12 @@ function filtroDashboard(search: Record<string, unknown>): FiltroDashboard {
   const grupo = STATUS_DASHBOARD.find(([id]) => id === a01Grupo)?.[0];
   return { a01Inicio: faixa.inicio, a01Fim: faixa.ultimoDia, ...(grupo ? { a01Grupo: grupo } : {}) };
 }
+
+/** Data da loja em AAAA-MM-DD, no mesmo fuso do Estoque de Salgados (E02.8.B). */
+const diaLoja = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  dateStyle: "short",
+});
 
 export const Route = createFileRoute("/admin")({
   validateSearch: filtroDashboard,
@@ -1660,6 +1667,13 @@ function ProdutosAdmin({
   const [destaqueForm, setDestaqueForm] = useState(false);
   const termo = (foco || busca).trim().toLowerCase();
   const configuracoesProdutos = useMemo(() => carregarConfiguracoesProdutos(), [produtos]);
+  // E02.8.B — estoque real dos salgados na regra canônica de disponibilidade:
+  // mesma fonte (e mesma chave de query) da tela de Estoque de Salgados.
+  // Saldo desconhecido (sem lotes/movimento) não é zero e não bloqueia venda.
+  const { data: estoqueSalgados } = useQuery({
+    queryKey: ["admin-estoque-salgados"],
+    queryFn: ({ signal }) => consultarSalgados(signal),
+  });
   /** Padroniza a exibição sem alterar o nome persistido. */
   const nomeExibicao = (nome: unknown) => {
     const texto = String(nome ?? "").trim();
@@ -1698,9 +1712,18 @@ function ProdutosAdmin({
     return !config || config.disponivelPdv || config.disponivelCardapio;
   };
   /**
-   * E02.7.3 — disponibilidade para venda composta: ativo × canal × preço comercial
-   * válido × vínculo efetivo × estoque disponível. Produto ativo não é disponível
-   * para venda; nenhum fallback legado libera venda sem condição válida.
+   * E02.8.B — somente o vínculo PERSISTIDO no banco (0129) entra na regra de
+   * venda. A confirmação local é estado de conferência e não libera venda.
+   */
+  const vinculadoPersistido = (produto: { id?: string }) =>
+    sabores.some(
+      (sabor) => sabor.produto_id === produto.id && situacaoSabores(sabor.chave) === "persistido",
+    );
+  /**
+   * E02.7.3/E02.8.B — disponibilidade para venda composta: ativo × canal × preço
+   * comercial válido × vínculo persistido × estoque conhecido. Produto ativo não
+   * é disponível para venda; nenhum fallback legado libera venda sem condição
+   * válida e estoque desconhecido não é zero.
    */
   const disponivelVendaEfetivo = (produto: {
     id?: string;
@@ -1712,12 +1735,30 @@ function ProdutosAdmin({
   }) => {
     if (!disponivelEfetivo(produto)) return false;
     if (precoComercial(produto) === null) return false;
-    const vinculado = ehSalgadoCategoria(produto)
-      ? sabores.some((sabor) => sabor.produto_id === produto.id)
-      : true;
-    if (!vinculado) return false;
-    if (!ehSalgadoCategoria(produto) && Number(produto.estoque ?? 0) <= 0) return false;
+    if (ehSalgadoCategoria(produto)) {
+      if (!vinculadoPersistido(produto)) return false;
+      const linha = estoqueSalgados?.produtos.find((item) => item.id === produto.id);
+      if (linha) {
+        const disponivel = lerSituacaoSalgado(linha, diaLoja.format(new Date())).disponivel;
+        if (disponivel !== null && disponivel <= 0) return false;
+      }
+      return true;
+    }
+    if (Number(produto.estoque ?? 0) <= 0) return false;
     return true;
+  };
+  /** E02.8.B — primeiro impedimento da regra canônica, para exibir sem ambiguidade. */
+  const motivoVenda = (produto: Parameters<typeof disponivelVendaEfetivo>[0]) => {
+    if (disponivelVendaEfetivo(produto)) return "Disponível para venda";
+    if (!produto.disponivel) return "Fora de venda nos dois canais";
+    if (!disponivelEfetivo(produto)) return "Ativo, mas fora dos canais";
+    if (precoComercial(produto) === null) return "Ativo, sem preço comercial";
+    if (ehSalgadoCategoria(produto)) {
+      return vinculadoPersistido(produto)
+        ? "Ativo, sem estoque disponível"
+        : "Ativo, sem vínculo persistido";
+    }
+    return "Ativo, sem estoque próprio";
   };
   const preco50Sabor = (produto: { id?: string; categorias?: { slug?: string | null } | null }) => {
     const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
@@ -1801,6 +1842,14 @@ function ProdutosAdmin({
   const detalhe = editando ?? visiveis.find((p) => p.id === produtoSelecionado) ?? visiveis[0];
   const categoriaSaborDetalhe = detalhe ? categoriaSaborProduto(detalhe) : null;
   const vinculadoDetalhe = !!detalhe && sabores.some((sabor) => sabor.produto_id === detalhe.id);
+  // E02.8.B — classificação do vínculo do produto aberto: persistido no banco,
+  // somente confirmado localmente ou ausente.
+  const saborVinculoDetalhe = detalhe
+    ? sabores.find((sabor) => sabor.produto_id === detalhe.id)
+    : undefined;
+  const situacaoDetalhe: SituacaoVinculo = saborVinculoDetalhe
+    ? situacaoSabores(saborVinculoDetalhe.chave)
+    : "pendente";
   const precoDetalhe = detalhe ? precoComercial(detalhe) : null;
   const precoMonteDetalhe = detalhe ? preco50Monte(detalhe) : null;
   const precoSaborDetalhe = detalhe
@@ -2171,7 +2220,8 @@ function ProdutosAdmin({
               promo_inicio: produto.promo_inicio ?? null,
               promo_fim: produto.promo_fim ?? null,
               promo_ativo: produto.promo_ativo ?? null,
-              disponivel: produto.disponivel ?? null,
+              // E02.8.B — promoções usam a mesma regra canônica de venda do catálogo.
+              disponivel: disponivelVendaEfetivo(produto),
             }))
           }
           onChange={onChange}
@@ -2847,7 +2897,7 @@ function ProdutosAdmin({
         : <div className="e02-7-tabela-rolagem">
           <table className="e02-7-tabela" style={{ minWidth: 780 }}>
             <thead><tr>
-              {["Nome", "Categoria", "Modalidade", "Preço", "Disponibilidade", "Ações"].map((h) => <th key={h} scope="col">{h}</th>)}
+              {["Nome", "Categoria", "Modalidade", "Preço", "Disponibilidade", "Ações"].map((h) => <th key={h} scope="col" className={h === "Preço" ? "num" : undefined}>{h}</th>)}
             </tr></thead>
             <tbody>{paginacaoProdutos.visiveis.map((p) => {
               const ehSalgadoVinculado = sabores.some((sabor) => sabor.produto_id === p.id);
@@ -2857,7 +2907,13 @@ function ProdutosAdmin({
               const precoMonte = preco50Monte(p);
               const precoSabor = config?.precoSabor50 ?? preco;
               const baixo = !ehSalgadoVinculado && Number(p.estoque_minimo ?? 0) > 0 && Number(p.estoque ?? 0) < Number(p.estoque_minimo);
-              const efetivo = disponivelEfetivo(p);
+              // E02.8.B — regra canônica de venda e classificação do vínculo.
+              const saborVinculo = sabores.find((sabor) => sabor.produto_id === p.id);
+              const situacaoItem: SituacaoVinculo = saborVinculo
+                ? situacaoSabores(saborVinculo.chave)
+                : "pendente";
+              const venda = disponivelVendaEfetivo(p);
+              const motivo = motivoVenda(p);
               return <Fragment key={p.id}>
                 <tr data-selecionado={detalhe?.id === p.id ? "true" : undefined}>
                   <td>
@@ -2874,9 +2930,11 @@ function ProdutosAdmin({
                         <strong>{nomeExibicao(p.nome)}</strong>
                         <small>
                           {categoriaSaborItem
-                            ? ehSalgadoVinculado
-                              ? "Estoque no Estoque de Salgados"
-                              : "Sem vínculo de estoque"
+                            ? !ehSalgadoVinculado
+                              ? "Sem vínculo de estoque"
+                              : situacaoItem === "persistido"
+                                ? "Estoque no Estoque de Salgados"
+                                : "Vínculo local, não persistido"
                             : baixo
                               ? `Estoque ${p.estoque} · abaixo do mínimo`
                               : `Estoque próprio ${p.estoque ?? 0}`}
@@ -2887,7 +2945,7 @@ function ProdutosAdmin({
                   </td>
                   <td>{p.categorias?.nome ?? "—"}</td>
                   <td>{nomeModalidade(p)}</td>
-                  <td>
+                  <td className="num">
                     {categoriaSaborItem ? (
                       <>
                         {config?.monteCombo && (
@@ -2911,10 +2969,8 @@ function ProdutosAdmin({
                           </small>
                         )}
                         {!config?.monteCombo && !config?.vendaSabor50 && (
-                          <b>
-                            {preco === null
-                              ? "50 un. não configurado"
-                              : `50 un. ${brl(preco)}`}
+                          <b className={config ? undefined : "e02-7-ouro"}>
+                            {config ? "50 un. não configurado" : "Modalidade não configurada"}
                           </b>
                         )}
                         {config?.vendaCongelada && (
@@ -2947,13 +3003,9 @@ function ProdutosAdmin({
                       }} />
                       <span className={p.disponivel ? "e02-7-verde" : "e02-7-suave"}>{p.disponivel ? "Ativo" : "Inativo"}</span>
                     </div>
-                    {/* E02.7.2: ativo (status geral) × efetivamente disponível em cada canal. */}
-                    <small className={efetivo ? "e02-7-verde" : "e02-7-ouro"} style={{ display: "block" }}>
-                      {efetivo
-                        ? "Disponível para venda"
-                        : p.disponivel
-                          ? "Ativo, mas fora dos canais"
-                          : "Fora de venda nos dois canais"}
+                    {/* E02.8.B: regra canônica composta (ativo × canal × preço × vínculo persistido × estoque). */}
+                    <small className={venda ? "e02-7-verde" : "e02-7-ouro"} style={{ display: "block" }}>
+                      {motivo}
                     </small>
                     <small className="e02-7-suave" style={{ display: "block" }}>
                       {p.disponivel
@@ -3001,18 +3053,21 @@ function ProdutosAdmin({
                   selos={
                     <>
                       <SeloE02
-                        tom={detalhe.disponivel ? (disponivelEfetivo(detalhe) ? "verde" : "ouro") : "vermelho"}
+                        tom={detalhe.disponivel ? (disponivelVendaEfetivo(detalhe) ? "verde" : "ouro") : "vermelho"}
                         icone={detalhe.disponivel ? CheckCircle2 : TriangleAlert}
                       >
                         {detalhe.disponivel
-                          ? disponivelEfetivo(detalhe)
+                          ? disponivelVendaEfetivo(detalhe)
                             ? "Disponível"
-                            : "Ativo sem canal"
+                            : motivoVenda(detalhe)
                           : "Inativo"}
                       </SeloE02>
                       {emMultiplos(detalhe) && <SeloE02 tom="azul">Múltiplos de 50</SeloE02>}
                       {categoriaSaborDetalhe && !vinculadoDetalhe && (
                         <SeloE02 tom="ouro" icone={TriangleAlert}>Sem vínculo</SeloE02>
+                      )}
+                      {categoriaSaborDetalhe && situacaoDetalhe === "local" && (
+                        <SeloE02 tom="ouro" icone={TriangleAlert}>Vínculo local</SeloE02>
                       )}
                     </>
                   }
@@ -3030,27 +3085,33 @@ function ProdutosAdmin({
                       ? ([
                           [
                             "Monte seu Combo (50 un.)",
-                            configDetalhe?.monteCombo === false
-                              ? "Modalidade desativada"
-                              : precoMonteDetalhe === null
-                                ? "Sem preço por 50 configurado"
-                                : `${brl(precoMonteDetalhe)} / 50 un.`,
+                            !configDetalhe
+                              ? "Modalidade não configurada"
+                              : configDetalhe.monteCombo === false
+                                ? "Modalidade desativada"
+                                : precoMonteDetalhe === null
+                                  ? "Sem preço por 50 configurado"
+                                  : `${brl(precoMonteDetalhe)} / 50 un.`,
                           ],
                           [
                             "Venda por sabor (50 un.)",
-                            configDetalhe?.vendaSabor50 === false
-                              ? "Modalidade desativada"
-                              : precoSaborDetalhe === null
-                                ? "Sem preço por 50 configurado"
-                                : `${brl(precoSaborDetalhe)} / 50 un.`,
+                            !configDetalhe
+                              ? "Modalidade não configurada"
+                              : configDetalhe.vendaSabor50 === false
+                                ? "Modalidade desativada"
+                                : precoSaborDetalhe === null
+                                  ? "Sem preço por 50 configurado"
+                                  : `${brl(precoSaborDetalhe)} / 50 un.`,
                           ],
                           [
                             "Congelado (unidade)",
-                            configDetalhe?.vendaCongelada
-                              ? configDetalhe.precoCongelado === null
-                                ? "Sem preço unitário configurado"
-                                : `${brl(configDetalhe.precoCongelado)} / un.`
-                              : "Modalidade desativada",
+                            !configDetalhe
+                              ? "Modalidade não configurada"
+                              : configDetalhe.vendaCongelada
+                                ? configDetalhe.precoCongelado === null
+                                  ? "Sem preço unitário configurado"
+                                  : `${brl(configDetalhe.precoCongelado)} / un.`
+                                : "Modalidade desativada",
                           ],
                         ] satisfies Array<[string, string]>)
                       : ([
@@ -3071,9 +3132,11 @@ function ProdutosAdmin({
                     [
                       "Estoque",
                       categoriaSaborDetalhe
-                        ? vinculadoDetalhe
-                          ? "Compartilhado no Estoque de Salgados"
-                          : "Sem vínculo confirmado"
+                        ? !vinculadoDetalhe
+                          ? "Sem vínculo confirmado"
+                          : situacaoDetalhe === "persistido"
+                            ? "Compartilhado no Estoque de Salgados"
+                            : "Vínculo confirmado localmente, sem persistir"
                         : `${detalhe.estoque ?? 0} un. próprio`,
                     ],
                     [
