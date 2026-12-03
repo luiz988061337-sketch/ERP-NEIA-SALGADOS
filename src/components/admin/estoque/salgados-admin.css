@@ -478,6 +478,101 @@
   background: #182027;
 }
 
+/* E02.8.C.1 — somente a janela de fabricação múltipla. */
+.est-fabricacao-categorias {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 8px;
+}
+.est-fabricacao-categorias button {
+  display: grid;
+  gap: 4px;
+  min-height: 58px;
+  padding: 9px 11px;
+  border: 1px solid var(--a01-linha);
+  border-radius: 8px;
+  background: #151c22;
+  color: var(--a01-texto);
+  text-align: left;
+}
+.est-fabricacao-categorias button[data-ativo="true"] {
+  border-color: var(--a01-ouro);
+  background: #292715;
+}
+.est-fabricacao-categorias span,
+.est-fabricacao-sabor small,
+.est-fabricacao-codigo span {
+  color: var(--a01-suave);
+  font-size: 12px;
+  font-weight: 500;
+}
+.est-fabricacao-sabores {
+  display: grid;
+  gap: 10px;
+}
+.est-fabricacao-sabor {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.4fr) minmax(120px, 0.65fr) minmax(170px, 0.9fr);
+  gap: 10px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid var(--a01-linha);
+  border-radius: 8px;
+  background: var(--a01-painel);
+}
+.est-fabricacao-sabor-identidade {
+  display: grid;
+  gap: 5px;
+  align-self: center;
+}
+.est-fabricacao-codigo {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.est-fabricacao-codigo code,
+.est-fabricacao-resumo code {
+  overflow-wrap: anywhere;
+  color: var(--a01-ouro);
+  font-size: 12px;
+}
+.est-fabricacao-resumo {
+  padding: 12px;
+  border: 1px solid var(--a01-linha);
+  border-radius: 8px;
+  background: #101920;
+}
+.est-fabricacao-resumo h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.est-fabricacao-resumo ul {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.est-fabricacao-resumo li {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--a01-linha);
+}
+.est-fabricacao-resumo p {
+  margin: 10px 0 0;
+  color: var(--a01-suave);
+}
+@media (max-width: 700px) {
+  .est-fabricacao-sabor {
+    grid-template-columns: 1fr;
+  }
+  .est-fabricacao-codigo {
+    grid-column: auto;
+  }
+}
+
 .est-organizador-dialogo {
   width: min(calc(100vw - 2rem), 42rem);
 }

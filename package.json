@@ -37,6 +37,7 @@
     "teste:e02-7-3": "node --experimental-transform-types scripts/e02-7-3.test.mjs",
     "teste:e02-8b": "node --experimental-transform-types scripts/e02-8b.test.mjs",
     "teste:e02-8c": "node --experimental-transform-types scripts/e02-8c.test.mjs",
+    "teste:e02-8c1": "node --experimental-transform-types scripts/e02-8c1.test.mjs",
     "teste:e02-8d": "node --experimental-transform-types scripts/e02-8d.test.mjs",
     "exportar:cadastro-e02-5": "node --experimental-transform-types scripts/exportar-cadastro-e02-5.mjs",
     "capturas:e02-2": "node scripts/capturas-e02-2.mjs",

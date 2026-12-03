@@ -280,4 +280,81 @@ BEGIN
 END;
 $$;
 
+-- =============================================
+-- 12 · preflight informa contrato v2 e identidades sem gravar
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '33333333-3333-3333-3333-333333333333', false);
+  v_resp := public.consultar_contrato_fabricacao_multipla();
+  PERFORM public.test_assert(v_resp ->> 'status' = 'ok', 'preflight: status ok');
+  PERFORM public.test_assert(v_resp ->> 'versao' = '2', 'preflight: contrato versao 2');
+  PERFORM public.test_assert(v_resp -> 'recursos' ->> 'validade_individual' = 'true', 'preflight: validade individual');
+  PERFORM public.test_assert(
+    EXISTS (SELECT 1 FROM jsonb_array_elements(v_resp -> 'sabores') s WHERE s ->> 'chave' = 'kibe' AND s ->> 'produto_id' = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    'preflight: identidade canonica do kibe'
+  );
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 3, 'preflight: consulta nao grava lote');
+END;
+$$;
+
+-- =============================================
+-- 13 · validade padrão e exceção individual por lote
+-- =============================================
+DO $$
+DECLARE
+  v_resp jsonb;
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '11111111-1111-1111-1111-111111111111', false);
+  v_resp := public.registrar_fabricacao_multipla(
+    '[{"sabor": "kibe", "quantidade": 7, "validade": "2026-12-15"}, {"sabor": "coxinha-frango", "quantidade": 9}]'::jsonb,
+    '2026-12-01'::date, '2026-12-10'::date, 'FRT-009',
+    'e0000120-0000-0000-0000-000000000020', 'fp-020'
+  );
+  PERFORM public.test_assert(v_resp ->> 'total_lotes' = '2', 'validade: dois lotes no lancamento');
+  PERFORM public.test_assert(
+    EXISTS (SELECT 1 FROM public.lotes WHERE codigo = 'FRT-009-kibe' AND validade = '2026-12-15'),
+    'validade: excecao individual persistida'
+  );
+  PERFORM public.test_assert(
+    EXISTS (SELECT 1 FROM public.lotes WHERE codigo = 'FRT-009-coxinha-frango' AND validade = '2026-12-10'),
+    'validade: padrao persistido no item sem excecao'
+  );
+  PERFORM public.test_assert(
+    EXISTS (SELECT 1 FROM jsonb_array_elements(v_resp -> 'lotes') l WHERE l ->> 'sabor' = 'kibe' AND l ->> 'validade' = '2026-12-15'),
+    'validade: resposta rastreia validade individual'
+  );
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 5, 'validade: dois novos lotes');
+END;
+$$;
+
+-- =============================================
+-- 14 · exceção individual inválida aborta sem lote parcial
+-- =============================================
+DO $$
+DECLARE
+  v_erro text := '';
+  v_lotes integer;
+BEGIN
+  PERFORM set_config('neia.test_uid', '11111111-1111-1111-1111-111111111111', false);
+  BEGIN
+    PERFORM public.registrar_fabricacao_multipla(
+      '[{"sabor": "kibe", "quantidade": 7, "validade": "2026-12-01"}, {"sabor": "coxinha-frango", "quantidade": 9}]'::jsonb,
+      '2026-12-01'::date, '2026-12-10'::date, 'FRT-010',
+      'e0000121-0000-0000-0000-000000000021', 'fp-021'
+    );
+  EXCEPTION WHEN others THEN v_erro := SQLERRM;
+  END;
+  PERFORM public.test_assert(v_erro LIKE '%validade_invalida%', 'validade: excecao vencida recusada');
+  SELECT count(*) INTO v_lotes FROM public.lotes;
+  PERFORM public.test_assert(v_lotes = 5, 'validade: rollback sem lote parcial');
+END;
+$$;
+
 \echo 0148_OK

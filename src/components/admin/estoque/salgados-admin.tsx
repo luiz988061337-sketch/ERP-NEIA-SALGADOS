@@ -7,7 +7,6 @@ import {
   Bell,
   CircleHelp,
   ClipboardList,
-  History,
   ListOrdered,
   MinusCircle,
   Package,
@@ -34,6 +33,7 @@ import {
   categoriasProdutosSalgados,
   categoriasSaboresEstoque,
   organizarSaboresEstoque,
+  saboresEstoque,
 } from "@/lib/catalogo-sabores-estoque";
 import {
   diasDaValidade,
@@ -48,7 +48,14 @@ import { AbasE02, CabecalhoE02 } from "@/components/admin/e02-7-layout";
 import type { VinculoManual } from "@/lib/vinculos-operacionais";
 import { OrganizadorSabores } from "./salgados-organizador";
 import "./salgados-admin.css";
-import { registrarFabricacaoMultipla } from "@/lib/fabricacao-salgados";
+import {
+  codigoLoteFabricacao,
+  consultarContratoFabricacaoMultipla,
+  gerarBaseLoteFabricacao,
+  lerContratoFabricacao,
+  registrarFabricacaoMultipla,
+  validarDadosFabricacao,
+} from "@/lib/fabricacao-salgados";
 
 /**
  * A lista oficial organiza o painel. Saldos, lotes e movimentações dos
@@ -92,7 +99,9 @@ async function consultarSalgadosDemo() {
         "id, nome, imagem_url, disponivel, estoque, estoque_minimo, tipo_venda, unidade_medida, categoria_id",
       )
       .order("nome"),
-    supabase.from("lotes").select("id, codigo, produzido_em, validade, restante, status, produto_id"),
+    supabase
+      .from("lotes")
+      .select("id, codigo, produzido_em, validade, restante, status, produto_id"),
     supabase.from("reservas_estoque").select("id, pedido_id, produto_id, quantidade, status"),
     supabase.from("reserva_consumos").select("id, reserva_id, quantidade"),
     supabase
@@ -300,6 +309,8 @@ export function SalgadosAdmin({
   const [fabCodigo, setFabCodigo] = useState("");
   const [fabFabricacao, setFabFabricacao] = useState("");
   const [fabValidade, setFabValidade] = useState("");
+  const [fabValidades, setFabValidades] = useState<Record<string, string>>({});
+  const [fabCategoria, setFabCategoria] = useState("fritos");
   const [fabObservacao, setFabObservacao] = useState("");
   const operacaoEmCurso = useRef(false);
   const envio = useRef<{ assinatura: string; id: string } | null>(null);
@@ -311,6 +322,21 @@ export function SalgadosAdmin({
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["admin-estoque-salgados"],
     queryFn: ({ signal }) => consultarSalgados(signal),
+  });
+  const contratoFabricacao = useQuery({
+    queryKey: ["contrato-fabricacao-multipla", user?.id],
+    enabled: janela === "fabricacao" && !!user && podeMovimentar && !ehModoDemo(),
+    staleTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+    queryFn: async () => {
+      const resposta = await consultarContratoFabricacaoMultipla();
+      if (resposta.error) throw resposta.error;
+      const contrato = lerContratoFabricacao(resposta.data);
+      if (!contrato)
+        throw new Error("O contrato operacional instalado não oferece os recursos aprovados.");
+      return contrato;
+    },
   });
   const produtos = data?.produtos;
   const hoje = diaLoja.format(new Date());
@@ -345,8 +371,10 @@ export function SalgadosAdmin({
   const lote = lotes.find((l) => l.id === loteId);
   const tipo = janela && janela in operacoesSalgados ? (janela as OperacaoSalgados) : undefined;
   const historicoProdutos = [
-    ...linhas.flatMap((s) => (s.produto ? [{ id: s.produto.id, nome: s.nome }] : [])),
-    ...(admin ? legados.map((p) => ({ id: p.id, nome: p.nome })) : []),
+    ...linhas.flatMap((s) =>
+      s.produto ? [{ id: s.produto.id, nome: s.nome, categoria: s.categoria }] : [],
+    ),
+    ...(admin ? legados.map((p) => ({ id: p.id, nome: p.nome, categoria: undefined })) : []),
   ];
   const pedidos = data?.pedidos ?? [];
   const numerosPedidos = new Map(pedidos.map((p) => [p.id, p.numero]));
@@ -359,6 +387,63 @@ export function SalgadosAdmin({
       .reduce((n, l) => n + l.restante, 0) ?? 0;
   const disponivelUtil = saldoUtil - (produto?.reservado ?? 0);
   const responsavel = perfil?.nome || user?.email || "Sessão indisponível";
+  // E02.8.C.1 — o catálogo oficial controla a exibição. Vínculo comercial local
+  // nunca oculta sabor; somente a identidade canônica retornada pela RPC habilita.
+  const saboresFabricacao = saboresEstoque.map(([sabor, categoria, nome]) => ({
+    chave: sabor,
+    categoria,
+    nome,
+  }));
+  const itensFabricacao = saboresFabricacao
+    .filter((sabor) => (qtds[sabor.chave] ?? "").trim() !== "")
+    .map((sabor) => ({
+      sabor: sabor.chave,
+      quantidade: Number(qtds[sabor.chave]),
+      validade: fabValidades[sabor.chave] || undefined,
+    }));
+  const itensValidosFabricacao = itensFabricacao.filter(
+    (item) => Number.isSafeInteger(item.quantidade) && item.quantidade > 0,
+  );
+  const totalFabricacao = itensValidosFabricacao.reduce(
+    (total, item) => total + item.quantidade,
+    0,
+  );
+  const totalCategoriaFabricacao = (categoria: string) =>
+    saboresFabricacao
+      .filter((sabor) => sabor.categoria === categoria)
+      .reduce((total, sabor) => {
+        const quantidade = Number(qtds[sabor.chave]);
+        return Number.isSafeInteger(quantidade) && quantidade > 0 ? total + quantidade : total;
+      }, 0);
+  const contratoDisponivel =
+    !!contratoFabricacao.data && !contratoFabricacao.isError && !contratoFabricacao.isFetching;
+  const identidadesCanonicas = new Map(
+    contratoFabricacao.data?.sabores.map((sabor) => [sabor.chave, sabor.produto_id]) ?? [],
+  );
+  const erroDadosFabricacao = validarDadosFabricacao({
+    lancamento: itensFabricacao,
+    fabricacao: fabFabricacao,
+    validade: fabValidade,
+    codigoBase: fabCodigo,
+    hoje,
+  });
+  const saborSemIdentidade = contratoDisponivel
+    ? itensValidosFabricacao.find((item) => !identidadesCanonicas.get(item.sabor))
+    : undefined;
+  const erroFabricacao = !user
+    ? "Autentique-se para registrar a fabricação."
+    : !podeMovimentar
+      ? "Seu perfil não tem autorização para registrar fabricação."
+      : ehModoDemo()
+        ? "A gravação fica bloqueada no modo demonstração."
+        : contratoFabricacao.isPending || contratoFabricacao.isFetching
+          ? "A validação do contrato operacional ainda está em andamento."
+          : !contratoDisponivel
+            ? "O contrato operacional de fabricação múltipla não está disponível neste banco."
+            : (erroDadosFabricacao ??
+              (saborSemIdentidade
+                ? `O sabor ${saborSemIdentidade.sabor} não possui identidade canônica vinculada no banco.`
+                : null));
 
   function abrir(nova: Janela, sabor = chave) {
     setChave(sabor);
@@ -368,9 +453,12 @@ export function SalgadosAdmin({
     setContado("");
     setHistoricoId(undefined);
     setQtds({});
-    setFabCodigo("");
-    setFabFabricacao("");
+    const dataInicial = diaLoja.format(new Date());
+    setFabCodigo(gerarBaseLoteFabricacao(dataInicial));
+    setFabFabricacao(dataInicial);
     setFabValidade("");
+    setFabValidades({});
+    setFabCategoria("fritos");
     setFabObservacao("");
   }
   function abrirHistorico(id?: string) {
@@ -409,54 +497,37 @@ export function SalgadosAdmin({
   }
   async function confirmarFabricacao(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const dados = new FormData(event.currentTarget);
-    const fabricacao = String(dados.get("fab_fabricacao") ?? "").trim();
-    const validade = String(dados.get("fab_validade") ?? "").trim();
-    const codigo = String(dados.get("fab_codigo") ?? "").trim();
-    const observacao = String(dados.get("fab_observacao") ?? "").trim();
-    const hojeIso = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-    if (!codigo) {
-      setErro("Informe a base do código do lote.");
+    if (erroFabricacao) {
+      setErro(erroFabricacao);
       return;
     }
-    if (!fabricacao || !validade) {
-      setErro("Informe a data de fabricação e a data de validade.");
-      return;
-    }
-    if (fabricacao > hojeIso) {
-      setErro("A data de fabricação não pode estar no futuro.");
-      return;
-    }
-    if (validade < fabricacao) {
-      setErro("A data de validade deve ser posterior à data de fabricação.");
-      return;
-    }
-    const itens = linhas
-      .filter((s) => !!s.produto)
-      .map((s) => ({
-        sabor: s.chave,
-        quantidade: Number(String(dados.get(`qtd_${s.chave}`) ?? "") || 0),
-      }))
-      .filter((i) => Number.isInteger(i.quantidade) && i.quantidade >= 1);
-    if (itens.length === 0) {
-      setErro("Informe ao menos uma quantidade maior que zero.");
-      return;
-    }
-    const chave = crypto.randomUUID();
-    const fingerprint = crypto.randomUUID();
+    const fingerprint = JSON.stringify({
+      versao: 2,
+      usuario: user?.id,
+      lancamento: itensFabricacao,
+      fabricacao: fabFabricacao,
+      validade: fabValidade,
+      codigoBase: fabCodigo,
+      observacao: fabObservacao.trim(),
+    });
+    // A mesma tentativa mantém chave e fingerprint após timeout/erro de rede;
+    // alterar qualquer dado cria uma nova intenção de lançamento.
+    const chaveIdempotencia = identificarEnvio(fingerprint);
     await gravar(async () => {
-      const r = await registrarFabricacaoMultipla({
-        lancamento: itens,
-        fabricacao,
-        validade,
-        codigoBase: codigo,
-        chaveIdempotencia: chave,
+      const resposta = await registrarFabricacaoMultipla({
+        lancamento: itensFabricacao,
+        fabricacao: fabFabricacao,
+        validade: fabValidade,
+        codigoBase: fabCodigo,
+        chaveIdempotencia,
         fingerprint,
-        observacao,
+        observacao: fabObservacao.trim(),
       });
-      if (r.error) throw r.error;
-      toast.success(`Fabricação registrada (${itens.length} lotes).`);
-    }, "Fabricação registrada.");
+      if (resposta.error) throw resposta.error;
+      const dado = resposta.data as { status?: unknown; total_lotes?: unknown } | null;
+      if (dado?.status !== "registrado" || dado.total_lotes !== itensFabricacao.length)
+        throw new Error("O banco não confirmou todos os lotes da fabricação múltipla.");
+    }, `Fabricação registrada (${itensFabricacao.length} lotes).`);
   }
 
   async function gravar(executar: () => Promise<void>, mensagem: string) {
@@ -636,9 +707,6 @@ export function SalgadosAdmin({
             <button className="e02-7-btn" onClick={() => abrir("fabricacao")}>
               <Package size={17} /> Fabricação múltipla
             </button>
-            <button className="e02-7-btn" onClick={() => setVisao("Histórico")}>
-              <History size={17} /> Histórico
-            </button>
             {admin && (
               <button className="e02-7-btn" onClick={() => setOrganizando(true)}>
                 <ListOrdered size={17} /> Organizar sabores
@@ -682,7 +750,7 @@ export function SalgadosAdmin({
           abrirCadastroVinculos={(nome) => onProdutos(nome)}
           abrirPerda={() => abrir("perda")}
           abrirInventario={() => abrir("ajuste")}
-          abrirMovimentos={() => setVisao("Movimentações")}
+          abrirMovimentos={() => setVisao("Movimentações e Histórico")}
           abrirProduto={(sabor) => abrir("detalhes", sabor)}
           pedidoLabel={pedidoLabel}
           historicoProdutos={historicoProdutos}
@@ -952,76 +1020,209 @@ export function SalgadosAdmin({
       {janela === "fabricacao" && (
         <JanelaEstoque
           titulo="Fabricação múltipla"
-          descricao="Uma confirmação registra os lotes de todos os sabores informados."
+          descricao="Os 26 sabores oficiais permanecem disponíveis; uma confirmação registra somente os lotes preenchidos."
           fechar={fechar}
         >
           <form className="neia-a01-form" onSubmit={(event) => void confirmarFabricacao(event)}>
             <div className="est-dialog-grid">
-              {linhas
-                .filter((s) => !!s.produto)
-                .map((s) => (
-                  <label key={s.chave}>
-                    {s.nome}
-                    <input
-                      name={`qtd_${s.chave}`}
-                      type="number"
-                      min={0}
-                      step={1}
-                      inputMode="numeric"
-                      value={qtds[s.chave] ?? ""}
-                      onChange={(e) =>
-                        setQtds((atual) => ({ ...atual, [s.chave]: e.target.value }))
-                      }
-                    />
-                  </label>
-                ))}
-            </div>
-            <label>
-              Base do código do lote
-              <input
-                name="fab_codigo"
-                value={fabCodigo}
-                onChange={(e) => setFabCodigo(e.target.value)}
-                maxLength={80}
-              />
-            </label>
-            <div className="est-dialog-grid">
+              <label>
+                Responsável autenticado
+                <input readOnly value={responsavel} />
+              </label>
               <label>
                 Data de fabricação
                 <input
+                  required
                   name="fab_fabricacao"
                   type="date"
+                  max={hoje}
                   value={fabFabricacao}
-                  onChange={(e) => setFabFabricacao(e.target.value)}
+                  onChange={(event) => {
+                    setFabFabricacao(event.target.value);
+                    setFabCodigo(gerarBaseLoteFabricacao(event.target.value));
+                    setErro("");
+                  }}
                 />
               </label>
               <label>
-                Data de validade
+                Validade padrão dos lotes
                 <input
+                  required
                   name="fab_validade"
                   type="date"
+                  min={fabFabricacao > hoje ? fabFabricacao : hoje}
                   value={fabValidade}
-                  onChange={(e) => setFabValidade(e.target.value)}
+                  onChange={(event) => {
+                    setFabValidade(event.target.value);
+                    setErro("");
+                  }}
                 />
               </label>
+              <label>
+                Base única gerada automaticamente
+                <input readOnly name="fab_codigo" value={fabCodigo} maxLength={48} />
+              </label>
             </div>
+
+            <div
+              className="est-fabricacao-categorias"
+              role="tablist"
+              aria-label="Categorias da fabricação"
+            >
+              {categoriasSaboresEstoque.map((categoria) => {
+                const preenchidos = saboresFabricacao.filter(
+                  (sabor) =>
+                    sabor.categoria === categoria.id &&
+                    Number.isSafeInteger(Number(qtds[sabor.chave])) &&
+                    Number(qtds[sabor.chave]) > 0,
+                ).length;
+                return (
+                  <button
+                    key={categoria.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={fabCategoria === categoria.id}
+                    data-ativo={fabCategoria === categoria.id ? "true" : undefined}
+                    onClick={() => setFabCategoria(categoria.id)}
+                  >
+                    <strong>{categoria.nome}</strong>
+                    <span>
+                      {numero.format(totalCategoriaFabricacao(categoria.id))} un. · {preenchidos}{" "}
+                      {preenchidos === 1 ? "sabor" : "sabores"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <section
+              className="est-fabricacao-sabores"
+              aria-label="Sabores da categoria selecionada"
+            >
+              {saboresFabricacao
+                .filter((sabor) => sabor.categoria === fabCategoria)
+                .map((sabor) => {
+                  const identidadeConfirmada = !!identidadesCanonicas.get(sabor.chave);
+                  return (
+                    <article className="est-fabricacao-sabor" key={sabor.chave}>
+                      <div className="est-fabricacao-sabor-identidade">
+                        <strong>{sabor.nome}</strong>
+                        <small>
+                          {contratoDisponivel
+                            ? identidadeConfirmada
+                              ? "Identidade canônica confirmada"
+                              : "Sem vínculo canônico; preencher bloqueia a gravação"
+                            : "Identidade canônica será validada pelo contrato instalado"}
+                        </small>
+                      </div>
+                      <label>
+                        Quantidade (un.)
+                        <input
+                          name={`qtd_${sabor.chave}`}
+                          type="number"
+                          min={1}
+                          max={2147483647}
+                          step={1}
+                          inputMode="numeric"
+                          value={qtds[sabor.chave] ?? ""}
+                          onChange={(event) => {
+                            setQtds((atual) => ({ ...atual, [sabor.chave]: event.target.value }));
+                            setErro("");
+                          }}
+                        />
+                      </label>
+                      <label>
+                        Exceção de validade
+                        <input
+                          aria-label={`Validade individual de ${sabor.nome}`}
+                          type="date"
+                          min={fabFabricacao > hoje ? fabFabricacao : hoje}
+                          value={fabValidades[sabor.chave] ?? ""}
+                          onChange={(event) => {
+                            setFabValidades((atual) => ({
+                              ...atual,
+                              [sabor.chave]: event.target.value,
+                            }));
+                            setErro("");
+                          }}
+                        />
+                        <small>Vazia = validade padrão</small>
+                      </label>
+                      <div className="est-fabricacao-codigo">
+                        <span>Código automático do lote</span>
+                        <code>{codigoLoteFabricacao(fabCodigo, sabor.chave)}</code>
+                      </div>
+                    </article>
+                  );
+                })}
+            </section>
+
+            <div className="est-dialog-saldos">
+              <div>
+                <span>Total desta categoria</span>
+                <strong>{numero.format(totalCategoriaFabricacao(fabCategoria))} un.</strong>
+              </div>
+              <div>
+                <span>Sabores preenchidos</span>
+                <strong>{itensValidosFabricacao.length} de 26</strong>
+              </div>
+              <div>
+                <span>Total geral</span>
+                <strong>{numero.format(totalFabricacao)} un.</strong>
+              </div>
+            </div>
+
             <label>
               Observações
               <textarea
                 name="fab_observacao"
                 value={fabObservacao}
-                onChange={(e) => setFabObservacao(e.target.value)}
+                onChange={(event) => setFabObservacao(event.target.value)}
                 maxLength={300}
                 rows={2}
               />
             </label>
+
+            <section className="est-fabricacao-resumo" aria-label="Resumo antes da confirmação">
+              <h3>Resumo antes da confirmação</h3>
+              {itensValidosFabricacao.length ? (
+                <ul>
+                  {itensValidosFabricacao.map((item) => {
+                    const sabor = saboresFabricacao.find(
+                      (oficial) => oficial.chave === item.sabor,
+                    )!;
+                    return (
+                      <li key={item.sabor}>
+                        <strong>{sabor.nome}</strong> · {numero.format(item.quantidade)} un. ·
+                        validade {formatarData(item.validade || fabValidade)}
+                        <br />
+                        <code>{codigoLoteFabricacao(fabCodigo, item.sabor)}</code>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p>Nenhum lote preenchido. Quantidades em branco não geram estoque.</p>
+              )}
+              <p>
+                Confirmação única e transacional de {itensValidosFabricacao.length}{" "}
+                {itensValidosFabricacao.length === 1 ? "lote" : "lotes"}, totalizando{" "}
+                {numero.format(totalFabricacao)} unidades.
+              </p>
+            </section>
+
+            {erroFabricacao && <p role="status">{erroFabricacao}</p>}
             {erro && <p role="alert">{erro}</p>}
             <div className="est-dialog-acoes">
               <button type="button" onClick={fechar}>
                 Fechar
               </button>
-              <button className="neia-a01-dourado" disabled={salvando}>
-                Confirmar fabricação
+              <button
+                className="neia-a01-dourado"
+                disabled={salvando || !!erroFabricacao}
+                title={erroFabricacao ?? "Confirmar o lançamento múltiplo"}
+              >
+                {salvando ? "Confirmando…" : "Confirmar fabricação"}
               </button>
             </div>
           </form>

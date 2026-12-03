@@ -36,10 +36,9 @@ export const visoesEstoque = [
   "Por período",
   "Lotes",
   "Reservas",
-  "Movimentações",
+  "Movimentações e Histórico",
   "Perdas",
   "Inventário",
-  "Histórico",
   "Reposição",
   "Vínculos",
 ] as const;
@@ -1007,12 +1006,7 @@ export function EstoqueVisualV01({
       </div>
     );
   }
-  if (
-    visao === "Movimentações" ||
-    visao === "Histórico" ||
-    visao === "Perdas" ||
-    visao === "Inventário"
-  ) {
+  if (visao === "Movimentações e Histórico" || visao === "Perdas" || visao === "Inventário") {
     return (
       <HistoricoSalgados
         painel={visao}

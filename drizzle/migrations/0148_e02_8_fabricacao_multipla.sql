@@ -11,6 +11,8 @@
 --   * Anti-duplicidade: sabor repetido na mesma lista é recusado; lançamento
 --     repetido (mesma chave + fingerprint) devolve a resposta gravada.
 --   * Produtos sem vínculo persistido em sabores_estoque não entram no lançamento.
+--   * E02.8.C.1: validade padrão com exceção opcional em cada item; preflight
+--     somente leitura informa o contrato instalado e as identidades canônicas.
 --   * Nenhuma regra financeira nova.
 -- Ordens de aplicação, preflight e reversão: ver
 -- docs/projeto-diretor/consolidacao-visual-funcional-v01/
@@ -44,13 +46,51 @@ BEGIN
 END $$;
 
 -- =============================================
--- 2. RPC — lançamento múltiplo de fabricação
+-- 2. Preflight operacional — somente leitura
+-- =============================================
+-- A interface usa esta RPC para não simular disponibilidade: se a 0148 não
+-- estiver instalada, se o perfil for inadequado ou se os recursos divergirem,
+-- a confirmação permanece bloqueada. A lista é apenas identidade canônica; a
+-- exibição dos 26 sabores continua vinda do catálogo oficial do cliente.
+CREATE OR REPLACE FUNCTION public.consultar_contrato_fabricacao_multipla()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_autor uuid := auth.uid();
+BEGIN
+  IF NOT (public.has_role(v_autor, 'admin'::public.app_role) OR public.has_role(v_autor, 'producao'::public.app_role)) THEN
+    RAISE EXCEPTION 'sem_permissao: somente administradores e da producao consultam a fabricacao';
+  END IF;
+  RETURN jsonb_build_object(
+    'status', 'ok',
+    'versao', 2,
+    'recursos', jsonb_build_object(
+      'validade_individual', true,
+      'codigo_automatico', true,
+      'lotes_individualizados', true
+    ),
+    'sabores', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('chave', s.chave, 'produto_id', s.produto_id) ORDER BY s.ordem)
+        FROM public.sabores_estoque s
+    ), '[]'::jsonb)
+  );
+END;
+$$;
+
+-- =============================================
+-- 3. RPC — lançamento múltiplo de fabricação
 -- =============================================
 -- Contrato do payload:
---   p_lancamento: lista de itens `[{"sabor": "coxinha-frango", "quantidade": 30}, ...]`;
+--   p_lancamento: lista de itens `[{"sabor": "coxinha-frango", "quantidade": 30,
+--                 "validade": "2026-12-15"}, ...]`; validade do item é opcional;
 --                 quantidade inteira > 0; ausente/nula/zero não gera lote.
 --   p_fabricacao: data de fabricação (<= hoje).
---   p_validade: data de validade (>= max(fabricacao, hoje)).
+--   p_validade: validade padrão (>= max(fabricacao, hoje)); cada item pode ter
+--               exceção própria, sujeita à mesma validação.
 --   p_codigo_base: base do código do lote (1..80); cada sabor recebe
 --                  "<base>-<sabor>"; colisão com lote existente é recusa.
 --   p_chave_idempotencia / p_fingerprint: idempotência da confirmação única.
@@ -77,6 +117,7 @@ DECLARE
   v_lancamento jsonb;
   v_fabricacao date;
   v_validade date;
+  v_validade_item date;
   v_codigo_base text;
   v_observacao text := left(btrim(coalesce(p_observacao, '')), 503);
   v_sabores text[] := ARRAY[]::text[];
@@ -105,6 +146,9 @@ BEGIN
     RAISE EXCEPTION 'fabricacao_invalida: informe entre 1 e 64 sabores por lancamento';
   END IF;
 
+  -- Serializa repetições concorrentes da mesma confirmação antes de qualquer
+  -- lote; a transação inteira continua atômica e o replay devolve a resposta.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_chave_idempotencia::text, 0));
   SELECT fingerprint, resposta INTO v_fingerprint, v_resposta
     FROM public.comercial_operacoes
    WHERE chave_idempotencia = p_chave_idempotencia;
@@ -125,7 +169,9 @@ BEGIN
 
   v_soma := 0;
   FOR v_item IN
-    SELECT e->>'sabor' AS sabor, (e->>'quantidade')::integer AS quantidade
+    SELECT e->>'sabor' AS sabor,
+           (e->>'quantidade')::integer AS quantidade,
+           e->>'validade' AS validade
       FROM jsonb_array_elements(p_lancamento) e
      WHERE e ? 'sabor'
   LOOP
@@ -148,6 +194,11 @@ BEGIN
       RAISE EXCEPTION 'quantidade_total_invalida: lancamento acima do limite operacional';
     END IF;
     v_soma := v_soma + v_quantidade;
+
+    v_validade_item := coalesce(nullif(btrim(v_item.validade), '')::date, v_validade);
+    IF v_validade_item IS NULL OR v_validade_item < greatest(v_fabricacao, v_hoje) THEN
+      RAISE EXCEPTION 'validade_invalida: %', v_sabor;
+    END IF;
 
     IF NOT EXISTS (
       SELECT 1 FROM public.sabores_estoque s
@@ -185,15 +236,17 @@ BEGIN
     END IF;
 
     INSERT INTO public.lotes (produto_id, codigo, quantidade, restante, produzido_em, validade, status)
-    VALUES (v_produto, v_codigo, v_quantidade, v_quantidade, v_fabricacao, v_validade, 'ativo')
+    VALUES (v_produto, v_codigo, v_quantidade, v_quantidade, v_fabricacao, v_validade_item, 'ativo')
     RETURNING id INTO v_lote_id;
     PERFORM public.registrar_mov_estoque(
       v_produto, 'entrada_manual'::public.tipo_mov_estoque, v_quantidade, v_lote_id,
-      p_chave_idempotencia, 'lote_manual', v_autor, v_observacao, true
+      p_chave_idempotencia, 'lote_manual', v_autor,
+      left('Fabricação múltipla' || CASE WHEN v_observacao <> '' THEN ' · ' || v_observacao ELSE '' END, 503), true
     );
     v_lotes := v_lotes || jsonb_build_array(
       jsonb_build_object(
-        'sabor', v_sabor, 'quantidade', v_quantidade, 'lote_id', v_lote_id, 'codigo', v_codigo
+        'sabor', v_sabor, 'quantidade', v_quantidade, 'lote_id', v_lote_id,
+        'codigo', v_codigo, 'validade', v_validade_item
       )
     );
   END LOOP;
@@ -220,8 +273,12 @@ END;
 $$;
 
 -- =============================================
--- 3. Grants — verificação interna (admin/producao); sem anônimo
+-- 4. Grants — verificação interna (admin/producao); sem anônimo
 -- =============================================
+REVOKE ALL ON FUNCTION public.consultar_contrato_fabricacao_multipla()
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.consultar_contrato_fabricacao_multipla()
+  TO authenticated;
 REVOKE ALL ON FUNCTION public.registrar_fabricacao_multipla(
   jsonb, date, date, text, uuid, text, text
 )
@@ -240,4 +297,5 @@ COMMIT;
 -- Depois do COMMIT, nesta ordem, preservando 0146/0147 e todos os dados de
 -- outros domínios (exportar comercial_operacoes antes, se a auditoria exigir):
 --   DROP FUNCTION public.registrar_fabricacao_multipla(jsonb, date, date, text, uuid, text, text);
+--   DROP FUNCTION public.consultar_contrato_fabricacao_multipla();
 -- Não reaplicar migration para "consertar" histórico. Nunca DROP improvisado.

@@ -63,7 +63,7 @@ mesmo banco.
 | Promoções | `produtos.promo_inicio/promo_fim/promo_ativo/preco_promocional` (**já remotos**) | já gravados no Supabase; validação da E02.7.3 contra `precoCheioComercial` | contrato existente de `produtos` | Sem preço cheio comercial válido → `invalida`; sem promocional válido → não libera venda; sem fallback legado |
 | Embalagens (regras de catálogo) | **nova** tabela `comercial_embalagens` | `localStorage` `neia.e02.7.embalagens.v1` (`src/lib/cadastro-embalagens.ts`) | minuta `0147` (E02.8.B) | Saldo físico permanece em `insumos`; exportação assistida para aprovação, nunca importação automática |
 | Estoque físico, lotes, reservas, movimentações | `lotes`, `reservas_estoque`, `estoque_movimentacoes`, `reserva_consumos`, `estoque_mov_operacoes` + view `vw_saldos_sabores_estoque` | já existentes (`0042`, `0087`, `0095` etc.) | `0129` completa identidade por `sabor_chave`, FEFO, idempotência, compromissos e bloqueios | Ponte `produto_id` ↔ `sabor_chave` (item 5 do plano E02.5) |
-| Fabricação múltipla (E02.8.C/D) | nova RPC transacional `registrar_fabricacao_multipla` sobre `lotes`/`movimentar_lote_salgado` | E02.8.C/D — fachada canônica `src/lib/fabricacao-salgados.ts` (`registrarFabricacaoMultipla`) + UI de confirmação única via fachada | minuta `0148` (E02.8.C; fachada E02.8.D) | Idempotência por chave, validação de todos os itens antes de gravar, um lote por sabor, zero gravação parcial; sem migration aplicada sem autorização — integração PDV/cardápio/produção permanece local |
+| Fabricação múltipla (E02.8.C/D) | RPC transacional `registrar_fabricacao_multipla` sobre `lotes`/`registrar_mov_estoque` + preflight `consultar_contrato_fabricacao_multipla` | E02.8.C/D — fachada canônica `src/lib/fabricacao-salgados.ts` + UI de confirmação única via fachada | minuta `0148` (E02.8.C/C.1; fachada E02.8.D) | Idempotência por chave, validação de todos os itens antes de gravar, um lote por sabor, validade padrão/individual, zero gravação parcial; sem migration aplicada sem autorização — integração PDV/cardápio/produção permanece local |
 | Refrigerantes | produtos próprios, estoque independente (`insumos`) | já remotos | contrato existente | Preços por garrafa apenas como referência para aprovação |
 
 Todos os salgados continuam com **estoque físico único por sabor**, compartilhado entre modalidades e canais.
@@ -130,8 +130,9 @@ Todos os salgados continuam com **estoque físico único por sabor**, compartilh
    fixo, idempotência por chave + fingerprint.
 5. **`0148`** (produzida na E02.8.C; minuta local, não aplicada) — RPC
    transacional de lançamento múltiplo de fabricação
-   (`registrar_fabricacao_multipla`), um lote por sabor, confirmação única e
-   idempotência.
+   (`registrar_fabricacao_multipla`), um lote por sabor, confirmação única,
+   validade padrão/exceções individuais, idempotência serializada e preflight
+   somente leitura (`consultar_contrato_fabricacao_multipla`, contrato v2).
 6. **Integração (E02.8.D; local)** — fachada canônica
    `src/lib/fabricacao-salgados.ts` repassando o contrato completo da RPC; UI
    de Admin, disponibilidade PDV/cardápio e registro de produção passam a usar

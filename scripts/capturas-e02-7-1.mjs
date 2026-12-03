@@ -132,7 +132,7 @@ try {
   await ativarAba("Cadastro", "Seções de embalagens");
   await captura("03", "Embalagens · Cadastro", "Seções de embalagens", "Cadastro único de embalagens");
 
-  // Estoque de Salgados — 10 abas.
+  // Estoque de Salgados — 9 abas (Movimentações e Histórico unificados).
   await abrir("/admin#estoque-salgados", "Estoque de Salgados");
   await pagina.waitForFunction(() => document.body.innerText.includes("Saldos por categoria e sabor"), {
     timeout: 45000,
@@ -143,10 +143,9 @@ try {
     "Por período",
     "Lotes",
     "Reservas",
-    "Movimentações",
+    "Movimentações e Histórico",
     "Perdas",
     "Inventário",
-    "Histórico",
     "Reposição",
     "Vínculos",
   ]) {
