@@ -160,7 +160,7 @@ efetiva e as assinaturas instaladas ficam pendentes até o preflight. O arquivo
 | PDV isolado | 24 verificações, sendo 17 regras e sete de interface. O navegador usou o cliente Supabase de teste em memória. |
 | Regressões | E02.5, E02.7.2, E02.7.3, E02.8.B/C/C.1/D, cadastro de combos, produção, pagamento posterior, PDV P0 e integração 0144 passaram. |
 | PostgreSQL 17 descartável | Ensaios 0147 e 0148 passaram com base mínima. Incluem gravação e replay de lotes, validade individual, rollback e kit com bebida inativo. |
-| HTTP local | O build respondeu 200 em `/api/versao`, `/admin`, `/pdv` e `/auth` em uma execução de teste na porta 8174. A porta 8172 retornou `EADDRINUSE` e a conexão expirou. A execução na 8173 informou que estava ouvindo no loopback. |
+| HTTP local | O servidor está em `http://127.0.0.1:8173`. `/api/versao`, `/admin`, `/pdv` e `/auth` responderam 200. A porta 8172 retornou `EADDRINUSE` e a conexão expirou. |
 | Navegação autenticada e concorrência do pedido misto | Pendente. Testes com a base mínima e com o PDV em memória não substituem a conferência com o contrato real instalado. |
 
 ## Arquivos e preservação

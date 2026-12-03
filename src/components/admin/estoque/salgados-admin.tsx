@@ -1136,6 +1136,11 @@ export function SalgadosAdmin({
                       ?.focus();
                 }}
               >
+                <div className="est-fabricacao-linhas-cabecalho" aria-hidden>
+                  <span>Sabor</span>
+                  <span>Quantidade (un.)</span>
+                  <span>Validade individual · vazia = padrão</span>
+                </div>
                 {saboresFabricacao
                   .filter((sabor) => sabor.categoria === fabCategoria)
                   .flatMap((sabor) =>
