@@ -269,6 +269,28 @@ export function HistoricoSalgados({
     (usuarioId && resultado.data?.nomes.get(usuarioId)) || "—";
   const nomePedido = (movimento: MovimentoSalgado) =>
     (movimento.referencia_id && resultado.data?.pedidos.get(movimento.referencia_id)) || "—";
+  const identificacaoLote = (movimento: MovimentoSalgado) => {
+    if (movimento.lotes?.codigo) return movimento.lotes.codigo;
+    return movimento.referencia_tipo === "manual" ? (
+      <SeloE02 tom="ouro">Legado sem lote</SeloE02>
+    ) : (
+      <span className="e02-7-suave">Sem lote confirmado</span>
+    );
+  };
+  const colunas = painel
+    ? ["Data e hora", "Sabor", "Lote", "Operação", "Quantidade", "Saldo"]
+    : [
+        "Data e hora",
+        "Sabor",
+        "Lote",
+        "Operação",
+        "Natureza",
+        "Quantidade",
+        "Saldo",
+        "Responsável",
+        "Pedido",
+        "Motivo e observações",
+      ];
 
   const linhaMovimento = (movimento: MovimentoSalgado, individual = false) => (
     <tr
@@ -295,20 +317,24 @@ export function HistoricoSalgados({
         </button>
       </td>
       <td>{nomeSabor(movimento.produto_id)}</td>
-      <td>{movimento.lotes?.codigo ?? "—"}</td>
+      <td>{identificacaoLote(movimento)}</td>
       <td>
         <SeloE02 tom={tomOperacao[movimento.tipo] ?? "cinza"}>
           {operacoesMovimentacao[movimento.tipo] ?? movimento.tipo}
         </SeloE02>
       </td>
-      <td>{naturezaMovimentacao(movimento.tipo)}</td>
+      {!painel && <td>{naturezaMovimentacao(movimento.tipo)}</td>}
       <td>{numero.format(movimento.quantidade)}</td>
       <td>
         {numero.format(movimento.saldo_anterior)} → {numero.format(movimento.saldo_posterior)}
       </td>
-      <td>{nomeResponsavel(movimento.usuario_id)}</td>
-      <td>{nomePedido(movimento)}</td>
-      <td className="e02-7-suave">{movimento.observacao || "—"}</td>
+      {!painel && (
+        <>
+          <td>{nomeResponsavel(movimento.usuario_id)}</td>
+          <td>{nomePedido(movimento)}</td>
+          <td className="e02-7-suave">{movimento.observacao || "—"}</td>
+        </>
+      )}
     </tr>
   );
 
@@ -438,21 +464,10 @@ export function HistoricoSalgados({
       {!invalido && (!ids.length || resultado.isSuccess) && (
         <div className="est-dialog-tabela e02-7-tabela-rolagem">
           {registrosPagina.length ? (
-            <table className="e02-7-tabela" style={{ minWidth: 1450 }}>
+            <table className="e02-7-tabela" style={{ minWidth: painel ? 790 : 1450 }}>
               <thead>
                 <tr>
-                  {[
-                    "Data e hora",
-                    "Sabor",
-                    "Lote",
-                    "Operação",
-                    "Natureza",
-                    "Quantidade",
-                    "Saldo anterior → posterior",
-                    "Responsável",
-                    "Pedido",
-                    "Motivo e observações",
-                  ].map((coluna) => (
+                  {colunas.map((coluna) => (
                     <th key={coluna} scope="col">
                       {coluna}
                     </th>
@@ -504,12 +519,16 @@ export function HistoricoSalgados({
                       <td>
                         <SeloE02 tom="verde">Lançamento de fabricação</SeloE02>
                       </td>
-                      <td>Movimentação física</td>
+                      {!painel && <td>Movimentação física</td>}
                       <td>{numero.format(total)}</td>
                       <td>Expandir para conferir</td>
-                      <td>{nomeResponsavel(primeiroMovimento.usuario_id)}</td>
-                      <td>—</td>
-                      <td className="e02-7-suave">{primeiroMovimento.observacao || "—"}</td>
+                      {!painel && (
+                        <>
+                          <td>{nomeResponsavel(primeiroMovimento.usuario_id)}</td>
+                          <td>—</td>
+                          <td className="e02-7-suave">{primeiroMovimento.observacao || "—"}</td>
+                        </>
+                      )}
                     </tr>,
                     ...(aberto
                       ? grupo.movimentos.map((movimento) => linhaMovimento(movimento, true))
@@ -680,7 +699,13 @@ export function HistoricoSalgados({
                 <ListaInfoE02
                   itens={[
                     ["Data e hora", dataHora.format(new Date(selecionado.created_at))],
-                    ["Lote", selecionado.lotes?.codigo ?? "—"],
+                    [
+                      "Lote",
+                      selecionado.lotes?.codigo ??
+                        (selecionado.referencia_tipo === "manual"
+                          ? "Legado sem lote confirmado"
+                          : "Sem lote confirmado"),
+                    ],
                     ["Quantidade", `${numero.format(selecionado.quantidade)} un.`],
                     [
                       "Saldo antes → depois",

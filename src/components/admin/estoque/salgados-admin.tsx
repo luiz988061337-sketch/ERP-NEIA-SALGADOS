@@ -247,11 +247,13 @@ function JanelaEstoque({
   descricao,
   fechar,
   children,
+  classe,
 }: {
   titulo: string;
   descricao: string;
   fechar: () => void;
   children: ReactNode;
+  classe?: string;
 }) {
   return (
     <Dialog
@@ -260,7 +262,9 @@ function JanelaEstoque({
         if (!aberto) fechar();
       }}
     >
-      <DialogContent className="neia-a01-dialogo est-salgados-dialogo">
+      <DialogContent
+        className={`neia-a01-dialogo est-salgados-dialogo${classe ? ` ${classe}` : ""}`}
+      >
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           <DialogDescription>{descricao}</DialogDescription>
@@ -1022,209 +1026,233 @@ export function SalgadosAdmin({
           titulo="Fabricação múltipla"
           descricao="Os 26 sabores oficiais permanecem disponíveis; uma confirmação registra somente os lotes preenchidos."
           fechar={fechar}
+          classe="est-fabricacao-dialogo"
         >
-          <form className="neia-a01-form" onSubmit={(event) => void confirmarFabricacao(event)}>
-            <div className="est-dialog-grid">
-              <label>
-                Responsável autenticado
-                <input readOnly value={responsavel} />
-              </label>
-              <label>
-                Data de fabricação
-                <input
-                  required
-                  name="fab_fabricacao"
-                  type="date"
-                  max={hoje}
-                  value={fabFabricacao}
-                  onChange={(event) => {
-                    setFabFabricacao(event.target.value);
-                    setFabCodigo(gerarBaseLoteFabricacao(event.target.value));
-                    setErro("");
-                  }}
-                />
-              </label>
-              <label>
-                Validade padrão dos lotes
-                <input
-                  required
-                  name="fab_validade"
-                  type="date"
-                  min={fabFabricacao > hoje ? fabFabricacao : hoje}
-                  value={fabValidade}
-                  onChange={(event) => {
-                    setFabValidade(event.target.value);
-                    setErro("");
-                  }}
-                />
-              </label>
-              <label>
-                Base única gerada automaticamente
-                <input readOnly name="fab_codigo" value={fabCodigo} maxLength={48} />
-              </label>
-            </div>
+          <form
+            className="neia-a01-form est-fabricacao-form"
+            onSubmit={(event) => void confirmarFabricacao(event)}
+          >
+            <div className="est-fabricacao-topo">
+              <div className="est-dialog-grid">
+                <label>
+                  Responsável autenticado
+                  <input readOnly value={responsavel} />
+                </label>
+                <label>
+                  Data de fabricação
+                  <input
+                    required
+                    name="fab_fabricacao"
+                    type="date"
+                    max={hoje}
+                    value={fabFabricacao}
+                    onChange={(event) => {
+                      setFabFabricacao(event.target.value);
+                      setFabCodigo(gerarBaseLoteFabricacao(event.target.value));
+                      setErro("");
+                    }}
+                  />
+                </label>
+                <label>
+                  Validade padrão dos lotes
+                  <input
+                    required
+                    name="fab_validade"
+                    type="date"
+                    min={fabFabricacao > hoje ? fabFabricacao : hoje}
+                    value={fabValidade}
+                    onChange={(event) => {
+                      setFabValidade(event.target.value);
+                      setErro("");
+                    }}
+                  />
+                </label>
+                <label>
+                  Base única gerada automaticamente
+                  <input readOnly name="fab_codigo" value={fabCodigo} maxLength={48} />
+                </label>
+              </div>
 
-            <div
-              className="est-fabricacao-categorias"
-              role="tablist"
-              aria-label="Categorias da fabricação"
-            >
-              {categoriasSaboresEstoque.map((categoria) => {
-                const preenchidos = saboresFabricacao.filter(
-                  (sabor) =>
-                    sabor.categoria === categoria.id &&
-                    Number.isSafeInteger(Number(qtds[sabor.chave])) &&
-                    Number(qtds[sabor.chave]) > 0,
-                ).length;
-                return (
-                  <button
-                    key={categoria.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={fabCategoria === categoria.id}
-                    data-ativo={fabCategoria === categoria.id ? "true" : undefined}
-                    onClick={() => setFabCategoria(categoria.id)}
-                  >
-                    <strong>{categoria.nome}</strong>
-                    <span>
-                      {numero.format(totalCategoriaFabricacao(categoria.id))} un. · {preenchidos}{" "}
-                      {preenchidos === 1 ? "sabor" : "sabores"}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <section
-              className="est-fabricacao-sabores"
-              aria-label="Sabores da categoria selecionada"
-            >
-              {saboresFabricacao
-                .filter((sabor) => sabor.categoria === fabCategoria)
-                .map((sabor) => {
-                  const identidadeConfirmada = !!identidadesCanonicas.get(sabor.chave);
+              <div
+                className="est-fabricacao-categorias"
+                role="tablist"
+                aria-label="Categorias da fabricação"
+              >
+                {categoriasSaboresEstoque.map((categoria) => {
+                  const preenchidos = saboresFabricacao.filter(
+                    (sabor) =>
+                      sabor.categoria === categoria.id &&
+                      Number.isSafeInteger(Number(qtds[sabor.chave])) &&
+                      Number(qtds[sabor.chave]) > 0,
+                  ).length;
                   return (
-                    <article className="est-fabricacao-sabor" key={sabor.chave}>
-                      <div className="est-fabricacao-sabor-identidade">
-                        <strong>{sabor.nome}</strong>
-                        <small>
-                          {contratoDisponivel
-                            ? identidadeConfirmada
-                              ? "Identidade canônica confirmada"
-                              : "Sem vínculo canônico; preencher bloqueia a gravação"
-                            : "Identidade canônica será validada pelo contrato instalado"}
-                        </small>
-                      </div>
-                      <label>
-                        Quantidade (un.)
-                        <input
-                          name={`qtd_${sabor.chave}`}
-                          type="number"
-                          min={1}
-                          max={2147483647}
-                          step={1}
-                          inputMode="numeric"
-                          value={qtds[sabor.chave] ?? ""}
-                          onChange={(event) => {
-                            setQtds((atual) => ({ ...atual, [sabor.chave]: event.target.value }));
-                            setErro("");
-                          }}
-                        />
-                      </label>
-                      <label>
-                        Exceção de validade
-                        <input
-                          aria-label={`Validade individual de ${sabor.nome}`}
-                          type="date"
-                          min={fabFabricacao > hoje ? fabFabricacao : hoje}
-                          value={fabValidades[sabor.chave] ?? ""}
-                          onChange={(event) => {
-                            setFabValidades((atual) => ({
-                              ...atual,
-                              [sabor.chave]: event.target.value,
-                            }));
-                            setErro("");
-                          }}
-                        />
-                        <small>Vazia = validade padrão</small>
-                      </label>
-                      <div className="est-fabricacao-codigo">
-                        <span>Código automático do lote</span>
-                        <code>{codigoLoteFabricacao(fabCodigo, sabor.chave)}</code>
-                      </div>
-                    </article>
+                    <button
+                      key={categoria.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={fabCategoria === categoria.id}
+                      data-ativo={fabCategoria === categoria.id ? "true" : undefined}
+                      onClick={() => setFabCategoria(categoria.id)}
+                    >
+                      <strong>{categoria.nome}</strong>
+                      <span>
+                        {numero.format(totalCategoriaFabricacao(categoria.id))} un. · {preenchidos}{" "}
+                        {preenchidos === 1 ? "sabor" : "sabores"}
+                      </span>
+                    </button>
                   );
                 })}
-            </section>
-
-            <div className="est-dialog-saldos">
-              <div>
-                <span>Total desta categoria</span>
-                <strong>{numero.format(totalCategoriaFabricacao(fabCategoria))} un.</strong>
-              </div>
-              <div>
-                <span>Sabores preenchidos</span>
-                <strong>{itensValidosFabricacao.length} de 26</strong>
-              </div>
-              <div>
-                <span>Total geral</span>
-                <strong>{numero.format(totalFabricacao)} un.</strong>
               </div>
             </div>
 
-            <label>
-              Observações
-              <textarea
-                name="fab_observacao"
-                value={fabObservacao}
-                onChange={(event) => setFabObservacao(event.target.value)}
-                maxLength={300}
-                rows={2}
-              />
-            </label>
-
-            <section className="est-fabricacao-resumo" aria-label="Resumo antes da confirmação">
-              <h3>Resumo antes da confirmação</h3>
-              {itensValidosFabricacao.length ? (
-                <ul>
-                  {itensValidosFabricacao.map((item) => {
-                    const sabor = saboresFabricacao.find(
-                      (oficial) => oficial.chave === item.sabor,
-                    )!;
+            <div className="est-fabricacao-conteudo">
+              <section
+                className="est-fabricacao-sabores"
+                aria-label="Sabores da categoria selecionada"
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  const origem = event.target as HTMLInputElement;
+                  if (!origem.dataset["fabricacaoQuantidade"]) return;
+                  event.preventDefault();
+                  const campos = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLInputElement>(
+                      "input[data-fabricacao-quantidade]",
+                    ),
+                  );
+                  const proximo = campos[campos.indexOf(origem) + 1];
+                  if (proximo) proximo.focus();
+                  else
+                    origem.form
+                      ?.querySelector<HTMLTextAreaElement>('[name="fab_observacao"]')
+                      ?.focus();
+                }}
+              >
+                {saboresFabricacao
+                  .filter((sabor) => sabor.categoria === fabCategoria)
+                  .map((sabor) => {
+                    const identidadeConfirmada = !!identidadesCanonicas.get(sabor.chave);
                     return (
-                      <li key={item.sabor}>
-                        <strong>{sabor.nome}</strong> · {numero.format(item.quantidade)} un. ·
-                        validade {formatarData(item.validade || fabValidade)}
-                        <br />
-                        <code>{codigoLoteFabricacao(fabCodigo, item.sabor)}</code>
-                      </li>
+                      <article className="est-fabricacao-sabor" key={sabor.chave}>
+                        <div className="est-fabricacao-sabor-identidade">
+                          <strong>{sabor.nome}</strong>
+                          <small>
+                            {contratoDisponivel
+                              ? identidadeConfirmada
+                                ? "Identidade canônica confirmada"
+                                : "Sem vínculo canônico; preencher bloqueia a gravação"
+                              : "Validação canônica no banco"}
+                          </small>
+                        </div>
+                        <label>
+                          <span>Quantidade</span>
+                          <input
+                            name={`qtd_${sabor.chave}`}
+                            data-fabricacao-quantidade="true"
+                            aria-label={`Quantidade de ${sabor.nome}`}
+                            type="number"
+                            min={1}
+                            max={2147483647}
+                            step={1}
+                            inputMode="numeric"
+                            value={qtds[sabor.chave] ?? ""}
+                            onChange={(event) => {
+                              setQtds((atual) => ({ ...atual, [sabor.chave]: event.target.value }));
+                              setErro("");
+                            }}
+                          />
+                        </label>
+                        <label>
+                          <span>Validade individual</span>
+                          <input
+                            aria-label={`Validade individual de ${sabor.nome}`}
+                            title="Vazia = validade padrão"
+                            type="date"
+                            min={fabFabricacao > hoje ? fabFabricacao : hoje}
+                            value={fabValidades[sabor.chave] ?? ""}
+                            onChange={(event) => {
+                              setFabValidades((atual) => ({
+                                ...atual,
+                                [sabor.chave]: event.target.value,
+                              }));
+                              setErro("");
+                            }}
+                          />
+                        </label>
+                      </article>
                     );
                   })}
-                </ul>
-              ) : (
-                <p>Nenhum lote preenchido. Quantidades em branco não geram estoque.</p>
-              )}
-              <p>
-                Confirmação única e transacional de {itensValidosFabricacao.length}{" "}
-                {itensValidosFabricacao.length === 1 ? "lote" : "lotes"}, totalizando{" "}
-                {numero.format(totalFabricacao)} unidades.
-              </p>
-            </section>
+              </section>
 
-            {erroFabricacao && <p role="status">{erroFabricacao}</p>}
-            {erro && <p role="alert">{erro}</p>}
-            <div className="est-dialog-acoes">
-              <button type="button" onClick={fechar}>
-                Fechar
-              </button>
-              <button
-                className="neia-a01-dourado"
-                disabled={salvando || !!erroFabricacao}
-                title={erroFabricacao ?? "Confirmar o lançamento múltiplo"}
-              >
-                {salvando ? "Confirmando…" : "Confirmar fabricação"}
-              </button>
+              <label>
+                Observações
+                <textarea
+                  name="fab_observacao"
+                  value={fabObservacao}
+                  onChange={(event) => setFabObservacao(event.target.value)}
+                  maxLength={300}
+                  rows={2}
+                />
+              </label>
+
+              <section className="est-fabricacao-resumo" aria-label="Resumo antes da confirmação">
+                <h3>Resumo antes da confirmação</h3>
+                {itensValidosFabricacao.length ? (
+                  <ul>
+                    {itensValidosFabricacao.map((item) => {
+                      const sabor = saboresFabricacao.find(
+                        (oficial) => oficial.chave === item.sabor,
+                      )!;
+                      return (
+                        <li key={item.sabor}>
+                          <strong>{sabor.nome}</strong> · {numero.format(item.quantidade)} un. ·
+                          validade {formatarData(item.validade || fabValidade)}
+                          <br />
+                          <code>{codigoLoteFabricacao(fabCodigo, item.sabor)}</code>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p>Nenhum lote preenchido. Quantidades em branco não geram estoque.</p>
+                )}
+                <p>
+                  Confirmação única e transacional de {itensValidosFabricacao.length}{" "}
+                  {itensValidosFabricacao.length === 1 ? "lote" : "lotes"}, totalizando{" "}
+                  {numero.format(totalFabricacao)} unidades.
+                </p>
+              </section>
             </div>
+
+            <footer className="est-fabricacao-rodape">
+              <div className="est-dialog-saldos">
+                <div>
+                  <span>Total desta categoria</span>
+                  <strong>{numero.format(totalCategoriaFabricacao(fabCategoria))} un.</strong>
+                </div>
+                <div>
+                  <span>Sabores preenchidos</span>
+                  <strong>{itensValidosFabricacao.length} de 26</strong>
+                </div>
+                <div>
+                  <span>Total geral</span>
+                  <strong>{numero.format(totalFabricacao)} un.</strong>
+                </div>
+              </div>
+              {erroFabricacao && <p role="status">{erroFabricacao}</p>}
+              {erro && <p role="alert">{erro}</p>}
+              <div className="est-dialog-acoes">
+                <button type="button" onClick={fechar}>
+                  Fechar
+                </button>
+                <button
+                  className="neia-a01-dourado"
+                  disabled={salvando || !!erroFabricacao}
+                  title={erroFabricacao ?? "Confirmar o lançamento múltiplo"}
+                >
+                  {salvando ? "Confirmando…" : "Confirmar fabricação"}
+                </button>
+              </div>
+            </footer>
           </form>
         </JanelaEstoque>
       )}

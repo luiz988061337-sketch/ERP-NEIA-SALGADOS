@@ -478,17 +478,41 @@
   background: #182027;
 }
 
-/* E02.8.C.1 — somente a janela de fabricação múltipla. */
+/* E02.8.C.1/E02.9 — somente a janela compacta de fabricação múltipla. */
+.est-fabricacao-dialogo {
+  width: min(calc(100vw - 2rem), 70rem);
+  max-width: 70rem;
+  height: min(calc(100vh - 2rem), 62rem);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.est-fabricacao-form {
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.est-fabricacao-topo {
+  display: grid;
+  gap: 10px;
+}
+.est-fabricacao-conteudo {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding-right: 4px;
+  overflow-y: auto;
+}
 .est-fabricacao-categorias {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
 }
 .est-fabricacao-categorias button {
   display: grid;
-  gap: 4px;
-  min-height: 58px;
-  padding: 9px 11px;
+  gap: 2px;
+  min-height: 50px;
+  padding: 7px 9px;
   border: 1px solid var(--a01-linha);
   border-radius: 8px;
   background: #151c22;
@@ -501,37 +525,36 @@
 }
 .est-fabricacao-categorias span,
 .est-fabricacao-sabor small,
-.est-fabricacao-codigo span {
+.est-fabricacao-sabor label > span {
   color: var(--a01-suave);
   font-size: 12px;
   font-weight: 500;
 }
 .est-fabricacao-sabores {
   display: grid;
-  gap: 10px;
+  gap: 5px;
 }
 .est-fabricacao-sabor {
   display: grid;
-  grid-template-columns: minmax(170px, 1.4fr) minmax(120px, 0.65fr) minmax(170px, 0.9fr);
+  grid-template-columns: minmax(190px, 1.5fr) minmax(115px, 0.55fr) minmax(175px, 0.85fr);
   gap: 10px;
-  align-items: end;
-  padding: 12px;
+  align-items: center;
+  min-height: 62px;
+  padding: 7px 10px;
   border: 1px solid var(--a01-linha);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--a01-painel);
 }
 .est-fabricacao-sabor-identidade {
   display: grid;
-  gap: 5px;
-  align-self: center;
-}
-.est-fabricacao-codigo {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
-.est-fabricacao-codigo code,
+.est-fabricacao-sabor :is(input, select) {
+  min-height: 38px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
 .est-fabricacao-resumo code {
   overflow-wrap: anywhere;
   color: var(--a01-ouro);
@@ -564,12 +587,27 @@
   margin: 10px 0 0;
   color: var(--a01-suave);
 }
+.est-fabricacao-rodape {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--a01-linha);
+  background: #131b22;
+}
+.est-fabricacao-rodape > :is(p, .est-dialog-saldos) {
+  margin: 0;
+}
 @media (max-width: 700px) {
+  .est-fabricacao-topo {
+    max-height: 45vh;
+    padding-right: 4px;
+    overflow-y: auto;
+  }
+  .est-fabricacao-categorias {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .est-fabricacao-sabor {
     grid-template-columns: 1fr;
-  }
-  .est-fabricacao-codigo {
-    grid-column: auto;
   }
 }
 
