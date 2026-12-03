@@ -9,13 +9,28 @@
 import type { CategoriaSaborEstoque } from "./catalogo-sabores-estoque";
 
 export const TIPOS_EMBALAGEM = {
-  caixa_50: "Caixa de 50",
-  caixa_100: "Caixa de 100",
-  saco: "Saco",
+  caixa_50: "Caixa pequena (50 unidades)",
+  caixa_100: "Caixa grande (100 unidades)",
+  saquinho_pequeno: "Saquinho pequeno",
+  saquinho_grande: "Saquinho grande",
+  saco: "Saco (cadastro anterior)",
   avulsa: "Avulsa",
 } as const;
 
 export type TipoEmbalagem = keyof typeof TIPOS_EMBALAGEM;
+
+export const EMBALAGENS_APROVADAS = {
+  caixa_50: { capacidade: 50, aceitaCongelados: false },
+  caixa_100: { capacidade: 100, aceitaCongelados: false },
+  saquinho_pequeno: { capacidade: null, aceitaCongelados: true },
+  saquinho_grande: { capacidade: null, aceitaCongelados: true },
+} as const;
+
+export function regraEmbalagemAprovada(tipo: TipoEmbalagem) {
+  return tipo in EMBALAGENS_APROVADAS
+    ? EMBALAGENS_APROVADAS[tipo as keyof typeof EMBALAGENS_APROVADAS]
+    : undefined;
+}
 
 export type CadastroEmbalagem = {
   /** Id do insumo correspondente — o cadastro é único, sem duplicação. */
@@ -89,7 +104,7 @@ export function cadastroPadrao(insumoId: string): CadastroEmbalagem {
     capacidade: null,
     categorias: [],
     pedidoEmCaixa50: true,
-    aceitaCongelados: true,
+    aceitaCongelados: false,
     observacao: "",
   };
 }

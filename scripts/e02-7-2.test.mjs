@@ -59,7 +59,7 @@ conferir("01 · embalagem padrão não inventa capacidade, custo nem cadastro", 
   assert.equal(padrao.capacidade, null);
   assert.deepEqual(padrao.categorias, []);
   assert.equal(padrao.pedidoEmCaixa50, true);
-  assert.equal(padrao.aceitaCongelados, true);
+  assert.equal(padrao.aceitaCongelados, false);
   assert.equal(padrao.observacao, "");
   assert.equal("custo" in padrao, false);
 });
@@ -81,9 +81,11 @@ conferir("02 · cadastro de embalagem persiste e pode ser removido localmente", 
 });
 
 conferir("03 · tipos de embalagem cobrem caixas de 50 e de 100", () => {
-  assert.equal(TIPOS_EMBALAGEM.caixa_50, "Caixa de 50");
-  assert.equal(TIPOS_EMBALAGEM.caixa_100, "Caixa de 100");
-  assert.equal(TIPOS_EMBALAGEM.saco, "Saco");
+  assert.equal(TIPOS_EMBALAGEM.caixa_50, "Caixa pequena (50 unidades)");
+  assert.equal(TIPOS_EMBALAGEM.caixa_100, "Caixa grande (100 unidades)");
+  assert.equal(TIPOS_EMBALAGEM.saco, "Saco (cadastro anterior)");
+  assert.equal(TIPOS_EMBALAGEM.saquinho_pequeno, "Saquinho pequeno");
+  assert.equal(TIPOS_EMBALAGEM.saquinho_grande, "Saquinho grande");
 });
 
 conferir("04 · promoção zerada, negativa ou sem desconto não é ativa", () => {

@@ -33,6 +33,7 @@ import {
 import {
   TIPOS_EMBALAGEM,
   cadastroPadrao,
+  regraEmbalagemAprovada,
   carregarCadastroEmbalagens,
   salvarCadastroEmbalagem,
   type CadastroEmbalagem,
@@ -198,12 +199,13 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
       .filter((categoria): categoria is CategoriaSaborEstoque =>
         categoriasSaboresEstoque.some((item) => item.id === categoria),
       );
+    const regraAprovada = regraEmbalagemAprovada(tipo);
     const rascunho: Omit<CadastroEmbalagem, "insumoId"> = {
       tipo,
-      capacidade,
+      capacidade: regraAprovada ? regraAprovada.capacidade : capacidade,
       categorias,
       pedidoEmCaixa50: f.get("pedidoEmCaixa50") === "on",
-      aceitaCongelados: f.get("aceitaCongelados") === "on",
+      aceitaCongelados: regraAprovada?.aceitaCongelados ?? (f.get("aceitaCongelados") === "on"),
       observacao: String(f.get("observacao") ?? "").trim(),
     };
     const estoqueMinimo = Math.max(0, Number(f.get("estoque_minimo") ?? 0) || 0);
