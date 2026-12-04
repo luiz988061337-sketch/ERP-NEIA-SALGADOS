@@ -810,7 +810,7 @@ export function Producao({
             Não contabilizado(s) como salgado(s) físico(s).
           </p>
         ) : null}
-        {composicao?.bebidasParaConferencia.length && (p.status === "em_producao" || p.status === "pronto") ? (
+        {composicao?.bebidasParaConferencia.length && (p.status === "recebido" || p.status === "em_producao" || p.status === "pronto") ? (
           <ProducaoBebidasKit pedido={p.id} bebidas={composicao.bebidasParaConferencia} />
         ) : null}
         {qtdFisica > 0 ? (

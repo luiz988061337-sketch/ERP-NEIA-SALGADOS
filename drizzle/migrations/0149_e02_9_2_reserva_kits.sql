@@ -1,6 +1,18 @@
 -- Proposta local. Preserva criação, pagamentos e cancelamento nas RPCs existentes.
 BEGIN;
 
+DO $$
+BEGIN
+  IF current_user <> (
+    SELECT pg_get_userbyid(proowner)
+      FROM pg_proc
+     WHERE oid = 'public.criar_pedido_com_reserva(uuid,text,jsonb,jsonb)'::regprocedure
+  ) THEN
+    RAISE EXCEPTION 'executor_deve_ser_proprietario_da_rpc_de_pedidos';
+  END IF;
+END;
+$$;
+
 ALTER TABLE public.pedido_itens
   ADD COLUMN kit_chave text,
   ADD COLUMN kit_unidades_por_combo integer,
@@ -141,7 +153,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.kit_conferencia_bebidas WHERE pedido_id=p_pedido) THEN
     RETURN jsonb_build_object('status','ja_conferido');
   END IF;
-  IF v_status IS NULL OR v_status NOT IN ('em_producao','pronto') THEN
+  -- A barreira de retirada física exige consumo antes de entrar em produção.
+  IF v_status IS NULL OR v_status NOT IN ('recebido','em_producao','pronto') THEN
     RAISE EXCEPTION 'pedido_fora_da_conferencia';
   END IF;
   -- Protege contra uma execução sobre a versão antiga que só gravava consumo

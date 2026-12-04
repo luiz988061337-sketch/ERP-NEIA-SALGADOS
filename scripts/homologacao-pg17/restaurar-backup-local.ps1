@@ -16,12 +16,17 @@ function New-NeiaPrivateDirectory([string]$Parent,[string]$Prefix){
   }
   $root=Join-Path $parentPath ($Prefix+[Guid]::NewGuid().ToString('N'))
   if(Test-Path -LiteralPath $root){throw 'Diretorio de ensaio ja existe.'}
-  New-Item -ItemType Directory -Path $root -ErrorAction Stop|Out-Null
   $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+  $system=[Security.Principal.SecurityIdentifier]::new('S-1-5-18')
   $acl=[Security.AccessControl.DirectorySecurity]::new();$acl.SetOwner($sid);$acl.SetAccessRuleProtection($true,$false)
-  foreach($s in @($sid,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($s,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))}
-  Set-Acl -LiteralPath $root -AclObject $acl
-  if(-not(Get-Acl -LiteralPath $root).AreAccessRulesProtected){throw 'Protecao local nao confirmada.'}
+  foreach($s in @($sid,$system)){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($s,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))}
+  [IO.FileSystemAclExtensions]::CreateDirectory($acl,$root)|Out-Null
+  $actual=Get-Acl -LiteralPath $root
+  $rules=@($actual.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+  $expectedSids=@($sid.Value,$system.Value)|Sort-Object
+  $actualSids=@($rules|ForEach-Object{$_.IdentityReference.Value}|Sort-Object)
+  $unexpectedRules=@($rules|Where-Object{$_.IsInherited -or $_.AccessControlType -ne 'Allow' -or $_.FileSystemRights -ne 'FullControl' -or $_.InheritanceFlags -ne 'ContainerInherit, ObjectInherit' -or $_.PropagationFlags -ne 'None'})
+  if(-not $actual.AreAccessRulesProtected -or $actual.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value -or ($actualSids -join ',') -ne ($expectedSids -join ',') -or $unexpectedRules.Count){throw 'Protecao local nao confirmada.'}
   return $root
 }
 function Invoke-NeiaLocalPg($Cluster,[string]$Name,[string[]]$Arguments){
@@ -47,7 +52,13 @@ function Invoke-NeiaLocalPg($Cluster,[string]$Name,[string[]]$Arguments){
   }finally{$process.Dispose()}
 }
 function New-NeiaDisposableCluster([string]$Parent,[string]$Tools,[int]$LocalPort){
-  if(Get-NetTCPConnection -LocalPort $LocalPort -ErrorAction SilentlyContinue){throw 'Porta ocupada; nao conectar ao banco existente.'}
+  $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$LocalPort)
+  try{
+    $listener.ExclusiveAddressUse=$true
+    $listener.Start()
+  }catch [Net.Sockets.SocketException]{
+    throw 'Porta loopback indisponivel; nao conectar ao banco existente.'
+  }finally{$listener.Stop()}
   $root=New-NeiaPrivateDirectory $Parent 'neia-recovery-'
   $cluster=[pscustomobject]@{Host='127.0.0.1';Port=$LocalPort;Root=$root;Data=(Join-Path $root 'data');PgBin=$Tools;User=('restore_'+[Guid]::NewGuid().ToString('N').Substring(0,12));LocalPassword=([Guid]::NewGuid().ToString('N')+[Guid]::NewGuid().ToString('N'));Process=$null;Verified=$false}
   $pw=Join-Path $root 'init-password.tmp'
