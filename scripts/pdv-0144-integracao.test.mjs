@@ -199,4 +199,18 @@ ok(
   ok(c.chamadas.at(-1).fn === "verificar_recebimento_por_chave", "consulta pela chave idempotente");
 }
 
+{
+  const c = cliente({
+    registrar_venda_pdv_atomica: () => ({ data: { status: "kit_indisponivel" }, error: null }),
+  });
+  const dados = entrada();
+  dados.itens = [{ kitChave: "kit-da-casa", quantidade: 2 }];
+  const r = await PDV.registrarVendaPdvAtomica(c, dados, {
+    dependencias: PDV.ATTESTACAO_PDV_0144,
+  });
+  ok(!r.ok && r.status === "kit_indisponivel", "recusa canônica do kit preservada");
+  ok(c.chamadas[0].args.p_itens[0].kit_chave === "kit-da-casa", "somente a chave identifica o kit");
+  ok(c.chamadas[0].args.p_itens[0].produto_id === undefined, "kit não ganha produto de estoque independente");
+}
+
 console.log(`pdv-0144-integracao: ${assercoes} asserções OK.`);

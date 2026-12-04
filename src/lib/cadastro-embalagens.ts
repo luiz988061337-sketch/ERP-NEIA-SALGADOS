@@ -32,6 +32,12 @@ export function regraEmbalagemAprovada(tipo: TipoEmbalagem) {
     : undefined;
 }
 
+export function sugerirCaixas(quantidade: number, observacoes: string) {
+  const separado = /separad[oa]s?\s+(?:em\s+)?(?:caixas?\s+de\s+)?50\b/i.test(observacoes);
+  const grandes = separado ? 0 : Math.floor(quantidade / 100);
+  return { grandes, pequenas: Math.ceil((quantidade - grandes * 100) / 50) };
+}
+
 export type CadastroEmbalagem = {
   /** Id do insumo correspondente — o cadastro é único, sem duplicação. */
   insumoId: string;

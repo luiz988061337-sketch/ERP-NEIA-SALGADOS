@@ -18,6 +18,8 @@ type ComponenteLinha = {
   produto_id?: string | null;
   produtoId?: string | null;
   quantidade?: number | null;
+  tipo_comercial?: "salgado" | "bebida" | null;
+  nome_snapshot?: string | null;
   produtos?: { nome?: string | null; categoria_id?: string | null } | null;
 };
 
@@ -25,6 +27,8 @@ export type ItemComercialProducao = {
   id?: string | null;
   nome?: string | null;
   quantidade?: number | null;
+  kit_chave?: string | null;
+  kit_unidades_por_combo?: number | null;
   produtos?: { nome?: string | null; categoria_id?: string | null } | null;
   pedido_item_componentes?: readonly ComponenteLinha[] | null;
 };
@@ -37,6 +41,7 @@ export type ItemSemComposicao = {
 
 export type ComposicaoProducao = {
   itensFisicos: ItemProducao[];
+  bebidasParaConferencia: { nome: string; quantidade: number }[];
   itensSemComposicao: ItemSemComposicao[];
   quantidadeComercial: number;
   quantidadeFisica: number;
@@ -67,6 +72,7 @@ export function expandirComposicaoProducao(
   slugPorCategoria: ReadonlyMap<string, string | null | undefined>,
 ): ComposicaoProducao {
   const itensFisicos: ItemProducao[] = [];
+  const bebidasParaConferencia: ComposicaoProducao["bebidasParaConferencia"] = [];
   const itensSemComposicao: ItemSemComposicao[] = [];
   let quantidadeComercial = 0;
 
@@ -78,6 +84,7 @@ export function expandirComposicaoProducao(
       ? (slugPorCategoria.get(item.produtos.categoria_id) ?? null)
       : null;
     const linhas = item.pedido_item_componentes ?? [];
+    const kit = !!item.kit_chave;
 
     if (linhas.length > 0) {
       const brutos = linhas.map((linha) => ({
@@ -91,12 +98,16 @@ export function expandirComposicaoProducao(
       const soma = somaComponentes(composicao);
       const fechaUnidades = quantidade > 0 && soma === quantidade;
       const fechaCombos = quantidade > 0 && soma === quantidade * PASSO_COMBO;
+      const fechaKit = kit && Number.isSafeInteger(item.kit_unidades_por_combo) &&
+        soma === quantidade * (item.kit_unidades_por_combo ?? 0) &&
+        linhas.every((linha) => linha.tipo_comercial === "bebida" || linha.tipo_comercial === "salgado") &&
+        linhas.some((linha) => linha.tipo_comercial === "bebida") &&
+        linhas.some((linha) => linha.tipo_comercial === "salgado");
       const valida =
         composicao.length > 0 &&
         brutos.every((c) => !!c.produtoId && c.quantidade > 0) &&
         soma > 0 &&
-        soma % PASSO_COMBO === 0 &&
-        (fechaUnidades || fechaCombos);
+        (kit ? fechaKit : soma % PASSO_COMBO === 0 && (fechaUnidades || fechaCombos));
 
       if (!valida) {
         itensSemComposicao.push({
@@ -111,9 +122,14 @@ export function expandirComposicaoProducao(
         const quantidadeComponente = Math.max(0, Math.trunc(Number(linha.quantidade ?? 0) || 0));
         if (quantidadeComponente <= 0) continue;
         const produtoId = String(linha.produto_id ?? linha.produtoId ?? "");
+        const nomeComponente = linha.nome_snapshot || linha.produtos?.nome || `Componente ${produtoId.slice(0, 8)}`;
+        if (kit && linha.tipo_comercial === "bebida") {
+          bebidasParaConferencia.push({ nome: nomeComponente, quantidade: quantidadeComponente });
+          continue;
+        }
         const categoriaId = linha.produtos?.categoria_id;
         itensFisicos.push({
-          nome: String(linha.produtos?.nome ?? `Componente ${produtoId.slice(0, 8)}`),
+          nome: nomeComponente,
           quantidade: quantidadeComponente,
           categoriaSlug: categoriaId ? (slugPorCategoria.get(categoriaId) ?? null) : null,
         });
@@ -121,7 +137,7 @@ export function expandirComposicaoProducao(
       continue;
     }
 
-    if (pareceCombo(item, categoriaSlug)) {
+    if (kit || pareceCombo(item, categoriaSlug)) {
       itensSemComposicao.push({
         nome: nome || "Item sem nome",
         quantidade,
@@ -135,6 +151,7 @@ export function expandirComposicaoProducao(
 
   return {
     itensFisicos,
+    bebidasParaConferencia,
     itensSemComposicao,
     quantidadeComercial,
     quantidadeFisica: itensFisicos.reduce((total, item) => total + item.quantidade, 0),

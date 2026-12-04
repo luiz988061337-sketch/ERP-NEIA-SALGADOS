@@ -28,6 +28,7 @@ const {
   carregarCadastroEmbalagens,
   removerCadastroEmbalagem,
   salvarCadastroEmbalagem,
+  sugerirCaixas,
 } = await import("@/lib/cadastro-embalagens.ts");
 const { precoFinal, isPromoAtiva } = await import("@/lib/catalog.ts");
 const { SUGESTOES_CONFIRMADAS } = await import("@/lib/vinculos-operacionais.ts");
@@ -103,6 +104,12 @@ conferir("04 · promoção zerada, negativa ou sem desconto não é ativa", () =
     }, new Date("2026-12-01")),
     false,
   );
+});
+
+conferir("sugestão de embalagens respeita a separação solicitada", () => {
+  assert.deepEqual(sugerirCaixas(150, ""), { grandes: 1, pequenas: 1 });
+  assert.deepEqual(sugerirCaixas(150, "Tudo separado em 50"), { grandes: 0, pequenas: 3 });
+  assert.deepEqual(sugerirCaixas(0, ""), { grandes: 0, pequenas: 0 });
 });
 
 conferir("05 · preço final ignora promoção inválida e mantém o preço cheio", () => {

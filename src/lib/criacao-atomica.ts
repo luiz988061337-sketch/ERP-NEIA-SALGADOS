@@ -227,6 +227,8 @@ export type ItemCriacao = {
   modalidade?: string | undefined;
   saborChave?: string | undefined;
   comboChave?: string | undefined;
+  /** Kit fixo. A composição, o preço e a reserva são calculados pelo servidor. */
+  kitChave?: string | undefined;
   /** Combo/montagem: produtos e quantidades que compoem este item. */
   componentes?: import("./combo-componentes").ComponenteCombo[] | undefined;
 };
@@ -428,6 +430,7 @@ export function mapearItensCriacao(itens: readonly ItemCriacao[]): Array<Record<
     if (i.modalidade !== undefined) item["modalidade"] = i.modalidade;
     if (i.saborChave !== undefined) item["sabor_chave"] = i.saborChave;
     if (i.comboChave !== undefined) item["combo_chave"] = i.comboChave;
+    if (i.kitChave !== undefined) item["kit_chave"] = i.kitChave;
     if (i.componentes !== undefined) {
       item["componentes"] = i.componentes.map((c) => ({
         produto_id: c.produtoId,

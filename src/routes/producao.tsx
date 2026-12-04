@@ -84,6 +84,8 @@ import {
   expandirComposicaoProducao,
   type ComposicaoProducao,
 } from "@/lib/producao-composicao";
+import { ProducaoEmbalagensPedido } from "@/components/producao-embalagens-pedido";
+import { ProducaoBebidasKit } from "@/components/producao-bebidas-kit";
 import { impressaoDireta, fichaDireta } from "@/lib/impressao";
 import { E6_IMPRESSAO_ATIVA } from "@/lib/impressao-etapas";
 import { notificarPedido } from "@/lib/notificacoes";
@@ -272,7 +274,7 @@ export function Producao({
           .from("pedidos")
           .select(modoSimuladoLocal
             ? "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id))"
-            : "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id), pedido_item_componentes(id, produto_id, quantidade, produtos(nome, categoria_id))), producao_remessas(*)")
+            : "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id), pedido_item_componentes(*, produtos(nome, categoria_id))), producao_remessas(*)")
           .in("status", ["recebido", "em_producao", "pronto"])
           .order("created_at");
         if (error) throw error;
@@ -808,6 +810,9 @@ export function Producao({
             Não contabilizado(s) como salgado(s) físico(s).
           </p>
         ) : null}
+        {composicao?.bebidasParaConferencia.length && (p.status === "em_producao" || p.status === "pronto") ? (
+          <ProducaoBebidasKit pedido={p.id} bebidas={composicao.bebidasParaConferencia} />
+        ) : null}
         {qtdFisica > 0 ? (
           <p className="mt-1.5 text-xs">
             <b className="text-foreground">Total físico:</b>{" "}
@@ -823,6 +828,16 @@ export function Producao({
             <b className="text-[#F2CE6B]">💬 Obs.:</b> {p.observacoes}
           </p>
         ) : null}
+        {!modoSimuladoLocal && (p.status === "em_producao" || p.status === "pronto") && (
+          <ProducaoEmbalagensPedido
+            pedido={p.id}
+            preparados={(composicao?.itensFisicos ?? []).reduce((soma, item) =>
+              /^(fritura|pastel|assado)$/.test(classificarProcesso(item)) &&
+              !/congelad/i.test(`${item.nome} ${item.categoriaSlug ?? ""}`)
+                ? soma + item.quantidade : soma, 0)}
+            observacoes={p.observacoes ?? ""}
+          />
+        )}
 
         {/* Tempos tecnicos internos ocultos (decisao do proprietario).
             O prazo do cliente ja aparece no topo do card ("ate HH:MM") e a

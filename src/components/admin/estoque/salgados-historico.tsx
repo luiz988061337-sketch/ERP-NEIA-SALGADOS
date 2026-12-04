@@ -152,7 +152,7 @@ export function HistoricoSalgados({
         let consulta = supabase
           .from("estoque_movimentacoes")
           .select(
-            "id, produto_id, usuario_id, tipo, quantidade, saldo_anterior, saldo_posterior, observacao, created_at, referencia_id, referencia_tipo, lotes(codigo, validade, produzido_em)",
+            "id, produto_id, usuario_id, tipo, quantidade, saldo_anterior, saldo_posterior, observacao, created_at, referencia_id, referencia_tipo, lote_id, lotes(codigo, validade, produzido_em)",
           )
           .in("produto_id", ids);
         if (inicio) consulta = consulta.gte("created_at", inicio + "T00:00:00-03:00");
@@ -322,11 +322,11 @@ export function HistoricoSalgados({
         <SeloE02 tom={tomOperacao[movimento.tipo] ?? "cinza"}>
           {operacoesMovimentacao[movimento.tipo] ?? movimento.tipo}
         </SeloE02>
-        {painel && naturezaMovimentacao(movimento.tipo) === "Reserva comercial" && (
+        {painel && naturezaMovimentacao(movimento) === "Reserva comercial" && (
           <small className="est-historico-natureza">Reserva comercial</small>
         )}
       </td>
-      {!painel && <td>{naturezaMovimentacao(movimento.tipo)}</td>}
+      {!painel && <td>{naturezaMovimentacao(movimento)}</td>}
       <td>{numero.format(movimento.quantidade)}</td>
       <td>
         {numero.format(movimento.saldo_anterior)} → {numero.format(movimento.saldo_posterior)}
@@ -590,9 +590,9 @@ export function HistoricoSalgados({
       <div className="visual-v01-cards e02-7-kpis">
         <IndicadorE02
           icone={ArrowDownToLine}
-          rotulo="Entradas de estoque"
+          rotulo="Entradas físicas por lote"
           valor={pronto ? `${numero.format(indicadores.entradas)} un.` : "—"}
-          detalhe="Todo o período filtrado · físico"
+          detalhe={pronto ? `Históricas sem lote: ${numero.format(indicadores.entradasLegadas)} un.` : "Período filtrado"}
           tom="verde"
         />
         <IndicadorE02
@@ -698,7 +698,7 @@ export function HistoricoSalgados({
                           : "azul"
                       }
                     >
-                      {naturezaMovimentacao(selecionado.tipo)}
+                      {naturezaMovimentacao(selecionado)}
                     </SeloE02>
                   }
                 />

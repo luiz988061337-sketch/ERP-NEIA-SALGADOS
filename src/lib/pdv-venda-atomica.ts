@@ -232,6 +232,12 @@ export async function registrarVendaPdvAtomica(
       return { ok: false, estado: "entrada_invalida" };
     }
     const componentes = item.componentes ?? [];
+    if (item.kitChave !== undefined) {
+      if (item.produtoId || componentes.length || !/^[a-zA-Z0-9:_-]{3,120}$/.test(item.kitChave)) {
+        return { ok: false, estado: "entrada_invalida" };
+      }
+      continue;
+    }
     if (componentes.length) {
       if (!componentesHabilitados(opcoes.dependenciasComponentes ?? DEPENDENCIAS_PDV_COMPONENTES_DESATIVADAS)) {
         return { ok: false, estado: "preparado", motivo: "componentes_nao_habilitados" };

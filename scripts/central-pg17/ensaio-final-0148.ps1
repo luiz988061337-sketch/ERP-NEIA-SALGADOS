@@ -1,7 +1,9 @@
 param(
   [Parameter(Mandatory = $true)][string]$Scratch,
   [string]$PgBin = 'C:\Program Files\PostgreSQL\17\bin',
-  [ValidateRange(1024, 65535)][int]$Port = 55446
+  [ValidateRange(1024, 65535)][int]$Port = 55446,
+  [switch]$IncluirE0292,
+  [switch]$SomenteE0292
 )
 
 $ErrorActionPreference = 'Stop'
@@ -91,6 +93,7 @@ try {
     throw 'A porta não pertence ao cluster descartável.'
   }
 
+  if (-not $SomenteE0292) {
   & $psql -X -w -h 127.0.0.1 -p "$Port" -U neia_homologador `
     -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ensaio0148'
   if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar banco ensaio0148' }
@@ -100,6 +103,22 @@ try {
   Run-Sql (Join-Path $repo 'drizzle\migrations\0147_e02_8_escrita_catalogo_comercial.sql') 'ensaio0148'
   Run-Sql (Join-Path $repo 'drizzle\migrations\0148_e02_8_fabricacao_multipla.sql') 'ensaio0148'
   Run-Sql (Join-Path $PSScriptRoot 'ensaio-0148.test.sql') 'ensaio0148' '0148_OK'
+  }
+
+  if ($IncluirE0292 -or $SomenteE0292) {
+    & $psql -X -w -h 127.0.0.1 -p "$Port" -U neia_homologador -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ensaio0292'
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar banco ensaio0292' }
+    Run-Sql (Join-Path $PSScriptRoot 'stub-e02-9-2.sql') 'ensaio0292'
+    foreach ($migration in @(
+      '0089_reservar_pedido_atomico.sql','0090_liberar_pedido_atomico.sql','0092_reserva_proveniencia.sql',
+      '0143_pdv_retirada_sem_telefone.sql','0146_e02_5_catalogo_comercial.sql',
+      '0147_e02_8_escrita_catalogo_comercial.sql','0149_e02_9_2_reserva_kits.sql',
+      '0150_e02_9_2_baixa_embalagens.sql'
+    )) {
+      Run-Sql (Join-Path $repo "drizzle\migrations\$migration") 'ensaio0292'
+    }
+    Run-Sql (Join-Path $PSScriptRoot 'ensaio-e02-9-2.test.sql') 'ensaio0292' 'E02_9_2_OK'
+  }
 
   Write-Host "ENSAIO_FINAL_0148_OK ($work)"
 } finally {

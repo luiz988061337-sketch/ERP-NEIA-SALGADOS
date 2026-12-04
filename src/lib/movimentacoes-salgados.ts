@@ -26,6 +26,7 @@ export type MovimentoSalgado = {
   created_at: string;
   referencia_id: string | null;
   referencia_tipo: string | null;
+  lote_id: string | null;
   lotes: { codigo: string; validade: string | null; produzido_em: string | null } | null;
 };
 
@@ -46,22 +47,33 @@ export function tiposDoFiltroOperacao(filtro: string): readonly TipoMovimentacao
   return filtro in operacoesMovimentacao ? [filtro as TipoMovimentacao] : [];
 }
 
-export function naturezaMovimentacao(tipo: TipoMovimentacao) {
-  return (gruposOperacaoMovimentacao.reservas as readonly TipoMovimentacao[]).includes(tipo)
-    ? "Reserva comercial"
-    : "Movimentação física";
+type ClassificacaoMovimento = Pick<MovimentoSalgado, "tipo" | "lote_id">;
+
+export function naturezaMovimentacao({ tipo, lote_id }: ClassificacaoMovimento) {
+  if ((gruposOperacaoMovimentacao.reservas as readonly TipoMovimentacao[]).includes(tipo))
+    return "Reserva comercial";
+  if ((gruposOperacaoMovimentacao.entradas as readonly TipoMovimentacao[]).includes(tipo))
+    return lote_id ? "Entrada física confirmada por lote" : "Entrada histórica sem lote confirmado";
+  return "Movimentação física";
 }
 
-/** Indicadores físicos: reservas/liberações nunca entram nas quatro somas. */
 export function calcularIndicadoresMovimentacoes(
-  movimentos: readonly Pick<MovimentoSalgado, "tipo" | "quantidade">[],
+  movimentos: readonly (ClassificacaoMovimento & Pick<MovimentoSalgado, "quantidade">)[],
 ) {
   const soma = (tipos: readonly TipoMovimentacao[]) =>
     movimentos
       .filter((movimento) => tipos.includes(movimento.tipo))
       .reduce((total, movimento) => total + Math.abs(movimento.quantidade), 0);
+  const entradas = movimentos.filter((movimento) =>
+    (gruposOperacaoMovimentacao.entradas as readonly TipoMovimentacao[]).includes(movimento.tipo),
+  );
+  const entradasFisicas = entradas.reduce(
+    (total, movimento) => total + (movimento.lote_id ? Math.abs(movimento.quantidade) : 0),
+    0,
+  );
   return {
-    entradas: soma(gruposOperacaoMovimentacao.entradas),
+    entradas: entradasFisicas,
+    entradasLegadas: soma(gruposOperacaoMovimentacao.entradas) - entradasFisicas,
     saidas: soma(gruposOperacaoMovimentacao.saidas),
     perdas: soma(gruposOperacaoMovimentacao.perdas),
     ajustes: soma(gruposOperacaoMovimentacao.ajustes),

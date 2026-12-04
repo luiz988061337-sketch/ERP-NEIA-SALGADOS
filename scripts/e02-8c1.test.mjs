@@ -141,7 +141,8 @@ conferir("08 · histórico unificado contém filtros, indicadores do período e 
     "Reservas e liberações",
     "Categoria",
     "Número ou ID do pedido",
-    "Entradas de estoque",
+    "Entradas físicas por lote",
+    "Históricas sem lote",
     "Saídas de estoque",
     "Perdas registradas",
     "Ajustes de inventário",
@@ -155,8 +156,9 @@ conferir("08 · histórico unificado contém filtros, indicadores do período e 
 
 conferir("09 · indicadores separam físico de reservas e usam todos os registros", () => {
   const movimentos = [
-    { tipo: "entrada_manual", quantidade: 100 },
-    { tipo: "entrada_producao", quantidade: 20 },
+    { tipo: "entrada_manual", quantidade: 100, lote_id: null },
+    { tipo: "entrada_manual", quantidade: 1000, lote_id: null },
+    { tipo: "entrada_producao", quantidade: 20, lote_id: "lote-ativo" },
     { tipo: "venda", quantidade: -30 },
     { tipo: "perda", quantidade: -5 },
     { tipo: "vencimento", quantidade: -3 },
@@ -165,7 +167,8 @@ conferir("09 · indicadores separam físico de reservas e usam todos os registro
     { tipo: "liberacao", quantidade: 900 },
   ];
   assert.deepEqual(calcularIndicadoresMovimentacoes(movimentos), {
-    entradas: 120,
+    entradas: 20,
+    entradasLegadas: 1100,
     saidas: 30,
     perdas: 8,
     ajustes: 7,
