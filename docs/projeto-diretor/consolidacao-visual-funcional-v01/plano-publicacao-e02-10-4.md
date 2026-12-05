@@ -2,7 +2,7 @@
 
 **Preparado localmente · não executado · depende de aprovação expressa**
 
-Base `b9f0007`, branch de trabalho `consolidacao-visual-funcional-v01`, 04/12/2026. Este plano substitui, para a janela da E02.10.4, a sequência provisória do [plano E02.8.A](plano-e02-8a-contratos-migrations.md). Nenhuma etapa abaixo foi executada em homologação ou produção.
+Base `b9f0007`, complemento sobre `cc8785a`, branch de trabalho `consolidacao-visual-funcional-v01`, 05/12/2026. Este plano substitui, para a janela da E02.10.4, a sequência provisória do [plano E02.8.A](plano-e02-8a-contratos-migrations.md). Nenhuma etapa abaixo foi executada em homologação ou produção. O complemento aprovado pelo proprietário em 05/12/2026 está incorporado (dez reservas, pedidos de teste, catálogo de 26 vínculos e separação de registros de teste).
 
 ## 1. Destino e barreiras
 
@@ -21,7 +21,7 @@ Toda escrita remota deve declarar `--project-ref lflzlcqinarrcgncafol` ou `NEIA_
 
 ## 2. Pré-condições de abertura
 
-1. Aprovação consolidada do proprietário (seção 10).
+1. Autorização expressa do proprietário para a janela de homologação (seção 12).
 2. Backup novo e verificável de homologação, com restauração de prova em cópia isolada.
 3. Janela sem escrita concorrente de outro agente ou worktree.
 4. Branch oficial sincronizada com o remoto e sem conflito conhecido.
@@ -41,6 +41,7 @@ Toda escrita remota deve declarar `--project-ref lflzlcqinarrcgncafol` ou `NEIA_
 | 5 | `0149_e02_9_2_reserva_kits.sql` | Reserva e conferência de kits | `postgres` |
 | 6 | `0150_e02_9_2_baixa_embalagens.sql` | Baixa de embalagens | `postgres` |
 | 7 | `0151_reconciliacao_reservas_historicas.sql` | Trilha e RPC de encerramento administrativo de reservas históricas | `postgres` |
+| 8 | `0152_e02_10_4_registros_teste.sql` | Tabela e RPC de marcação auditável de pedidos de teste; helper para indicadores | `postgres` |
 
 Cada arquivo já contém `BEGIN`/`COMMIT`, preflight e falha fechada. Aplicar um por vez, conferindo o marcador de sucesso e o estado logo após cada um. Não agrupar em um único comando e não pular etapas.
 
@@ -56,51 +57,93 @@ Regras:
 4. Se a janela usar o runner oficial do Supabase, o registro é automático; nesse caso, não inserir a linha manualmente.
 5. A versão da 0129 deve ser registrada de forma explícita; não renumerar migrations já publicadas.
 
-## 4. Reconciliação das dez reservas
+## 4. Encerramento das dez reservas
 
-Executar somente depois da 0151 instalada e da aprovação da seção 10. Para cada pedido #1013–#1022:
+Executar somente depois da 0151 instalada e da aprovação registrada. O roteiro definitivo é `scripts/homologacao-pg17/encerrar-dez-reservas-e02-10-4.sql`. Para cada pedido #1013–#1022 ele:
 
-1. Conferir que a reserva está `ativa`, com `produto_id` e `lote_id` nulos, sem `reserva_consumos` e sem movimento físico.
-2. Chamar `public.reconciliar_reserva_historica(reserva_id, motivo, chave_idempotencia, evidencia)` com:
-   - motivo contendo o número do pedido e a decisão aprovada;
-   - chave idempotente estável, derivada da reserva;
-   - evidência textual da conferência;
-   - responsável = administrador autenticado.
-3. Conferir o retorno `reconciliada` e a linha na trilha.
-4. Repetir a mesma chamada e exigir `ja_reconciliada` (nenhuma escrita nova).
-5. Conferir que pedidos, itens, pagamentos, ledger, contas, caixa e estoque não mudaram.
+1. confere que a reserva é `ativa` (ou já `cancelada` pela própria 0151), com `produto_id` e `lote_id` nulos, sem `reserva_consumos` e sem movimento físico;
+2. chama `public.reconciliar_reserva_historica(reserva_id, motivo, chave_idempotencia, evidencia)` com motivo contendo o número do pedido, chave estável derivada da reserva e evidência da conferência;
+3. exige retorno `reconciliada` (ou `ja_reconciliada` na repetição);
+4. confere dez linhas de trilha e zero reserva ativa nos dez pedidos;
+5. compara hashes de pedidos, itens, pagamentos, caixa, contas, ledger e identidade das reservas;
+6. grava `dez_reservas_historicas_encerradas` em `admin_logs`.
 
-A RPC recusa: reserva com produto ou lote; reserva com consumo; reserva com movimento físico; pedido fora de `entregue`/`pronto`/`recebido`; usuário sem `admin`; e reserva já cancelada. **#1023 não pode ser reconciliada por essa via** e permanece intocada.
+A RPC recusa: reserva com produto ou lote; reserva com consumo; reserva com movimento físico; pedido fora de `entregue`/`pronto`/`recebido`; usuário sem `admin`; e reserva já cancelada. **#1023 não pode ser reconciliada por essa via.**
 
-Antes da execução, registrar os hashes de `pedidos`, `pedido_itens`, `pedido_pagamento_eventos`, `reservas_estoque`, `estoque_mov`, `estoque_movimentacoes`, `caixa_sessoes`, `contas` e `conta_pagamento_eventos`. Repetir depois e comparar.
+Ensaio local: duas execuções com `COMMIT` e marcador `E02104_DEZ_RESERVAS_ENCERRADAS_OK`; antes 11 reservas ativas, depois 1 (apenas #1023); dez linhas de trilha; nenhum movimento ou consumo novo.
 
-## 5. Carga comercial
+### 4.1 Guardas da 0151
 
-Executar `scripts/homologacao-pg17/carga-catalogo-e02-10-4.sql` na cópia restaurada e, depois, em homologação, na janela autorizada.
+O ensaio `scripts/homologacao-pg17/ensaiar-0151-nao-encerra-abertos-e02-10-4.test.sql` comprova, com `ROLLBACK`: pedido em estado não reconciliável é recusado e a reserva permanece ativa; reserva com identidade física (#1023) é recusada; usuário sem `admin` é recusado; o encerramento válido grava trilha e é idempotente; nenhum pagamento, ledger, caixa, consumo ou movimento é criado. Marcador: `E02104_0151_GUARDAS_COM_ROLLBACK_OK`.
+
+## 5. Carga comercial de 26 vínculos
+
+Executar `scripts/homologacao-pg17/carga-catalogo-26-e02-10-4.sql` na cópia restaurada e, depois, em homologação, na janela autorizada.
 
 A carga:
 
-- grava os 5 vínculos aprovados;
-- grava os 15 preços de categoria;
+- preserva os 5 UUIDs aprovados e cria os 21 produtos deterministas restantes, com nome canônico, categoria comercial, preço unitário derivado de `sabor_50`, `estoque=0`, `disponivel=false` e `custo=NULL`;
+- vincula os 26 sabores por `vincular_sabor_estoque_produto`, sem inferência por nome;
+- grava a configuração comercial dos 26 produtos com os 15 preços de categoria e disponibilidade PDV/cardápio bloqueada;
 - grava os 32 combos (25 fixos + 7 kits), todos inativos;
 - cria as 3 bebidas e as 4 embalagens;
-- confere 5 vínculos ativos, 21 sabores sem produto, 15 preços, 32 combos, 7 kits com bebida, 3 bebidas, 4 embalagens e zero disponibilidade;
-- não cria lote, não movimenta estoque e não altera pedidos, pagamentos, ledger ou reservas.
+- confere 26 vínculos ativos, 29 produtos, 15 preços, 32 combos, 7 kits com bebida, 3 bebidas, 4 embalagens, zero lote e zero disponibilidade;
+- falha fechada em produto estranho, nome duplicado com UUID divergente, preço divergente, ativação indevida, lote criado ou contagem final diferente.
 
-A carga é idempotente. Executar duas vezes e conferir que as contagens não dobram. O ensaio local terminou com `E02104_CARGA_CATALOGO_IDEMPOTENTE_COM_ROLLBACK_OK`.
+A carga é idempotente. Foi executada com `COMMIT` na cópia local e o ensaio `scripts/homologacao-pg17/ensaiar-catalogo-26-e02-10-4.test.sql` a executou duas vezes na mesma transação, terminando com `ROLLBACK`. Marcador: `E02104_CATALOGO_26_COM_ROLLBACK_OK`.
 
-## 6. Validação após a carga
+### 5.1 Encerramento dos pedidos de teste #1018–#1022
+
+Executar `scripts/homologacao-pg17/regularizar-pedidos-teste-e02-10-4.sql` **depois** do encerramento das dez reservas. O roteiro:
+
+1. exige ausência de reserva ativa nos cinco pedidos e trilha da 0151 nas reservas canceladas;
+2. estorna integralmente cada pagamento ainda não estornado pela RPC `estornar_pagamento_pedido`, com motivo e chave idempotente;
+3. marca `pagamento_status='reembolsado'` (saída sancionada pela 0094);
+4. encerra o pedido como `cancelado`, grava `pedido_status_historico` e só chama `liberar_pedido_atomico` se houver reserva ativa remanescente;
+5. exige ledger zero por pedido e confere hashes de itens, caixa, contas, estoque e reservas.
+
+Ensaio local: duas execuções com `COMMIT`; 6 pagamentos e 6 estornos; R$ 614,60 estornados; saldo zero nos cinco pedidos; marcador `E02104_PEDIDOS_TESTE_1018_1022_ENCERRADOS_OK`.
+
+### 5.2 Separação dos registros de teste (0152)
+
+Aplicar a `0152_e02_10_4_registros_teste.sql` e executar `scripts/homologacao-pg17/marcar-pedidos-teste-e02-10-4.sql`. O roteiro marca os 15 pedidos existentes (#1013–#1023 e os quatro de homologação central) via RPC administrativa idempotente, sem alterar pedidos, itens, pagamentos, ledger, caixa, contas, estoque ou reservas.
+
+Indicadores futuros devem excluir pedidos marcados:
+
+```sql
+NOT public.pedido_e_registro_teste(p.id)
+-- ou
+NOT EXISTS (SELECT 1 FROM public.registros_teste rt WHERE rt.pedido_id = p.id)
+```
+
+Ensaio local: 15 marcações, reexecução sem duplicidade, marcador `E02104_REGISTROS_TESTE_MARCADOS_OK`. A reversão bloqueia enquanto houver marcação.
+
+## 5.3 Pedido #1023
+
+O #1023 permanece `recebido`, `pago`, com reserva ativa e produto real, e está marcado como teste. O ensaio `scripts/homologacao-pg17/ensaiar-cancelamento-1023-e02-10-4.test.sql` comprova, com `ROLLBACK`, que:
+
+1. `cancelar_pedido_atomico` recusa pedido pago (`pagamento_nao_elegivel`);
+2. após estorno sancionado e reembolso, `liberar_pedido_atomico` recusa a reserva com `reconciliacao_pendente` porque `reserva_proveniencia` está vazia;
+3. os caminhos legados creditariam `produtos.estoque` e criariam movimento físico fictício, o que é proibido.
+
+Nenhum dado do #1023 foi alterado. O cancelamento exige decisão específica: autorizar um caminho administrativo auditado para a reserva com identidade física e sem lote, ou manter o pedido aberto. Marcador: `E02104_1023_BLOQUEIO_OPERACIONAL_CONFIRMADO_COM_ROLLBACK_OK`.
+
+## 6. Validação após a carga e os encerramentos
 
 | Prova | Critério |
 | --- | --- |
-| Vínculos | 5 ativos, nenhum produto repetido, projeção `sabores_estoque.produto_id` sincronizada |
-| Sabores | 26 no total, 21 sem produto, nenhum vínculo inferido por nome |
-| Preços | 15 linhas, nenhum valor zero ou negativo, nenhum R$ 0,85 comercial |
+| Vínculos | 26 ativos, 26 chaves e 26 produtos distintos, projeção `sabores_estoque.produto_id` sincronizada |
+| Sabores | 26 no total, nenhum sem produto, nenhum vínculo inferido por nome |
+| Produtos | 29 no total (5 históricos + 21 novos + 3 bebidas), sem nome duplicado |
+| Preços | 15 linhas de categoria e 26 configurações com os valores aprovados |
 | Combos | 32 no total, 25 sem bebida, 7 com bebida, todos inativos |
 | Bebidas e embalagens | 3 e 4, sem estoque inventado |
 | Estoque | nenhum lote, movimento ou reserva novo pela carga |
-| Financeiro | hashes de pedidos, pagamentos, ledger, contas e caixa iguais aos do backup |
-| Permissões | RPCs administrativas restritas; leitura de equipe conforme a 0129; `anon` sem escrita |
+| Reservas | 10 canceladas com trilha; apenas #1023 ativa |
+| Pedidos #1018–#1022 | `cancelado` + `reembolsado`, ledger zero, histórico de status |
+| Pedidos de teste | 15 marcados na 0152; helper retorna verdadeiro |
+| Financeiro | R$ 614,60 estornados; caixa, contas e ledger de contas inalterados |
+| Permissões | RPCs administrativas restritas; `anon` sem escrita; leitura de vínculos conforme a 0129 |
 | Histórico | migrations registradas sem reaplicação |
 | Aplicação | rotas principais e RPCs anteriores respondendo contra o schema aditivo |
 
@@ -137,7 +180,7 @@ A ativação é uma etapa separada da carga e do inventário. Só pode ocorrer c
 - decisão expressa do proprietário por item ou grupo;
 - registro de auditoria da ativação.
 
-Os 7 kits promocionais permanecem inativos até decisão específica. Os 21 sabores sem vínculo não podem ser ativados.
+Os 7 kits promocionais permanecem inativos até decisão específica. Nenhum dos 26 sabores pode ser ativado antes do inventário físico do item, mesmo com vínculo e preço já gravados; a configuração nasce com `disponivel_pdv=false` e `disponivel_cardapio=false`.
 
 ## 10. Reversão
 
@@ -146,6 +189,7 @@ Os 7 kits promocionais permanecem inativos até decisão específica. Os 21 sabo
 | Objeto | Procedimento |
 | --- | --- |
 | 0151 | `scripts/homologacao-pg17/reverter-0151-reconciliacao-reservas.sql`; bloqueia se houver trilha |
+| 0152 | `scripts/homologacao-pg17/reverter-0152-registros-teste.sql`; bloqueia se houver pedido marcado — preservar a trilha de teste |
 | 0150–0146 | Reversões documentadas no cabeçalho de cada migration; remover RPCs/tabelas na ordem inversa, com `RESTRICT` |
 | 0129 | `scripts/homologacao-pg17/reverter-0129-vinculos-e02-10-4.sql`; bloqueia se houver vínculo, projeção ou dependente |
 
@@ -154,9 +198,10 @@ Os dois roteiros foram ensaiados no clone com `ROLLBACK`. A reversão da 0151 ex
 ### 10.2 Depois de dados
 
 1. **Nunca apagar histórico.** Se a 0151 já reconciliou reservas, preservar a trilha e reverter a aplicação; uma compensação que devolva a reserva a `ativa` exige nova decisão, nova evidência e novo registro auditável.
-2. Se a carga comercial já ocorreu, não dropar as tabelas com dados. Reverter a aplicação e manter o contrato aditivo; uma limpeza exige inventário do que foi gravado e autorização específica.
-3. Se a 0129 já tem vínculos, não dropar a tabela. Preservar vínculos e projeções; a remoção exige compensação documentada.
-4. Restaurar o backup somente como último recurso, com autorização expressa, pois descarta escritas posteriores.
+2. Se a 0152 já marcou pedidos, não dropar a tabela de registros de teste: preservar a marcação e reverter a aplicação; os indicadores voltam a considerar os pedidos de teste até nova marcação.
+3. Se a carga comercial já ocorreu, não dropar as tabelas com dados. Reverter a aplicação e manter o contrato aditivo; uma limpeza exige inventário do que foi gravado e autorização específica.
+4. Se a 0129 já tem vínculos, não dropar a tabela. Preservar vínculos e projeções; a remoção exige compensação documentada.
+5. Restaurar o backup somente como último recurso, com autorização expressa, pois descarta escritas posteriores.
 
 ## 11. Evidências a arquivar
 
@@ -164,6 +209,8 @@ Os dois roteiros foram ensaiados no clone com `ROLLBACK`. A reversão da 0151 ex
 - saída de cada migration e do histórico reconciliado;
 - hashes antes/depois de pedidos, pagamentos, ledger, reservas, caixa e contas;
 - retorno das dez reconciliações e da repetição idempotente;
+- retorno do encerramento dos cinco pedidos, com os seis estornos e o ledger zero;
+- retorno da marcação dos 15 registros de teste e o marcador da 0152;
 - contagens do catálogo antes/depois e prova de idempotência;
 - captura ou log do smoke test autenticado;
 - ata do inventário físico;
