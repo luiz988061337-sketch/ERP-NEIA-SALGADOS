@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRoles, useSession } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { PaginacaoClientes } from "@/components/admin/crm-resumo";
 import { CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import "@/components/comercial-preview/comercial.css";
@@ -810,13 +811,19 @@ function RankingClientes({ nomes }: { nomes: Map<string, string> }) {
       const corte = new Date(Date.now() - dias * 86400000).toISOString();
       const { data, error } = await supabase
         .from("pedidos")
-        .select("telefone, total, created_at, status")
+        .select("id, telefone, total, created_at, status")
         .gte("created_at", corte)
         .neq("status", "cancelado")
         .limit(2000);
       if (error) throw error;
+      const idsTeste = await carregarPedidosTeste();
+      const pedidosNegocio = semRegistrosTeste(
+        (data ?? []) as any[],
+        (pedido) => pedido.id,
+        idsTeste,
+      );
       const map = new Map<string, { qtd: number; total: number }>();
-      for (const p of (data ?? []) as any[]) {
+      for (const p of pedidosNegocio) {
         const tel = normalizarTelefone(p.telefone);
         if (!tel) continue;
         const cur = map.get(tel) ?? { qtd: 0, total: 0 };

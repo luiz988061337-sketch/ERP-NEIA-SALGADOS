@@ -58,6 +58,7 @@ import {
   type LinhaExtratoExistente,
 } from "@/lib/extratos-importacao";
 import { reaisParaCentavos } from "@/lib/financeiro-pagamentos";
+import { pedidoDeTeste, semRegistrosTeste, usePedidosTeste } from "@/lib/registros-teste";
 import { useRoles, useSession } from "@/lib/session";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { FinanceiroPremium } from "@/routes/preview/financeiro-premium";
@@ -156,6 +157,7 @@ function Financeiro() {
     }
   }, [loading, user, navigate, pathname, href]);
   const autorizado = roles?.includes("admin") || roles?.includes("financeiro");
+  const { data: idsTeste } = usePedidosTeste();
   const competenciasFluxo = useMemo(() => ultimasCompetencias(mes), [mes]);
   const faixaFluxo = useMemo(() => ({
     ini: faixaCompetencia(competenciasFluxo[0] ?? mes).ini,
@@ -263,7 +265,12 @@ function Financeiro() {
         .eq("pagamento_status", "pago")
         .is("pagamento_em", null)
         .range(inicio, fim));
-      return { available: !resultado.errorCode, errorCode: resultado.errorCode, count: resultado.rows.length };
+      return {
+        available: !resultado.errorCode,
+        errorCode: resultado.errorCode,
+        rows: resultado.rows,
+        count: resultado.rows.length,
+      };
     },
   });
 
@@ -615,6 +622,35 @@ function Financeiro() {
 
   const hoje = hojeSP();
   const contasComStatus = (contas ?? []).map((c: any) => ({ ...c, efetivo: statusConta(c, hoje) }));
+  // Indicadores de negócio (faturamento, contas a receber, DRE e conciliação)
+  // ignoram pedidos marcados como teste. O extrato e o fechamento de caixa
+  // continuam usando a fonte íntegra, para preservar a auditoria.
+  const pedidosNegocio = semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste);
+  const contasComStatusNegocio = contasComStatus.filter(
+    (c: any) => !pedidoDeTeste(c.pedido_id, idsTeste),
+  );
+  const contasNegocio = (contas ?? []).filter(
+    (c: any) => !pedidoDeTeste(c.pedido_id, idsTeste),
+  );
+  const contasTeste = new Set(
+    (contas ?? [])
+      .filter((c: any) => pedidoDeTeste(c.pedido_id, idsTeste))
+      .map((c: any) => c.id),
+  );
+  const eventosContaNegocio = (eventosPagamentoCaixa?.rows ?? []).filter(
+    (evento: any) => !contasTeste.has(evento.conta_id),
+  );
+  const eventosPedidoNegocio = (eventosPedidoCaixa?.rows ?? []).filter(
+    (e: any) => !pedidoDeTeste(e.pedido_id, idsTeste),
+  );
+  const pedidosRecebidosNegocio = (pedidosRecebidosCaixa?.rows ?? []).filter(
+    (p: any) => !pedidoDeTeste(p.id, idsTeste),
+  );
+  const pedidosSemDataNegocio = semRegistrosTeste(
+    pedidosSemDataCaixa?.rows ?? [],
+    (pedido: any) => pedido.id,
+    idsTeste,
+  ).length;
   const argumentosFluxo = {
     competencias: competenciasFluxo,
     eventos: eventosPagamentoCaixa?.rows ?? [],
@@ -623,7 +659,15 @@ function Financeiro() {
     pedidosPagos: pedidosRecebidosCaixa?.rows ?? [],
     pedidosPagosSemData: pedidosSemDataCaixa?.count ?? 0,
   };
-  const fluxoCaixaCalculado = montarFluxoCaixaMensal(argumentosFluxo);
+  const argumentosFluxoNegocio = {
+    ...argumentosFluxo,
+    eventos: eventosContaNegocio,
+    eventosPedidos: eventosPedidoNegocio,
+    contas: contasNegocio,
+    pedidosPagos: pedidosRecebidosNegocio,
+    pedidosPagosSemData: pedidosSemDataNegocio,
+  };
+  const fluxoCaixaCalculado = montarFluxoCaixaMensal(argumentosFluxoNegocio);
   const fluxoMes = fluxoCaixaCalculado.find((item) => item.competencia === mes);
   const ledgerDisponivel = eventosPagamentoCaixa?.available === true && eventosPedidoCaixa?.available === true;
   // Sem fallback legado: se o ledger não pôde ser lido, o caixa fica
@@ -631,7 +675,7 @@ function Financeiro() {
   const fluxoDisponivel = ledgerDisponivel &&
     pedidosRecebidosCaixa?.available === true && pedidosSemDataCaixa?.available === true &&
     !erroContas && contas !== undefined;
-  const concBase = resumoConciliacao(pedidos ?? []);
+  const concBase = resumoConciliacao(pedidosNegocio);
   const conc = {
     ...concBase,
     recebido: (fluxoMes?.entradasOperacionaisCentavos ?? 0) / 100,
@@ -640,14 +684,14 @@ function Financeiro() {
       .map(([meio, centavos]) => [meio, centavos / 100])),
   };
   const aPagar = totalContas(
-    contasComStatus.filter((c: any) => c.tipo === "pagar" && c.efetivo !== "paga"),
+    contasComStatusNegocio.filter((c: any) => c.tipo === "pagar" && c.efetivo !== "paga"),
     "pagar",
   );
   const aReceber = totalContas(
-    contasComStatus.filter((c: any) => c.tipo === "receber" && c.efetivo !== "paga"),
+    contasComStatusNegocio.filter((c: any) => c.tipo === "receber" && c.efetivo !== "paga"),
     "receber",
   );
-  const vencidas = contasComStatus.filter((c: any) => c.efetivo === "vencida");
+  const vencidas = contasComStatusNegocio.filter((c: any) => c.efetivo === "vencida");
   const vencidasSaldo = totalContas(vencidas.filter((c: any) => c.tipo === "pagar"), "pagar")
     + totalContas(vencidas.filter((c: any) => c.tipo === "receber"), "receber");
 
@@ -709,13 +753,13 @@ function Financeiro() {
 
   // DRE do mês centralizada (montarDRE: bruta recomposta, sem dedução dupla).
   const dre = useMemo(() => {
-    const comPagamento = contasComStatus.filter((c: any) =>
+    const comPagamento = contasComStatusNegocio.filter((c: any) =>
       c.tipo === "pagar" && c.efetivo !== "cancelada" &&
       (c.efetivo === "paga" || Number(c.valor_pago ?? 0) > 0),
     );
-    return montarDRE(pedidos ?? [], comPagamento);
+    return montarDRE(pedidosNegocio, comPagamento);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedidos, contas]);
+  }, [pedidosNegocio, contasComStatusNegocio]);
   const mc = dre.liquida > 0 ? (dre.liquida - dre.cmv) / dre.liquida : 0;
   const pe = pontoEquilibrio(dre.despesas, mc);
 
@@ -726,7 +770,7 @@ function Financeiro() {
     const lim = limite.toISOString().slice(0, 10);
     let rec = 0;
     let pag = 0;
-    for (const c of contasComStatus) {
+    for (const c of contasComStatusNegocio) {
       if (c.efetivo === "paga" || c.efetivo === "cancelada") continue;
       if (!c.vencimento || c.vencimento > lim) continue;
       const falta = (Number(c.valor ?? 0) || 0) - (Number(c.valor_pago ?? 0) || 0);
@@ -1362,7 +1406,7 @@ function Financeiro() {
                   valor: Number(ex.valor),
                   descricao: ex.descricao,
                 },
-                (pedidos ?? []).filter((p: any) => p.pagamento_status !== "pago"),
+                (pedidosNegocio ?? []).filter((p: any) => p.pagamento_status !== "pago"),
                 (contas ?? []).filter((c: any) => c.status !== "paga" && c.status !== "cancelada"),
               );
               return (
@@ -1959,7 +2003,7 @@ function Financeiro() {
             </p>
             {/* 0103: split Produtos × Entrega (a taxa já está dentro da bruta). */}
             {(() => {
-              const sp = splitProdutosEntrega(pedidos ?? []);
+              const sp = splitProdutosEntrega(pedidosNegocio ?? []);
               return sp.total > 0 ? (
                 <p className="text-xs text-muted-foreground">
                   Produtos {brl(sp.produtos)} • Entrega {brl(sp.entrega)} • Total {brl(sp.total)}

@@ -2,7 +2,7 @@
 
 **Preparado localmente · não executado · depende de aprovação expressa**
 
-Base `b9f0007`, complemento sobre `cc8785a`, branch de trabalho `consolidacao-visual-funcional-v01`, 05/12/2026. Este plano substitui, para a janela da E02.10.4, a sequência provisória do [plano E02.8.A](plano-e02-8a-contratos-migrations.md). Nenhuma etapa abaixo foi executada em homologação ou produção. O complemento aprovado pelo proprietário em 05/12/2026 está incorporado (dez reservas, pedidos de teste, catálogo de 26 vínculos e separação de registros de teste).
+Base `b9f0007`, complemento sobre `cc8785a`, branch de trabalho `consolidacao-visual-funcional-v01`, 05/12/2026. Este plano substitui, para a janela da E02.10.4, a sequência provisória do [plano E02.8.A](plano-e02-8a-contratos-migrations.md). Nenhuma etapa abaixo foi executada em homologação ou produção. O complemento aprovado pelo proprietário em 05/12/2026 está incorporado (dez reservas, pedidos de teste, catálogo de 26 vínculos e separação de registros de teste). A revisão E02.10.5 acrescenta o encerramento do #1023 pela 0153, a RPC de IDs de teste da 0154 e o filtro dos indicadores de negócio.
 
 ## 1. Destino e barreiras
 
@@ -42,6 +42,8 @@ Toda escrita remota deve declarar `--project-ref lflzlcqinarrcgncafol` ou `NEIA_
 | 6 | `0150_e02_9_2_baixa_embalagens.sql` | Baixa de embalagens | `postgres` |
 | 7 | `0151_reconciliacao_reservas_historicas.sql` | Trilha e RPC de encerramento administrativo de reservas históricas | `postgres` |
 | 8 | `0152_e02_10_4_registros_teste.sql` | Tabela e RPC de marcação auditável de pedidos de teste; helper para indicadores | `postgres` |
+| 9 | `0153_e02_10_5_encerramento_1023.sql` | Trilha, auditoria e RPC restrita de encerramento do #1023 sem lote/proveniência, com estorno oficial e sem movimento físico | `postgres` |
+| 10 | `0154_e02_10_5_pedidos_teste_ids.sql` | RPC `pedidos_teste_ids()` que expõe somente IDs de teste ao cliente, para o filtro dos indicadores | `postgres` |
 
 Cada arquivo já contém `BEGIN`/`COMMIT`, preflight e falha fechada. Aplicar um por vez, conferindo o marcador de sucesso e o estado logo após cada um. Não agrupar em um único comando e não pular etapas.
 
@@ -118,15 +120,48 @@ NOT EXISTS (SELECT 1 FROM public.registros_teste rt WHERE rt.pedido_id = p.id)
 
 Ensaio local: 15 marcações, reexecução sem duplicidade, marcador `E02104_REGISTROS_TESTE_MARCADOS_OK`. A reversão bloqueia enquanto houver marcação.
 
-## 5.3 Pedido #1023
+## 5.3 Pedido #1023 — encerramento específico (0153)
 
-O #1023 permanece `recebido`, `pago`, com reserva ativa e produto real, e está marcado como teste. O ensaio `scripts/homologacao-pg17/ensaiar-cancelamento-1023-e02-10-4.test.sql` comprova, com `ROLLBACK`, que:
+O #1023 é registro de teste declarado pelo proprietário, com produto real, reserva ativa, **sem lote e sem proveniência**, pagamento de teste de R$ 0,85 e nenhum consumo físico. A via operacional normal está bloqueada: `cancelar_pedido_atomico` recusa pedido pago (`pagamento_nao_elegivel`) e `liberar_pedido_atomico` recusa a reserva (`reconciliacao_pendente`, `reserva_proveniencia` vazia). Os caminhos legados creditariam `produtos.estoque` e criariam movimento físico fictício, o que é proibido.
 
-1. `cancelar_pedido_atomico` recusa pedido pago (`pagamento_nao_elegivel`);
-2. após estorno sancionado e reembolso, `liberar_pedido_atomico` recusa a reserva com `reconciliacao_pendente` porque `reserva_proveniencia` está vazia;
-3. os caminhos legados creditariam `produtos.estoque` e criariam movimento físico fictício, o que é proibido.
+Por isso a 0153 cria uma via **separada e restrita**, sem ampliar a 0151:
 
-Nenhum dado do #1023 foi alterado. O cancelamento exige decisão específica: autorizar um caminho administrativo auditado para a reserva com identidade física e sem lote, ou manter o pedido aberto. Marcador: `E02104_1023_BLOQUEIO_OPERACIONAL_CONFIRMADO_COM_ROLLBACK_OK`.
+1. tabela imutável `encerramentos_teste_autorizados`, semeada somente com o #1023 e o valor de 85 centavos;
+2. tabela de trilha `encerramentos_teste_reserva`, uma linha por pedido, com motivo, evidência, responsável, valores e chave idempotente;
+3. RPC `encerrar_pedido_teste_reserva_sem_proveniencia(pedido_id, motivo, evidencia, chave)`, restrita a `admin`, que exige: pedido marcado na 0152, whitelist ativa, valor idêntico ao autorizado, estado `recebido`/`pronto`/`entregue` e `pago`, uma única reserva ativa com produto, sem lote, sem proveniência, sem consumo, sem movimento físico de consumo e pagamento líquido igual ao total;
+4. estorno integral pela RPC oficial `estornar_pagamento_pedido`, com chave idempotente, sem transação externa;
+5. pedido `cancelado` + `reembolsado`, reserva `cancelada`, histórico de status e `admin_logs`, **sem criar movimento de estoque**.
+
+Ensaio local com `ROLLBACK`: `scripts/homologacao-pg17/ensaiar-0153-encerramento-1023.test.sql` cobre permissão, whitelist, marca de teste, valor divergente, encerramento e idempotência. Marcador `E02105_0153_ENSAIO_COM_ROLLBACK_OK`.
+
+Execução local definitiva: `scripts/homologacao-pg17/encerrar-pedido-1023-e02-10-5.sql` encerrou o #1023 com estorno de 85 centavos, ledger líquido zero, uma trilha, um log de auditoria, estoque intacto e reexecução idempotente. Marcador `E02105_1023_ENCERRADO_OK`. Nenhum dado foi apagado.
+
+Reversão: `scripts/homologacao-pg17/reverter-0153-encerramento-1023.sql` remove a RPC e as tabelas, mas **bloqueia** se houver trilha de encerramento — nesse caso a trilha é preservada e somente a aplicação deve ser revertida.
+
+## 5.4 Filtro dos indicadores de negócio (0154)
+
+A 0154 cria `public.pedidos_teste_ids()` (`SECURITY DEFINER`), que devolve **somente os IDs** dos pedidos marcados na 0152. A tabela `registros_teste` continua sem leitura pelo cliente, com RLS sem políticas e privilégios revogados.
+
+O cliente centraliza a regra em `src/lib/registros-teste.ts` (cache de 60 s, falha aberta se a RPC ainda não existir) e aplica o filtro nos indicadores de negócio:
+
+| Área | Tratamento |
+| --- | --- |
+| Dashboard Administrativo (faturamento, ticket médio, vendas por hora, mais vendidos, indicadores operacionais) | Pedidos de teste excluídos |
+| Dashboard A01 e CRM de clientes | Compras de teste excluídas |
+| Financeiro Premium (DRE, conciliação, contas a receber, fluxo do mês, projeção 90 dias) | Pedidos e contas de teste excluídos |
+| Relatórios diário/semanal/mensal e Gestão | Pedidos de teste excluídos |
+| Rankings de produtos, clientes, motoboys e campanhas | Pedidos de teste excluídos |
+| Contador (apuração do período) | Pedidos de teste excluídos |
+| Produção (previsão de demanda histórica) | Pedidos de teste excluídos |
+| Néia Inteligência (sugestões e coocorrência) | Itens de pedidos de teste excluídos |
+| Ledger `pedido_pagamento_eventos`, extrato de caixa, fechamento de sessão e histórico de status | **Íntegros** — auditoria financeira não é filtrada |
+| Listas e históricos de pedidos | **Íntegros e consultáveis** — registros de teste permanecem identificados |
+
+O filtro é de indicador, não de histórico: nenhum evento de ledger, linha de extrato ou registro de auditoria é apagado ou ocultado.
+
+## 5.5 Verificação de integridade
+
+`scripts/homologacao-pg17/verificar-integridade-e02-10-5.sql` é somente leitura e falha fechada se: #1023 não estiver `cancelado`/`reembolsado`; houver reserva ativa de teste; houver consumo; houver movimento físico ligado a pedido; houver conta de pedido de teste; o ledger do #1023 não fechar em zero; faltar trilha ou log; ou a RPC não devolver exatamente 15 IDs. Marcador `E02105_INTEGRIDADE_OK`.
 
 ## 6. Validação após a carga e os encerramentos
 
@@ -138,11 +173,13 @@ Nenhum dado do #1023 foi alterado. O cancelamento exige decisão específica: au
 | Preços | 15 linhas de categoria e 26 configurações com os valores aprovados |
 | Combos | 32 no total, 25 sem bebida, 7 com bebida, todos inativos |
 | Bebidas e embalagens | 3 e 4, sem estoque inventado |
-| Estoque | nenhum lote, movimento ou reserva novo pela carga |
-| Reservas | 10 canceladas com trilha; apenas #1023 ativa |
+| Estoque | nenhum lote, movimento, consumo ou reserva novo; 2 movimentos físicos e 3 movimentações originais intactos |
+| Reservas | 11 canceladas com trilha (10 pela 0151, #1023 pela 0153); zero reserva ativa |
 | Pedidos #1018–#1022 | `cancelado` + `reembolsado`, ledger zero, histórico de status |
-| Pedidos de teste | 15 marcados na 0152; helper retorna verdadeiro |
-| Financeiro | R$ 614,60 estornados; caixa, contas e ledger de contas inalterados |
+| Pedido #1023 | `cancelado` + `reembolsado`, estorno de 85 centavos, ledger zero, trilha e log, sem movimento físico |
+| Pedidos de teste | 15 marcados na 0152; helper retorna verdadeiro; `pedidos_teste_ids()` devolve 15 IDs |
+| Indicadores | filtro de teste aplicado ao negócio; ledger, extrato e históricos íntegros |
+| Financeiro | R$ 615,45 estornados no total (R$ 614,60 na E02.10.4 + R$ 0,85 do #1023); caixa, contas e ledger de contas inalterados |
 | Permissões | RPCs administrativas restritas; `anon` sem escrita; leitura de vínculos conforme a 0129 |
 | Histórico | migrations registradas sem reaplicação |
 | Aplicação | rotas principais e RPCs anteriores respondendo contra o schema aditivo |
@@ -190,6 +227,8 @@ Os 7 kits promocionais permanecem inativos até decisão específica. Nenhum dos
 | --- | --- |
 | 0151 | `scripts/homologacao-pg17/reverter-0151-reconciliacao-reservas.sql`; bloqueia se houver trilha |
 | 0152 | `scripts/homologacao-pg17/reverter-0152-registros-teste.sql`; bloqueia se houver pedido marcado — preservar a trilha de teste |
+| 0153 | `scripts/homologacao-pg17/reverter-0153-encerramento-1023.sql`; bloqueia se houver trilha — preservar o encerramento |
+| 0154 | Remover a RPC `pedidos_teste_ids()` antes da 0152, na ordem inversa; o cliente já opera em falha aberta |
 | 0150–0146 | Reversões documentadas no cabeçalho de cada migration; remover RPCs/tabelas na ordem inversa, com `RESTRICT` |
 | 0129 | `scripts/homologacao-pg17/reverter-0129-vinculos-e02-10-4.sql`; bloqueia se houver vínculo, projeção ou dependente |
 
@@ -211,6 +250,9 @@ Os dois roteiros foram ensaiados no clone com `ROLLBACK`. A reversão da 0151 ex
 - retorno das dez reconciliações e da repetição idempotente;
 - retorno do encerramento dos cinco pedidos, com os seis estornos e o ledger zero;
 - retorno da marcação dos 15 registros de teste e o marcador da 0152;
+- retorno do encerramento do #1023, trilha, log e marcador `E02105_1023_ENCERRADO_OK`;
+- saída de `verificar-integridade-e02-10-5.sql` (`E02105_INTEGRIDADE_OK`);
+- matriz dos indicadores com filtro aplicado e prova de que ledger/extrato permanecem íntegros;
 - contagens do catálogo antes/depois e prova de idempotência;
 - captura ou log do smoke test autenticado;
 - ata do inventário físico;

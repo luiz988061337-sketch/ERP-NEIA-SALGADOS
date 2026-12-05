@@ -15,6 +15,7 @@ import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
 import { brl } from "@/lib/format";
 import { faixaCompetencia, hojeSP } from "@/lib/competencia";
 import { logAdmin } from "@/lib/operacao";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { useRoles, useSession } from "@/lib/session";
 
 export const Route = createFileRoute("/equipe")({
@@ -116,16 +117,19 @@ function Equipe() {
     queryKey: ["eq-acerto", acertoIni, acertoFim, acertoMoto],
     enabled: !!staff && !!acertoMoto,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pedidos")
-        .select("id, numero, total, taxa_motoboy, status, created_at")
-        .eq("status", "entregue")
-        .eq("motoboy_id", acertoMoto)
-        .gte("created_at", `${acertoIni}T00:00:00`)
-        .lte("created_at", `${acertoFim}T23:59:59`)
-        .limit(1000);
+      const [{ data, error }, idsTeste] = await Promise.all([
+        supabase
+          .from("pedidos")
+          .select("id, numero, total, taxa_motoboy, status, created_at")
+          .eq("status", "entregue")
+          .eq("motoboy_id", acertoMoto)
+          .gte("created_at", `${acertoIni}T00:00:00`)
+          .lte("created_at", `${acertoFim}T23:59:59`)
+          .limit(1000),
+        carregarPedidosTeste(),
+      ]);
       if (error) throw error;
-      return (data ?? []) as any[];
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
 

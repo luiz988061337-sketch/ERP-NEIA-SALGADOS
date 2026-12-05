@@ -59,6 +59,7 @@ import {
   type OrderStatus,
 } from "@/lib/format";
 import { mediaPorDiaSemana } from "@/lib/inteligencia";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { tempoFrituraPedido, filtrarNovos, type AlertaSonoro } from "@/lib/cozinha";
 import {
   DEPENDENCIAS_PADRAO,
@@ -549,14 +550,17 @@ export function Producao({
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
       const corte = new Date(Date.now() - 90 * 86400000).toISOString();
-      const { data, error } = await supabase
-        .from("pedidos")
-        .select("id, created_at, status")
-        .gte("created_at", corte)
-        .neq("status", "cancelado")
-        .limit(2000);
+      const [{ data, error }, idsTeste] = await Promise.all([
+        supabase
+          .from("pedidos")
+          .select("id, created_at, status")
+          .gte("created_at", corte)
+          .neq("status", "cancelado")
+          .limit(2000),
+        carregarPedidosTeste(),
+      ]);
       if (error) throw error;
-      return data ?? [];
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
   const { data: histItens } = useQuery({

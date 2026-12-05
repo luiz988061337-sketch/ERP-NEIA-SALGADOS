@@ -80,6 +80,7 @@ import {
   STATUS_LABEL,
 } from "@/lib/format";
 import { useClientesStats, normalizarTelefone, type CustomerStats } from "@/lib/crm";
+import { carregarPedidosTeste, semRegistrosTeste, usePedidosTeste } from "@/lib/registros-teste";
 import { logAdmin } from "@/lib/operacao";
 import { downloadCSV } from "@/lib/export";
 import { montarDRE } from "@/lib/financeiro";
@@ -283,6 +284,11 @@ function Admin() {
       return data ?? [];
     },
   });
+
+  // Indicadores de negócio ignoram pedidos marcados como teste; listas e
+  // históricos continuam exibindo tudo para consulta e auditoria.
+  const { data: idsTeste } = usePedidosTeste();
+  const pedidosNegocio = semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste);
 
   const pedidosRecentesH02 = useQuery({
     queryKey: ["h02-pedidos-recentes", user?.id],
@@ -851,7 +857,7 @@ function Admin() {
   }
 
   const rankingMotoboys = useMemo(() => {
-    const lista = pedidos ?? [];
+    const lista = pedidosNegocio;
     const map = new Map<
       string,
       { id: string; entregas: number; canceladas: number; ganhos: number; tempos: number[] }
@@ -1200,11 +1206,11 @@ function Admin() {
         </TabsContent>
 
         <TabsContent value="metas" className="mt-4">
-          {modoDemo ? <MetasPremium /> : <MetasAdmin pedidos={pedidos ?? []} onChange={refreshAll} />}
+          {modoDemo ? <MetasPremium /> : <MetasAdmin pedidos={pedidosNegocio} onChange={refreshAll} />}
         </TabsContent>
 
         <TabsContent value="financeiro" className="mt-4">
-          <FinanceiroAdmin pedidos={pedidos ?? []} />
+          <FinanceiroAdmin pedidos={pedidosNegocio} />
         </TabsContent>
 
         <TabsContent value="impressao" className="mt-4">
@@ -1212,7 +1218,7 @@ function Admin() {
         </TabsContent>
 
         <TabsContent value="comercial" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
-          <ComercialAdmin pedidos={pedidos ?? []} clientes={clientesStats ?? []} />
+          <ComercialAdmin pedidos={pedidosNegocio} clientes={clientesStats ?? []} />
         </TabsContent>
 
         <TabsContent value="estoque-salgados" className="mt-4">
@@ -3579,19 +3585,21 @@ function DonoAdmin() {
   const fAno = faixa(-12);
 
   function buscaPedidos(ini: string, fim: string) {
-    return supabase
-      .from("pedidos")
-      .select(
-        "id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id",
-      )
-      .gte("created_at", ini)
-      .lt("created_at", fim)
-      .order("created_at", { ascending: false })
-      .limit(4000)
-      .then(({ data, error }: { data: any[] | null; error: any }) => {
-        if (error) throw error;
-        return (data ?? []) as any[];
-      });
+    return Promise.all([
+      supabase
+        .from("pedidos")
+        .select(
+          "id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id",
+        )
+        .gte("created_at", ini)
+        .lt("created_at", fim)
+        .order("created_at", { ascending: false })
+        .limit(4000),
+      carregarPedidosTeste(),
+    ]).then(([{ data, error }, idsTeste]: [{ data: any[] | null; error: any }, Set<string>]) => {
+      if (error) throw error;
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
+    });
   }
 
   const atual = useQuery({
@@ -3651,14 +3659,21 @@ function DonoAdmin() {
     enabled: !!isAdmin,
     queryFn: async () => {
       try {
-        const { data, error } = await supabase
-          .from("pedido_itens")
-          .select("nome, quantidade, preco_unitario, pedidos!inner(created_at)")
-          .gte("pedidos.created_at", fAtual.ini)
-          .lt("pedidos.created_at", fAtual.fim)
-          .limit(8000);
+        const [{ data, error }, idsTeste] = await Promise.all([
+          supabase
+            .from("pedido_itens")
+            .select("nome, quantidade, preco_unitario, pedidos!inner(id,created_at)")
+            .gte("pedidos.created_at", fAtual.ini)
+            .lt("pedidos.created_at", fAtual.fim)
+            .limit(8000),
+          carregarPedidosTeste(),
+        ]);
         if (error) throw error;
-        return (data ?? []) as any[];
+        return semRegistrosTeste(
+          (data ?? []) as any[],
+          (item) => item.pedidos?.id,
+          idsTeste,
+        );
       } catch {
         return [];
       }
@@ -4659,17 +4674,25 @@ function ComercialAdmin({ pedidos, clientes }: { pedidos: any[]; clientes: Custo
           .from("crm_recipients")
           .select("campaign_id, sent_at")
           .limit(5000);
-        const { data: peds } = await supabase
-          .from("pedidos")
-          .select("campanha_origem, total")
-          .neq("campanha_origem", "")
-          .neq("status", "cancelado")
-          .limit(2000);
+        const [{ data: peds }, idsTeste] = await Promise.all([
+          supabase
+            .from("pedidos")
+            .select("id, campanha_origem, total")
+            .neq("campanha_origem", "")
+            .neq("status", "cancelado")
+            .limit(2000),
+          carregarPedidosTeste(),
+        ]);
+        const pedsNegocio = semRegistrosTeste(
+          (peds ?? []) as any[],
+          (pedido) => pedido.id,
+          idsTeste,
+        );
         return {
           qtd: (camps ?? []).length,
           enviados: ((recs ?? []) as any[]).filter((r) => r.sent_at).length,
-          pedidos: (peds ?? []).length,
-          valor: ((peds ?? []) as any[]).reduce((a: number, p: any) => a + Number(p.total ?? 0), 0),
+          pedidos: pedsNegocio.length,
+          valor: pedsNegocio.reduce((a: number, p: any) => a + Number(p.total ?? 0), 0),
         };
       } catch {
         return { qtd: 0, enviados: 0, pedidos: 0, valor: 0 };

@@ -27,6 +27,7 @@ import { brl } from "@/lib/format";
 import { downloadCSV } from "@/lib/export";
 import { dreMensal, montarDRE } from "@/lib/financeiro";
 import { faixaCompetencia } from "@/lib/competencia";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { converterUnidade } from "@/lib/insumos";
 import { useRoles, useSession } from "@/lib/session";
 
@@ -68,17 +69,20 @@ function Gestao() {
   }, [loading, user, navigate]);
 
   async function buscaPedidos(ini: string, fim: string) {
-    const { data, error } = await supabase
-      .from("pedidos")
-      .select(
-        "id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id",
-      )
-      .gte("created_at", ini)
-      .lt("created_at", fim)
-      .order("created_at", { ascending: false })
-      .limit(4000);
+    const [{ data, error }, idsTeste] = await Promise.all([
+      supabase
+        .from("pedidos")
+        .select(
+          "id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id",
+        )
+        .gte("created_at", ini)
+        .lt("created_at", fim)
+        .order("created_at", { ascending: false })
+        .limit(4000),
+      carregarPedidosTeste(),
+    ]);
     if (error) throw error;
-    return (data ?? []) as any[];
+    return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
   }
 
   const fAtual = faixa(mes, 0);

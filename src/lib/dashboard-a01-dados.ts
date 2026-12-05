@@ -19,6 +19,7 @@ import {
   type EventoPagamentoPedidoCaixa,
   type PedidoRecebidoCaixa,
 } from "@/lib/financeiro";
+import { carregarPedidosTeste, pedidoDeTeste, semRegistrosTeste } from "@/lib/registros-teste";
 
 type Pagina<T> = { data: T[] | null; error: { message: string } | null };
 export async function lerDashboard<T>(
@@ -38,7 +39,7 @@ const COL_PEDIDOS =
   "id,numero,cliente_nome,status,total,subtotal,desconto,created_at,tipo_entrega,taxa_entrega,atrasado,agendado_para,aceito_em_atendente,aceito_em,preparo_em,pronto_em,saiu_em,rota_id,entregue_em,pedido_itens(produto_id,nome,quantidade,preco_unitario)";
 
 export async function consultarPedidoDashboard(faixa: FaixaDashboard, signal: AbortSignal) {
-  const [vendas, eventos] = await Promise.all([
+  const [vendas, eventos, idsTeste] = await Promise.all([
     lerDashboard<PedidoDashboard>((inicio, fim) =>
       supabase
         .from("pedidos")
@@ -65,20 +66,26 @@ export async function consultarPedidoDashboard(faixa: FaixaDashboard, signal: Ab
         .range(inicio, fim)
         .abortSignal(signal),
     ),
+    carregarPedidosTeste(),
   ]);
-  return [...new Map([...vendas, ...eventos].map((pedido) => [pedido.id, pedido])).values()];
+  const combinados = [...new Map([...vendas, ...eventos].map((pedido) => [pedido.id, pedido])).values()];
+  return semRegistrosTeste(combinados, (pedido) => pedido.id, idsTeste);
 }
 
 async function consultarFila(signal: AbortSignal) {
-  return lerDashboard<PedidoDashboard>((inicio, fim) =>
-    supabase
-      .from("pedidos")
-      .select(COL_PEDIDOS)
-      .in("status", ["recebido", "em_producao", "pronto", "aguardando_motoboy", "em_rota"])
-      .order("id")
-      .range(inicio, fim)
-      .abortSignal(signal),
-  );
+  const [fila, idsTeste] = await Promise.all([
+    lerDashboard<PedidoDashboard>((inicio, fim) =>
+      supabase
+        .from("pedidos")
+        .select(COL_PEDIDOS)
+        .in("status", ["recebido", "em_producao", "pronto", "aguardando_motoboy", "em_rota"])
+        .order("id")
+        .range(inicio, fim)
+        .abortSignal(signal),
+    ),
+    carregarPedidosTeste(),
+  ]);
+  return semRegistrosTeste(fila, (pedido) => pedido.id, idsTeste);
 }
 
 type Produto = {
@@ -99,11 +106,15 @@ type Lote = {
   restante: number;
   status: string;
 };
-type Reserva = { id: string; produto_id: string; quantidade: number };
-type Consumo = { reserva_id: string; quantidade: number };
+type Reserva = { id: string; produto_id: string; quantidade: number; pedido_id: string };
+type Consumo = {
+  reserva_id: string;
+  quantidade: number;
+  reservas_estoque: { pedido_id: string } | null;
+};
 
 export async function consultarEstoque(signal: AbortSignal) {
-  const [produtos, lotes, reservas, consumos] = await Promise.all([
+  const [produtos, lotes, reservas, consumos, idsTeste] = await Promise.all([
     lerDashboard<Produto>((i, f) =>
       supabase
         .from("produtos")
@@ -123,7 +134,7 @@ export async function consultarEstoque(signal: AbortSignal) {
     lerDashboard<Reserva>((i, f) =>
       supabase
         .from("reservas_estoque")
-        .select("id,produto_id,quantidade")
+        .select("id,produto_id,quantidade,pedido_id")
         .eq("status", "ativa")
         .order("id")
         .range(i, f)
@@ -132,14 +143,23 @@ export async function consultarEstoque(signal: AbortSignal) {
     lerDashboard<Consumo>((i, f) =>
       supabase
         .from("reserva_consumos")
-        .select("reserva_id,quantidade,reservas_estoque!inner(status)")
+        .select("reserva_id,quantidade,reservas_estoque!inner(status,pedido_id)")
         .eq("reservas_estoque.status", "ativa")
         .order("id")
         .range(i, f)
         .abortSignal(signal),
     ),
+    carregarPedidosTeste(),
   ]);
-  const saldoDoSabor = calcularEstoqueDashboard(lotes, reservas, consumos, hojeSP());
+  const reservasNegocio = semRegistrosTeste(
+    reservas,
+    (reserva) => reserva.pedido_id,
+    idsTeste,
+  );
+  const consumosNegocio = consumos.filter(
+    (consumo) => !pedidoDeTeste(consumo.reservas_estoque?.pedido_id, idsTeste),
+  );
+  const saldoDoSabor = calcularEstoqueDashboard(lotes, reservasNegocio, consumosNegocio, hojeSP());
   const salgados = produtos.filter((produto) =>
     [
       "mini-fritos",
@@ -179,7 +199,7 @@ export async function consultarEstoque(signal: AbortSignal) {
 type Conta = ContaCaixaLegada & { vencimento: string | null };
 
 async function consultarFinanceiro(signal: AbortSignal) {
-  const [contas, eventos, eventosPedidos, pedidosPagos, sessao] = await Promise.all([
+  const [contas, eventos, eventosPedidos, pedidosPagos, sessao, idsTeste] = await Promise.all([
     lerDashboard<Conta>((i, f) =>
       supabase
         .from("contas")
@@ -224,6 +244,7 @@ async function consultarFinanceiro(signal: AbortSignal) {
       .limit(1)
       .abortSignal(signal)
       .maybeSingle(),
+    carregarPedidosTeste(),
   ]);
   if (sessao.error) throw new Error(sessao.error.message);
   return {
@@ -231,6 +252,7 @@ async function consultarFinanceiro(signal: AbortSignal) {
     eventos,
     eventosPedidos,
     pedidosPagos,
+    pedidosTeste: idsTeste,
     sessao: sessao.data as { id: string; aberta_em: string; saldo_inicial: number } | null,
   };
 }
@@ -239,15 +261,36 @@ export function financeiroDashboard(
   dados: Awaited<ReturnType<typeof consultarFinanceiro>>,
   faixa: FaixaDashboard,
 ) {
-  const { contas, eventos, eventosPedidos, pedidosPagos, sessao } = dados;
-  const pagoSemData = pedidosPagos.filter((pedido) => !pedido.pagamento_em).length;
-  const competencias = (ini: string, ultimo: string) => [
+  const { contas, eventos, eventosPedidos, pedidosPagos, pedidosTeste, sessao } = dados;
+  const eventosPedidosNegocio = eventosPedidos.filter(
+    (evento) => !pedidoDeTeste(evento.pedido_id, pedidosTeste),
+  );
+  const pedidosPagosNegocio = pedidosPagos.filter(
+    (pedido) => !pedidoDeTeste(pedido.id, pedidosTeste),
+  );
+  const contasNegocio = contas.filter((conta) => !pedidoDeTeste(conta.pedido_id, pedidosTeste));
+  const contasTeste = new Set(
+    contas
+      .filter((conta) => pedidoDeTeste(conta.pedido_id, pedidosTeste))
+      .map((conta) => conta.id),
+  );
+  const eventosNegocio = eventos.filter((evento) => !contasTeste.has(evento.conta_id));
+  const pagoSemData = pedidosPagosNegocio.filter((pedido) => !pedido.pagamento_em).length;
+  const competencias = (
+    ini: string,
+    ultimo: string,
+    eventosBase: typeof eventos = eventos,
+    eventosPedidosBase: typeof eventosPedidos = eventosPedidos,
+    pedidosPagosBase: typeof pedidosPagos = pedidosPagos,
+  ) => [
     ...new Set(
       [
         ini,
         ultimo,
-        ...[...eventos, ...eventosPedidos].map((evento) => hojeSP(new Date(evento.created_at))),
-        ...pedidosPagos.flatMap((pedido) =>
+        ...[...eventosBase, ...eventosPedidosBase].map((evento) =>
+          hojeSP(new Date(evento.created_at)),
+        ),
+        ...pedidosPagosBase.flatMap((pedido) =>
           pedido.pagamento_em ? [hojeSP(new Date(pedido.pagamento_em))] : [],
         ),
       ]
@@ -255,15 +298,30 @@ export function financeiroDashboard(
         .map((dia) => dia.slice(0, 7)),
     ),
   ];
-  const args = { eventos, eventosPedidos, contas, pedidosPagos, pedidosPagosSemData: pagoSemData };
+  // O extrato/caixa da sessão usa a fonte íntegra (auditoria). Os indicadores de
+  // negócio usam a fonte sem pedidos de teste.
+  const args = { eventos, eventosPedidos, contas, pedidosPagos, pedidosPagosSemData: pedidosPagos.filter((pedido) => !pedido.pagamento_em).length };
+  const argsNegocio = {
+    eventos: eventosNegocio,
+    eventosPedidos: eventosPedidosNegocio,
+    contas: contasNegocio,
+    pedidosPagos: pedidosPagosNegocio,
+    pedidosPagosSemData: pagoSemData,
+  };
   const periodo = montarFluxoCaixaMensal({
-    ...args,
-    competencias: competencias(faixa.inicio, faixa.ultimoDia),
+    ...argsNegocio,
+    competencias: competencias(
+      faixa.inicio,
+      faixa.ultimoDia,
+      eventosNegocio,
+      eventosPedidosNegocio,
+      pedidosPagosNegocio,
+    ),
     aPartirDe: faixa.ini,
     antesDe: faixa.fim,
   });
   const contasPorId = new Map(contas.map((conta) => [conta.id, conta]));
-  const despesas = eventos.filter((evento) => {
+  const despesas = eventosNegocio.filter((evento) => {
     const conta = contasPorId.get(evento.conta_id);
     return (
       conta?.tipo === "pagar" && conta.categoria !== "sangria" && contem(faixa, evento.created_at)
@@ -274,7 +332,7 @@ export function financeiroDashboard(
       if (excluirInsumos && contasPorId.get(evento.conta_id)?.categoria === "insumos") return total;
       return total + (evento.tipo === "pagamento" ? evento.valor_centavos : -evento.valor_centavos);
     }, 0) / 100;
-  const pendentes = contas.filter(
+  const pendentes = contasNegocio.filter(
     (conta) => conta.status !== "cancelada" && conta.status !== "paga",
   );
   const saldo = (conta: Conta) =>
@@ -501,12 +559,14 @@ export function useClientesDashboard(usuarioId: string) {
     refetchInterval: 120000,
     queryFn: async ({ signal }) => {
       if (!configuracao) throw new Error("Configuração do CRM indisponível.");
-      type Compra = Omit<Parameters<typeof agregarClientes>[0][number], "bairro" | "endereco">;
-      const [compras, contatos] = await Promise.all([
+      type Compra = Omit<Parameters<typeof agregarClientes>[0][number], "bairro" | "endereco"> & {
+        id: string;
+      };
+      const [compras, contatos, idsTeste] = await Promise.all([
         lerDashboard<Compra>((i, f) =>
           supabase
             .from("pedidos")
-            .select("telefone,cliente_nome,created_at,total,status,user_id")
+            .select("id,telefone,cliente_nome,created_at,total,status,user_id")
             .neq("status", "cancelado")
             .order("id")
             .range(i, f)
@@ -520,10 +580,12 @@ export function useClientesDashboard(usuarioId: string) {
             .range(i, f)
             .abortSignal(signal),
         ),
+        carregarPedidosTeste(),
       ]);
       const optOut = new Map(contatos.map((contato) => [contato.telefone_norm, contato.opt_out]));
+      const comprasNegocio = semRegistrosTeste(compras, (compra) => compra.id, idsTeste);
       return agregarClientes(
-        compras.map((compra) => ({ ...compra, bairro: null, endereco: "" })),
+        comprasNegocio.map((compra) => ({ ...compra, bairro: null, endereco: "" })),
         configuracao,
         optOut,
       );

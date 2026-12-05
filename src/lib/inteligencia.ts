@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { normalizarTelefone } from "@/lib/crm";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 
 export type PedidoItensRow = {
   pedido_id: string;
@@ -182,12 +183,19 @@ export function useTodosItens(habilitado: boolean) {
     enabled: habilitado,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<PedidoItensRow[]> => {
-      const { data, error } = await supabase
-        .from("pedido_itens")
-        .select("pedido_id, produto_id, nome, preco_unitario, quantidade")
-        .limit(5000);
+      const [{ data, error }, idsTeste] = await Promise.all([
+        supabase
+          .from("pedido_itens")
+          .select("pedido_id, produto_id, nome, preco_unitario, quantidade")
+          .limit(5000),
+        carregarPedidosTeste(),
+      ]);
       if (error) throw error;
-      return (data ?? []) as PedidoItensRow[];
+      return semRegistrosTeste(
+        (data ?? []) as PedidoItensRow[],
+        (item) => item.pedido_id,
+        idsTeste,
+      );
     },
   });
 }

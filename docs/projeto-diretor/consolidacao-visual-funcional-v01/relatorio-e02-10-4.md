@@ -10,15 +10,15 @@ Base `b9f0007`, complemento sobre `cc8785a`, tag `checkpoint-e02-10-4`, branch `
 | --- | --- |
 | Reconciliação dos dez pedidos | Dez reservas históricas encerradas na cópia local pela 0151, com trilha, motivo, responsável, evidência e chave idempotente; nenhum movimento físico ou financeiro. |
 | Migration 0129 definitiva | Versão restrita e idempotente da ponte experimental; tabela e RPC de vínculos; zero vínculos na instalação; ensaio de autorização, conflito e idempotência aprovado. |
-| Sequência de migrations | `0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151` aplicada no clone descartável, com `COMMIT`; a 0152 (registros de teste) foi preparada e aplicada no clone. |
+| Sequência de migrations | `0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151` aplicada no clone descartável, com `COMMIT`; a 0152 (registros de teste) foi preparada e aplicada no clone. A E02.10.5 acrescentou as 0153 e 0154, também aplicadas apenas no clone. |
 | Catálogo | 26 vínculos ativos: 5 UUIDs aprovados preservados e 21 produtos novos deterministas, todos bloqueados. 29 produtos, 15 preços, 25 combos fixos, 7 kits inativos, 3 bebidas e 4 embalagens. |
 | Pedidos de teste | #1018–#1022 encerrados como `cancelado` + `reembolsado`, com estorno integral de R$ 614,60 pela RPC oficial e ledger zerado. #1013–#1017 preservados como histórico e marcados como teste. |
 | Separação de dados | 0152 criada; 15 pedidos existentes marcados como teste (11 do lote 1013–1023 e 4 do lote de homologação central), com função `pedido_e_registro_teste` para os indicadores futuros. |
-| #1023 | Bloqueio operacional comprovado em ensaio com rollback: o fluxo normal recusa pedido pago e a liberação exige proveniência ausente. Nada foi alterado. |
-| Testes pendentes | Catálogo de 26 vínculos, guardas da 0151, dez reservas, fechamento dos cinco pedidos, marcação de teste e bloqueio do #1023 ensaiados; regressões anteriores preservadas. |
+| #1023 | Encerrado na E02.10.5 pela via restrita da 0153 (ver [relatório E02.10.5](relatorio-e02-10-5.md)); antes do encerramento, o bloqueio operacional estava comprovado em ensaio com rollback. |
+| Testes pendentes | Catálogo de 26 vínculos, guardas da 0151, dez reservas, fechamento dos cinco pedidos, marcação de teste e bloqueio do #1023 ensaiados; regressões anteriores preservadas. A E02.10.5 acrescentou os ensaios da 0153 e a verificação de integridade. |
 | Invariantes | Hashes de pedidos, itens, pagamentos, reservas, caixa, contas e estoque conferidos em cada etapa; nenhum lote ou movimento físico inventado. |
-| Publicação | Plano, ordem, validação, inventário assistido, ativação controlada e reversão atualizados para o catálogo completo e a 0152; nada executado. |
-| Bloqueio real | Decisão sobre o caminho auditado do #1023; inventário físico; autorização expressa de publicação e de ativação comercial. |
+| Publicação | Plano, ordem, validação, inventário assistido, ativação controlada e reversão atualizados para o catálogo completo, a 0152 e as 0153/0154; nada executado. |
+| Bloqueio real | Autorização expressa de publicação; inventário físico; decisão de ativação comercial. |
 
 ## 2. Reconciliação dos pedidos #1013–#1022
 
@@ -197,7 +197,7 @@ O ensaio `retirada-quitacao-balcao.test.sql` roda em cluster PostgreSQL 17 desca
 O [plano de publicação](plano-publicacao-e02-10-4.md) define:
 
 1. destino único de homologação, branch oficial e flags obrigatórias;
-2. ordem `0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151 → 0152`, com executor `postgres`;
+2. ordem `0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151 → 0152 → 0153 → 0154`, com executor `postgres`;
 3. reconciliação do histórico sem reaplicar DDL;
 4. encerramento das dez reservas com motivo, responsável, evidência e chave idempotente;
 5. carga comercial dos 26 vínculos, idempotente;
@@ -222,11 +222,11 @@ O complemento de 05/12/2026 registrou:
 
 Continuam pendentes, sem autorização para execução remota:
 
-- **#1023:** decidir entre autorizar um caminho administrativo auditado para a reserva com produto e sem lote, ou manter o pedido aberto. O fluxo normal não consegue cancelá-lo (pagamento pago + proveniência ausente).
-- **Publicação:** autorizar a janela de homologação, o backup, a sequência de migrations e a 0152.
+- **#1023:** encerrado na E02.10.5 pela 0153, com trilha e estorno de R$ 0,85; ver [relatório E02.10.5](relatorio-e02-10-5.md).
+- **Publicação:** autorizar a janela de homologação, o backup, a sequência de migrations e as 0152/0153/0154.
 - **Inventário físico:** contar e registrar os lotes dos 26 sabores antes de liberar estoque.
 - **Ativação comercial:** decidir por item ou grupo, incluindo combos, kits e bebidas.
-- **Indicadores:** implementar os relatórios reais usando `pedido_e_registro_teste` para excluir os 15 pedidos de teste.
+- **Indicadores:** filtro de teste implementado em todas as telas de negócio; falta apenas publicar a 0154 e conferir na janela.
 
 Enquanto essas decisões não forem registradas, a E02.10 permanece **aberta**. A entrega atual é um checkpoint local auditável, não uma declaração de conclusão.
 

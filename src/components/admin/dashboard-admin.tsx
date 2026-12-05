@@ -43,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { CentralOperacao, PERIODO_LABEL } from "@/components/central-operacao";
 import { StatusBadge } from "@/components/status-steps";
 import { EmptyState } from "@/components/admin/ui-admin";
+import { semRegistrosTeste, usePedidosTeste } from "@/lib/registros-teste";
 import {
   ERP_COLORS,
   MetricCard,
@@ -106,7 +107,10 @@ export function DashboardAdmin({
   setClienteFoco: (v: string) => void;
 }) {
   const navigate = useNavigate();
-  const lista = pedidos ?? [];
+  const { data: idsTeste } = usePedidosTeste();
+  // O painel exibe indicadores de negócio: pedidos marcados como teste ficam
+  // de fora. A aba "Pedidos" continua com o histórico completo.
+  const lista = semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste);
   const hojeStr = new Date().toDateString();
   const ontem = new Date();
   ontem.setDate(ontem.getDate() - 1);

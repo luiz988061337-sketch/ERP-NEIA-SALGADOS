@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
 import { EmptyState } from "@/components/admin/ui-admin";
 import { CabecalhoVisual } from "@/components/admin/visual-v01";
@@ -56,17 +57,20 @@ function Contador() {
     queryKey: ["cont-pedidos", mes],
     enabled: !!permitido,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pedidos")
-        .select(
-          "id, numero, total, desconto, forma_pagamento, pagamento_status, status, created_at",
-        )
-        .gte("created_at", ini)
-        .lt("created_at", fim)
-        .order("created_at", { ascending: false })
-        .limit(2000);
+      const [{ data, error }, idsTeste] = await Promise.all([
+        supabase
+          .from("pedidos")
+          .select(
+            "id, numero, total, desconto, forma_pagamento, pagamento_status, status, created_at",
+          )
+          .gte("created_at", ini)
+          .lt("created_at", fim)
+          .order("created_at", { ascending: false })
+          .limit(2000),
+        carregarPedidosTeste(),
+      ]);
       if (error) throw error;
-      return (data ?? []) as any[];
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
 

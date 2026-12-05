@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useRoles, useSession } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { Megaphone } from "lucide-react";
 import { ErroAcessoPainel } from "@/components/admin/acesso-painel";
 import { PainelCampanhas } from "@/components/admin/campanhas-painel";
@@ -439,14 +440,17 @@ function DesempenhoCampanhas() {
     queryKey: ["pedidos-origem"],
     queryFn: async () => {
       try {
-        const { data, error } = await supabase
-          .from("pedidos")
-          .select("campanha_origem, total, status")
-          .neq("campanha_origem", "")
-          .neq("status", "cancelado")
-          .limit(2000);
+        const [{ data, error }, idsTeste] = await Promise.all([
+          supabase
+            .from("pedidos")
+            .select("id, campanha_origem, total, status")
+            .neq("campanha_origem", "")
+            .neq("status", "cancelado")
+            .limit(2000),
+          carregarPedidosTeste(),
+        ]);
         if (error) throw error;
-        return (data ?? []) as any[];
+        return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
       } catch {
         return [];
       }
@@ -577,14 +581,17 @@ function RecuperacaoCarrinho() {
     queryKey: ["pedidos-recentes-tel"],
     queryFn: async () => {
       const corte = new Date(Date.now() - 7 * 86400000).toISOString();
-      const { data, error } = await supabase
-        .from("pedidos")
-        .select("telefone, created_at, status")
-        .gte("created_at", corte)
-        .neq("status", "cancelado")
-        .limit(2000);
+      const [{ data, error }, idsTeste] = await Promise.all([
+        supabase
+          .from("pedidos")
+          .select("id, telefone, created_at, status")
+          .gte("created_at", corte)
+          .neq("status", "cancelado")
+          .limit(2000),
+        carregarPedidosTeste(),
+      ]);
       if (error) throw error;
-      return (data ?? []) as any[];
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
   const { data: optOut } = useQuery({

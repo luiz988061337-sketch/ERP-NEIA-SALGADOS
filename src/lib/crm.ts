@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 import { DEFAULT_FIDELIDADE } from "@/lib/fidelidade";
 
 export type CrmSettings = {
@@ -142,6 +143,7 @@ export const SEGMENTO_LABEL: Record<Segmento, string> = {
 const PEDIDOS_VALIDOS = ["recebido", "em_producao", "pronto", "aguardando_motoboy", "em_rota", "entregue"];
 
 type PedidoRow = {
+  id: string;
   telefone: string;
   cliente_nome: string;
   bairro: string | null;
@@ -247,11 +249,14 @@ export function useClientesStats(ativo = true) {
     queryKey: ["crm-clientes", settings],
     enabled: ativo && !!settings,
     queryFn: async (): Promise<CustomerStats[]> => {
-      const { data: pedidos, error } = await supabase
-        .from("pedidos")
-        .select("telefone, cliente_nome, bairro, endereco, created_at, total, status, user_id")
-        .order("created_at", { ascending: false })
-        .limit(2000);
+      const [{ data: pedidos, error }, idsTeste] = await Promise.all([
+        supabase
+          .from("pedidos")
+          .select("id, telefone, cliente_nome, bairro, endereco, created_at, total, status, user_id")
+          .order("created_at", { ascending: false })
+          .limit(2000),
+        carregarPedidosTeste(),
+      ]);
       if (error) throw error;
       let optOut = new Map<string, boolean>();
       let empresas = new Map<string, { tipo: string; fantasia: string }>();
@@ -262,7 +267,12 @@ export function useClientesStats(ativo = true) {
       } catch {
         /* tabela ainda não migrada — segue sem opt-out */
       }
-      return agregarClientes((pedidos ?? []) as PedidoRow[], settings ?? DEFAULT_CRM_SETTINGS, optOut, empresas);
+      const comprasNegocio = semRegistrosTeste(
+        (pedidos ?? []) as PedidoRow[],
+        (pedido) => pedido.id,
+        idsTeste,
+      );
+      return agregarClientes(comprasNegocio, settings ?? DEFAULT_CRM_SETTINGS, optOut, empresas);
     },
   });
 }
