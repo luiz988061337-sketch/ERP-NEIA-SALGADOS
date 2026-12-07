@@ -48,11 +48,10 @@ import {
   type SaborParaCombo,
 } from "@/lib/combo-cadastro";
 import { PASSO_COMBO } from "@/lib/totals";
-import {
-  carregarConfiguracaoModalidades,
-  salvarConfiguracaoModalidades,
-} from "@/lib/configuracao-comercial";
-import type { CategoriaSaborEstoque } from "@/lib/catalogo-sabores-estoque";
+import type {
+  CategoriaSaborEstoque,
+} from "@/lib/catalogo-sabores-estoque";
+import type { PrecosPorCategoria } from "@/lib/configuracao-comercial";
 
 function novoId() {
   return globalThis.crypto?.randomUUID?.() ?? `combo-${Date.now()}`;
@@ -102,15 +101,18 @@ function resumoFisico(total: number) {
   return `${total} salgados · faltam ${faltantes} para o próximo combo`;
 }
 
-/** Cadastro local: nenhuma gravação remota ou migration é executada aqui. */
+/** A gravação ocorre pela função recebida do chamador (banco ou prévia local). */
 export function CadastroCombosAdmin({
   sabores,
   combos,
+  precosMonteCombo,
   onSalvar,
   modo = "prontos",
 }: {
   sabores: readonly SaborParaCombo[];
   combos: readonly ComboCadastro[];
+  /** Preços da mesma fonte do catálogo comercial do chamador. */
+  precosMonteCombo: PrecosPorCategoria;
   onSalvar: (combo: ComboCadastro) => void | Promise<void>;
   modo?: "monte" | "prontos";
 }) {
@@ -170,11 +172,8 @@ export function CadastroCombosAdmin({
   const total = personalizado ? (dados.quantidadeTotal ?? 0) : totalDaComposicao(dados.quantidades);
   const categoriaAtual = CATEGORIA_ID[dados.categoria] ?? "";
   const configuracaoMonteCombo = useMemo(
-    () =>
-      personalizado
-        ? carregarConfiguracaoModalidades().monteCombo
-        : ({} as Record<string, number | null>),
-    [personalizado],
+    () => personalizado ? precosMonteCombo : ({} as PrecosPorCategoria),
+    [personalizado, precosMonteCombo],
   );
 
   const ativos = combosExibidos.filter((combo) => combo.disponivel).length;
@@ -466,7 +465,7 @@ export function CadastroCombosAdmin({
             <PainelE02
               icone={ClipboardList}
               titulo="Modelos sugeridos"
-              descricao="Combos personalizados já salvos neste navegador."
+              descricao="Combos personalizados já salvos no cadastro."
               acoes={
                 !formAberto ? (
                   <Button type="button" variant="outline" onClick={abrirNovo}>

@@ -147,7 +147,7 @@ export function ModalidadesComerciaisAdmin({ demo = false }: { demo?: boolean })
         await gravarPrecosCategoria(configuracao);
         await cliente.invalidateQueries({ queryKey: ["catalogo-comercial-banco"] });
       }
-      setMensagem("Preços salvos.");
+      setMensagem(demo ? "Prévia de preços atualizada." : "Preços salvos no cadastro.");
     } catch {
       setMensagem("O cadastro recusou a gravação dos preços.");
     }
@@ -186,7 +186,7 @@ export function ModalidadesComerciaisAdmin({ demo = false }: { demo?: boolean })
           icone={Wallet}
           rotulo="Preços configurados"
           valor={`${configurados}/${grupos.length * categoriasSaboresEstoque.length}`}
-          detalhe="Somente neste navegador"
+          detalhe={demo ? "Prévia local" : "Gravados no cadastro"}
           tom="verde"
         />
         <IndicadorE02
@@ -298,10 +298,12 @@ export function ModalidadesComerciaisAdmin({ demo = false }: { demo?: boolean })
           ))}
           <div className="e02-7-form-acoes">
             <Button type="button" className="e02-7-btn e02-7-btn-ouro" onClick={salvar}>
-              <Save size={16} aria-hidden /> Salvar configuração local
+              <Save size={16} aria-hidden /> {demo ? "Salvar prévia local" : "Salvar preços no cadastro"}
             </Button>
             <span className="e02-7-texto-apoio">
-              Persistência canônica depende de autorização de migration e contrato.
+              {demo
+                ? "Prévia local sem gravação no banco."
+                : "A gravação passa pelo contrato comercial do banco; exceções por sabor ficam no Cadastro de Produtos."}
             </span>
           </div>
           {mensagem && (

@@ -142,6 +142,16 @@ conferir("aba Modalidades tem cinco regras e três preços separados", () => {
   assert.match(modalidades, /Referência não é gravação automática/);
 });
 
+conferir("cadastro real usa preços do banco, sem localStorage no Montar Combo", () => {
+  assert.match(combos, /precosMonteCombo: PrecosPorCategoria/);
+  assert.match(combos, /personalizado \? precosMonteCombo/);
+  assert.doesNotMatch(combos, /carregarConfiguracaoModalidades\(\)/);
+  assert.match(admin, /precosMonteCombo=\{referenciasModalidades\.monteCombo\}/);
+  assert.match(admin, /modoDemo \? carregarConfiguracaoModalidades\(\) : catalogo\.configuracaoModalidades/);
+  assert.match(modalidades, /await gravarPrecosCategoria\(configuracao\)/);
+  assert.match(admin, /await gravarComboComercial\(combo\)/);
+});
+
 conferir("pagamento compacto marca parcial e saldo positivo em vermelho", () => {
   assert.doesNotMatch(pdv, /Pagamento confirmado no balcão/);
   assert.doesNotMatch(pdv, /Pedido pendente, sem evento/);

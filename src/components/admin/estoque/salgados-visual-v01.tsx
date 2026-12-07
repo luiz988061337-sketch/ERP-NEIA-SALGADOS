@@ -1341,7 +1341,7 @@ export function EstoqueVisualV01({
           icone={CheckCircle2}
           rotulo="Confirmados localmente"
           valor={total("local")}
-          detalhe="Aguardando persistência (0129)"
+          detalhe="Somente na prévia local"
           tom="azul"
         />
         <IndicadorE02
@@ -1356,7 +1356,7 @@ export function EstoqueVisualV01({
         <PainelE02
           icone={ClipboardList}
           titulo={`Vínculos entre catálogo e estoque (${porSaborFiltrado.length})`}
-          descricao="Confirmação local não é o mesmo que persistência efetiva no banco."
+          descricao="A operação usa os vínculos efetivos do cadastro; a prévia local permanece separada."
         >
           <div className="e02-7-empilhado">
             <BarraFiltrosE02>
@@ -1389,9 +1389,8 @@ export function EstoqueVisualV01({
               {filtro}
             </BarraFiltrosE02>
             <AvisoE02 tom="ouro" icone={TriangleAlert}>
-              Vínculos não são criados automaticamente: a confirmação nesta tela é local e não
-              grava no banco. A persistência efetiva depende do contrato de vínculos (0129/0146),
-              ainda pendente. Nenhum vínculo é criado automaticamente pelo nome.
+              Vínculos não são criados automaticamente pelo nome: a confirmação explícita usa o
+              contrato de vínculos (0129/0146) e grava no cadastro fora da prévia local.
             </AvisoE02>
             <Tabela
               colunas={["Sabor", "Categoria", "Produto cadastrado", "Situação"]}

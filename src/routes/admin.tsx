@@ -2255,6 +2255,7 @@ function ProdutosAdmin({
           modo={abaCatalogo === "Montar Combo" ? "monte" : "prontos"}
           sabores={sabores}
           combos={combosLocais}
+          precosMonteCombo={referenciasModalidades.monteCombo}
           onSalvar={async (combo) => {
             await onSalvarCombo(combo);
             if (modoDemo) setCombosLocais((atual) => {
