@@ -69,6 +69,15 @@ conferir("cadastro específico existe e é exclusivo da aba Combos", () => {
   assert.ok(admin.indexOf('abaCatalogo === "Combos Prontos"') > admin.indexOf("<ProdutosAdmin"));
 });
 
+conferir("cadastro e edição tornam o formulário visível e preservam a gravação comercial", () => {
+  assert.match(cadastro, /onClick=\{abrirNovo\}/);
+  assert.match(cadastro, /onClick=\{\(\) => abrirEdicao\(combo\)\}/);
+  assert.match(cadastro, /formularioRef\.current\?\.scrollIntoView/);
+  assert.match(cadastro, /data-testid="formulario-combo-pronto"/);
+  assert.match(cadastro, /onClick=\{\(\) => setFormAberto\(false\)\}/);
+  assert.match(admin, /await gravarComboComercial\(combo\)/);
+});
+
 conferir("combos de teste fecham em 50 sabores com 5 sabores oficiais", () => {
   assert.equal(COMBOS_TESTE.length, 2);
   const esperado = [

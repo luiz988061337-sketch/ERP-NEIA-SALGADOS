@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardList,
@@ -128,6 +128,13 @@ export function CadastroCombosAdmin({
   const [formAberto, setFormAberto] = useState(false);
   const [tentouSalvar, setTentouSalvar] = useState(false);
   const [mensagem, setMensagem] = useState("");
+  const formularioRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!formAberto) return;
+    // O formulário fica após a lista paginada: abrir também precisa torná-lo visível.
+    formularioRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [formAberto]);
 
   const categoriasComFiltro = useMemo(() => {
     const usadas = [...new Set(combosExibidos.map((combo) => combo.categoria))];
@@ -546,6 +553,7 @@ export function CadastroCombosAdmin({
             </PainelE02>
 
             {formAberto && (
+              <div ref={formularioRef} style={{ scrollMarginTop: 96 }} data-testid="formulario-montar-combo">
               <PainelE02
                 icone={Pencil}
                 titulo={dados.id ? `Editar ${dados.categoria}` : `Configurar ${dados.categoria}`}
@@ -694,6 +702,7 @@ export function CadastroCombosAdmin({
                   </div>
                 </form>
               </PainelE02>
+              </div>
             )}
           </div>
           {resumoCombo}
@@ -974,6 +983,7 @@ export function CadastroCombosAdmin({
       </PainelE02>
 
       {formAberto && (
+        <div ref={formularioRef} style={{ scrollMarginTop: 96 }} data-testid="formulario-combo-pronto">
         <PainelE02
           icone={Pencil}
           titulo={dados.id ? `Editar ${dados.nome}` : "Cadastrar combo pronto"}
@@ -1197,11 +1207,12 @@ export function CadastroCombosAdmin({
                 Fechar
               </Button>
               <span className="e02-7-texto-apoio">
-                Persistência canônica bloqueada até autorização de migration e contrato.
+                A gravação usa o contrato comercial do cadastro; a ativação exige estoque canônico.
               </span>
             </div>
           </form>
         </PainelE02>
+        </div>
       )}
     </div>
   );
