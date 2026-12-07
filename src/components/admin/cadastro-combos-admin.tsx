@@ -111,7 +111,7 @@ export function CadastroCombosAdmin({
 }: {
   sabores: readonly SaborParaCombo[];
   combos: readonly ComboCadastro[];
-  onSalvar: (combo: ComboCadastro) => void;
+  onSalvar: (combo: ComboCadastro) => void | Promise<void>;
   modo?: "monte" | "prontos";
 }) {
   const [dados, setDados] = useState<ComboCadastro>(comboVazio(modo));
@@ -249,34 +249,22 @@ export function CadastroCombosAdmin({
     setMensagem("");
   }
 
-  function confirmar() {
+  async function confirmar() {
     setTentouSalvar(true);
     if (!validacao.ok) {
       setMensagem("Revise os erros antes de salvar o combo.");
       return;
     }
-    // O Admin edita rascunhos e desativa combos. A ativação inicial ocorre no
-    // PDV, que também comprova estoque canônico de todos os componentes.
     const estavaAtivo = combosExibidos.some((combo) => combo.id === dados.id && combo.disponivel);
-    const disponivel = dados.disponivel && estavaAtivo && validacao.podeAtivar ? true : false;
-    onSalvar({ ...dados, id: dados.id || novoId(), disponivel });
-    if (modo === "monte") {
-      const categoria = CATEGORIA_ID[dados.categoria] as CategoriaSaborEstoque;
-      const configuracao = carregarConfiguracaoModalidades();
-      salvarConfiguracaoModalidades({
-        ...configuracao,
-        monteCombo: { ...configuracao.monteCombo, [categoria]: dados.preco },
-      });
+    const disponivel = dados.disponivel && estavaAtivo && validacao.podeAtivar;
+    try {
+      await onSalvar({ ...dados, id: dados.id || novoId(), disponivel });
+      setFormAberto(false);
+      setTentouSalvar(false);
+      setMensagem(disponivel ? "Combo salvo." : "Combo salvo como indisponível.");
+    } catch {
+      setMensagem("O cadastro recusou a gravação do combo.");
     }
-    setFormAberto(false);
-    setTentouSalvar(false);
-    setMensagem(
-      disponivel
-        ? "Combo salvo e ativado localmente. A persistência canônica ainda depende de autorização."
-        : dados.disponivel
-          ? "Combo salvo como indisponível: confirme todos os vínculos antes de ativar."
-          : "Rascunho salvo localmente. Nenhum dado foi gravado no banco.",
-    );
   }
 
   function salvar(evento: React.FormEvent<HTMLFormElement>) {

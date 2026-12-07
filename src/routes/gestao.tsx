@@ -1,3 +1,5 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +29,7 @@ import { brl } from "@/lib/format";
 import { downloadCSV } from "@/lib/export";
 import { dreMensal, montarDRE } from "@/lib/financeiro";
 import { faixaCompetencia } from "@/lib/competencia";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { converterUnidade } from "@/lib/insumos";
 import { useRoles, useSession } from "@/lib/session";
 
@@ -68,21 +70,16 @@ function Gestao() {
       navigate({ to: "/auth", search: { redirect: "/gestao" }, replace: true });
   }, [loading, user, navigate]);
 
-  async function buscaPedidos(ini: string, fim: string) {
-    const [{ data, error }, idsTeste] = await Promise.all([
-      supabase
-        .from("pedidos")
-        .select(
-          "id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id",
-        )
+  async function buscaPedidos(ini: string, fim: string, signal: AbortSignal, idsTeste: ReadonlySet<string>) {
+    const pedidos = await lerPaginas<any>((inicio, ultimo) =>
+      supabase.from("pedidos")
+        .select("id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id")
         .gte("created_at", ini)
         .lt("created_at", fim)
-        .order("created_at", { ascending: false })
-        .limit(4000),
-      carregarPedidosTeste(),
-    ]);
-    if (error) throw error;
-    return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
+        .order("created_at", { ascending: false }).order("id")
+        .range(inicio, ultimo).abortSignal(signal),
+    );
+    return semRegistrosTeste(pedidos, (pedido) => pedido.id, idsTeste);
   }
 
   const fAtual = faixa(mes, 0);
@@ -90,10 +87,10 @@ function Gestao() {
   const fAno = faixa(mes, -12);
 
   const q = (key: string, ini: string, fim: string) =>
-    useQuery({
+    useConsultaIndicadores({
       queryKey: ["gestao-ped", key],
       enabled: !!isAdmin,
-      queryFn: () => buscaPedidos(ini, fim),
+      queryFn: ({ signal }, idsTeste) => buscaPedidos(ini, fim, signal, idsTeste),
     });
   const atual = q(fAtual.ref, fAtual.ini, fAtual.fim);
   const anterior = q(fAnt.ref, fAnt.ini, fAnt.fim);
@@ -135,25 +132,21 @@ function Gestao() {
     },
   });
 
-  const { data: itensMes } = useQuery({
-    queryKey: ["gestao-itens", mes],
+  const consultaItensMes = useConsultaIndicadores({
+    queryKey: ["gestao-itens", fAtual.ref],
     enabled: !!isAdmin,
-    queryFn: async () => {
-      try {
-        const { data, error } = await supabase
-          .from("pedido_itens")
-          .select("nome, quantidade, preco_unitario, pedidos!inner(created_at)")
+    queryFn: async ({ signal }, idsTeste) => {
+      const itens = await lerPaginas<any>((inicio, fim) =>
+        supabase.from("pedido_itens")
+          .select("id, pedido_id, nome, quantidade, preco_unitario, pedidos!inner(created_at)")
           .gte("pedidos.created_at", fAtual.ini)
           .lt("pedidos.created_at", fAtual.fim)
-          .limit(8000);
-        if (error) throw error;
-        return (data ?? []) as any[];
-      } catch {
-        return [];
-      }
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
+      return semRegistrosTeste(itens, (item) => item.pedido_id, idsTeste);
     },
   });
-
+  const { data: itensMes } = consultaItensMes;
   const { data: fichas } = useQuery({
     queryKey: ["gestao-fichas"],
     enabled: !!isAdmin,
@@ -391,6 +384,9 @@ function Gestao() {
     { grupo: "Gestão", rotulo: "Clientes", to: "/clientes", icone: Users },
     { grupo: "Gestão", rotulo: "Equipe", to: "/equipe", icone: Briefcase },
   ];
+
+  const indisponivel = [atual, anterior, anoPassado, consultaItensMes].find((q) => q.isError || q.isPending);
+  if (indisponivel) return <EstadoIndicadores erro={indisponivel.isError} tentarNovamente={indisponivel.refetch} />;
 
   let ultimoGrupo = "";
   return (

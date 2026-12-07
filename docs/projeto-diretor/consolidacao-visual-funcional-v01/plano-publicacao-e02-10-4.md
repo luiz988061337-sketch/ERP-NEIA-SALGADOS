@@ -4,6 +4,20 @@
 
 Base `b9f0007`, complemento sobre `cc8785a`, branch de trabalho `consolidacao-visual-funcional-v01`, 05/12/2026. Este plano substitui, para a janela da E02.10.4, a sequência provisória do [plano E02.8.A](plano-e02-8a-contratos-migrations.md). Nenhuma etapa abaixo foi executada em homologação ou produção. O complemento aprovado pelo proprietário em 05/12/2026 está incorporado (dez reservas, pedidos de teste, catálogo de 26 vínculos e separação de registros de teste). A revisão E02.10.5 acrescenta o encerramento do #1023 pela 0153, a RPC de IDs de teste da 0154 e o filtro dos indicadores de negócio.
 
+## Procedimento vigente da E02.10.7
+
+A janela depende de autorização expressa do proprietário, backup novo e prova de restauração. O [roteiro de homologação](../../../scripts/homologacao-e02-10-7/publicar.mjs) exige manifesto, commit completo com Git limpo, responsável identificado, endereço PostgreSQL direto do projeto, TLS com validação de identidade e executor `postgres`. A simulação valida as evidências locais e calcula o hash do roteiro. A execução pertence à janela autorizada.
+
+1. Fixar a revisão da branch oficial, confirmar o bloqueio do deploy automático e o alias existente, e suspender escritas concorrentes enquanto durar a janela.
+2. Exportar backup atualizado de homologação e restaurá-lo em cópia isolada. Conferir as 15 identidades, 11 reservas iniciais, três sessões de caixa, 14 eventos no ledger e zero lotes. O roteiro exporta `sqlProvaDoBackup` para gerar, na cópia, a prova JSON do estado inicial sem dados pessoais.
+3. Executar `preflight → 0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151 → 0152 → 0153 → 0154 → 0155 → marcar → reservas → regularizar → encerrar → catalogo → integridade`. Cada etapa confere o hash da 0145 e a relação exata de UUIDs. A operação e sua evidência entram na mesma transação. Guardar hash e saída de cada etapa.
+4. Para retomar, usar o mesmo manifesto, commit e responsável. Uma etapa já concluída com o mesmo hash devolve o registro. Se houver divergência, interromper e reconciliar o estado e a auditoria com o backup antes de avançar.
+5. Antes de associar o candidato ao alias, conferir `NEIA_AMBIENTE=homologacao`, `VITE_DEMO_PREVIEW=0` e os contratos atômicos de criação e financeiro do PDV no build. Testar histórico e extrato, indicadores durante falha, produção, cardápio e PDV. A carga mantém os canais desativados. Inventário e autorização comercial pertencem à etapa posterior.
+
+O manifesto JSON inclui `projeto`, `host`, `commit` completo, `janela` e `responsavel` como UUIDs, `inicio` em ISO 8601, a referência `autorizacao` e `etapas` na ordem acima. Incluir `backup` com `projeto`, `concluidoEm`, `manifestoArquivo` e `sha256`, `restauracao` com `projeto`, `resultado`, `concluidaEm`, `backupSha256`, `relatorioArquivo` e `sha256`, e `snapshot` com `arquivo`, `sha256`, `pedidos: 15`, `reservasAtivas: 11`, `sessoes: 3`, `ledger: 14` e `lotes: 0`. Os caminhos das evidências são absolutos. O hash do backup refere-se ao manifesto de exportação, que contém os hashes dos componentes exportados. A sessão usa `NEIA_PSQL`, `NEIA_PGPASSFILE` e `NEIA_PGSSLROOTCERT` definidos na janela.
+
+Após carga, marcações ou estornos, a reversão preserva migrations, dados e auditoria. Suspender entrada de pedidos e indicadores comerciais se for necessário retomar o build anterior no alias. Manter a autoridade do banco sobre criação, valores e estoque durante a reversão. Conferir o histórico e o extrato antes de retomar. Restauração ou compensação exige autorização própria.
+
 ## 1. Destino e barreiras
 
 | Item | Valor obrigatório |
@@ -13,7 +27,7 @@ Base `b9f0007`, complemento sobre `cc8785a`, branch de trabalho `consolidacao-vi
 | Supabase | `lflzlcqinarrcgncafol` |
 | Branch oficial | `resgate-visual-h01-h07-codex` |
 | Flags | `VITE_DEMO_PREVIEW=0`, `NEIA_AMBIENTE=homologacao` |
-| Produção | `ruioyioynwwwiqbjznoa` — proibida, somente leitura |
+| Produção | `ruioyioynwwwiqbjznoa` — acesso proibido nesta etapa |
 
 Toda escrita remota deve declarar `--project-ref lflzlcqinarrcgncafol` ou `NEIA_PROJETO_ALVO` e passar por `scripts/ambiente-seguro.mjs`. `supabase --linked`, `.env` e variáveis herdadas não são autoridade de destino. Divergência, produção ou dúvida bloqueiam antes de qualquer conexão.
 
@@ -44,6 +58,7 @@ Toda escrita remota deve declarar `--project-ref lflzlcqinarrcgncafol` ou `NEIA_
 | 8 | `0152_e02_10_4_registros_teste.sql` | Tabela e RPC de marcação auditável de pedidos de teste; helper para indicadores | `postgres` |
 | 9 | `0153_e02_10_5_encerramento_1023.sql` | Trilha, auditoria e RPC restrita de encerramento do #1023 sem lote/proveniência, com estorno oficial e sem movimento físico | `postgres` |
 | 10 | `0154_e02_10_5_pedidos_teste_ids.sql` | RPC `pedidos_teste_ids()` que expõe somente IDs de teste ao cliente, para o filtro dos indicadores | `postgres` |
+| 11 | 0155_e02_10_7_autoridade_comercial.sql | Catálogo, preço, lotes, canais, reservas e validação de venda no servidor | postgres |
 
 Cada arquivo já contém `BEGIN`/`COMMIT`, preflight e falha fechada. Aplicar um por vez, conferindo o marcador de sucesso e o estado logo após cada um. Não agrupar em um único comando e não pular etapas.
 
@@ -126,7 +141,7 @@ O #1023 é registro de teste declarado pelo proprietário, com produto real, res
 
 Por isso a 0153 cria uma via **separada e restrita**, sem ampliar a 0151:
 
-1. tabela imutável `encerramentos_teste_autorizados`, semeada somente com o #1023 e o valor de 85 centavos;
+1. tabela imutável `encerramentos_teste_autorizados`, semeada com os UUIDs exatos do pedido #1023 e da reserva, e o valor de 85 centavos;
 2. tabela de trilha `encerramentos_teste_reserva`, uma linha por pedido, com motivo, evidência, responsável, valores e chave idempotente;
 3. RPC `encerrar_pedido_teste_reserva_sem_proveniencia(pedido_id, motivo, evidencia, chave)`, restrita a `admin`, que exige: pedido marcado na 0152, whitelist ativa, valor idêntico ao autorizado, estado `recebido`/`pronto`/`entregue` e `pago`, uma única reserva ativa com produto, sem lote, sem proveniência, sem consumo, sem movimento físico de consumo e pagamento líquido igual ao total;
 4. estorno integral pela RPC oficial `estornar_pagamento_pedido`, com chave idempotente, sem transação externa;
@@ -142,7 +157,7 @@ Reversão: `scripts/homologacao-pg17/reverter-0153-encerramento-1023.sql` remove
 
 A 0154 cria `public.pedidos_teste_ids()` (`SECURITY DEFINER`), que devolve **somente os IDs** dos pedidos marcados na 0152. A tabela `registros_teste` continua sem leitura pelo cliente, com RLS sem políticas e privilégios revogados.
 
-O cliente centraliza a regra em `src/lib/registros-teste.ts` (cache de 60 s, falha aberta se a RPC ainda não existir) e aplica o filtro nos indicadores de negócio:
+O cliente aguarda a classificação e exibe indisponibilidade com nova tentativa em caso de falha. Uma mudança na lista altera a chave das consultas dependentes.
 
 | Área | Tratamento |
 | --- | --- |
@@ -228,7 +243,7 @@ Os 7 kits promocionais permanecem inativos até decisão específica. Nenhum dos
 | 0151 | `scripts/homologacao-pg17/reverter-0151-reconciliacao-reservas.sql`; bloqueia se houver trilha |
 | 0152 | `scripts/homologacao-pg17/reverter-0152-registros-teste.sql`; bloqueia se houver pedido marcado — preservar a trilha de teste |
 | 0153 | `scripts/homologacao-pg17/reverter-0153-encerramento-1023.sql`; bloqueia se houver trilha — preservar o encerramento |
-| 0154 | Remover a RPC `pedidos_teste_ids()` antes da 0152, na ordem inversa; o cliente já opera em falha aberta |
+| 0154 | Reversão somente após verificar as dependências e o registro da janela. Sem a classificação, os indicadores ficam indisponíveis. |
 | 0150–0146 | Reversões documentadas no cabeçalho de cada migration; remover RPCs/tabelas na ordem inversa, com `RESTRICT` |
 | 0129 | `scripts/homologacao-pg17/reverter-0129-vinculos-e02-10-4.sql`; bloqueia se houver vínculo, projeção ou dependente |
 
@@ -237,7 +252,7 @@ Os dois roteiros foram ensaiados no clone com `ROLLBACK`. A reversão da 0151 ex
 ### 10.2 Depois de dados
 
 1. **Nunca apagar histórico.** Se a 0151 já reconciliou reservas, preservar a trilha e reverter a aplicação; uma compensação que devolva a reserva a `ativa` exige nova decisão, nova evidência e novo registro auditável.
-2. Se a 0152 já marcou pedidos, não dropar a tabela de registros de teste: preservar a marcação e reverter a aplicação; os indicadores voltam a considerar os pedidos de teste até nova marcação.
+2. Se a 0152 já marcou pedidos, não dropar a tabela de registros de teste: preservar a marcação e reverter a aplicação; manter os indicadores comerciais indisponíveis até comprovar o filtro.
 3. Se a carga comercial já ocorreu, não dropar as tabelas com dados. Reverter a aplicação e manter o contrato aditivo; uma limpeza exige inventário do que foi gravado e autorização específica.
 4. Se a 0129 já tem vínculos, não dropar a tabela. Preservar vínculos e projeções; a remoção exige compensação documentada.
 5. Restaurar o backup somente como último recurso, com autorização expressa, pois descarta escritas posteriores.

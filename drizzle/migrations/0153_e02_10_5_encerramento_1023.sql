@@ -58,7 +58,8 @@ $$;
 -- Autorização explícita e única. A migration semeia somente o #1023, com o
 -- valor de teste conferido. Nenhum cliente lê ou escreve esta tabela.
 CREATE TABLE IF NOT EXISTS public.encerramentos_teste_autorizados (
-  numero integer PRIMARY KEY,
+  pedido_id uuid PRIMARY KEY,
+  reserva_id uuid NOT NULL UNIQUE,
   total_centavos bigint NOT NULL CHECK (total_centavos > 0),
   motivo text NOT NULL CHECK (btrim(motivo) <> ''),
   ativo boolean NOT NULL DEFAULT true,
@@ -68,13 +69,14 @@ CREATE TABLE IF NOT EXISTS public.encerramentos_teste_autorizados (
 COMMENT ON TABLE public.encerramentos_teste_autorizados IS
   'E02.10.5: whitelist imutável de pedidos de teste autorizados a usar o encerramento específico de reserva com produto e sem proveniência.';
 
-INSERT INTO public.encerramentos_teste_autorizados (numero, total_centavos, motivo)
+INSERT INTO public.encerramentos_teste_autorizados (pedido_id, reserva_id, total_centavos, motivo)
 VALUES (
-  1023,
+  '0c54230e-93a4-49d2-ae16-d820293ce035',
+  'a2a36054-68ad-4508-9e5c-2276da7e2988',
   85,
   'Pedido de teste declarado pelo proprietário em 05/12/2026; pagamento de R$ 0,85, reserva com produto e sem lote/proveniência, sem consumo físico.'
 )
-ON CONFLICT (numero) DO NOTHING;
+ON CONFLICT (pedido_id) DO NOTHING;
 
 ALTER TABLE public.encerramentos_teste_autorizados ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.encerramentos_teste_autorizados
@@ -145,7 +147,13 @@ BEGIN
     RETURN jsonb_build_object('status', 'dados_invalidos');
   END IF;
 
-  -- Idempotência por chave e por pedido.
+  PERFORM pg_advisory_xact_lock(hashtextextended('0153:' || p_chave_idempotencia::text, 0));
+  SELECT * INTO v_ped FROM public.pedidos WHERE id = p_pedido_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'pedido_inexistente');
+  END IF;
+
+  -- Idempotência por chave e por pedido, após aguardar um encerramento concorrente.
   SELECT * INTO v_existente
     FROM public.encerramentos_teste_reserva
    WHERE chave_idempotencia = p_chave_idempotencia;
@@ -171,10 +179,6 @@ BEGIN
     );
   END IF;
 
-  SELECT * INTO v_ped FROM public.pedidos WHERE id = p_pedido_id FOR UPDATE;
-  IF NOT FOUND THEN
-    RETURN jsonb_build_object('status', 'pedido_inexistente');
-  END IF;
 
   -- O pedido precisa ser registro de teste pela 0152 e estar na whitelist.
   IF NOT public.pedido_e_registro_teste(p_pedido_id) THEN
@@ -182,7 +186,7 @@ BEGIN
   END IF;
   SELECT * INTO v_aut
     FROM public.encerramentos_teste_autorizados
-   WHERE numero = v_ped.numero AND ativo;
+   WHERE pedido_id = v_ped.id AND ativo;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'pedido_nao_autorizado', 'numero', v_ped.numero);
   END IF;
@@ -210,8 +214,11 @@ BEGIN
   END IF;
   SELECT * INTO v_res
     FROM public.reservas_estoque
-   WHERE pedido_id = v_ped.id AND status = 'ativa'
+   WHERE id = v_aut.reserva_id AND pedido_id = v_ped.id AND status = 'ativa'
    FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'reserva_nao_autorizada');
+  END IF;
   IF v_res.produto_id IS NULL THEN
     RETURN jsonb_build_object('status', 'reserva_invalida', 'motivo', 'sem_produto');
   END IF;

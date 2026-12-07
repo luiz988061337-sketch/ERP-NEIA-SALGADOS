@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
+import { gravarPrecosCategoria } from "@/lib/catalogo-comercial-admin";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import {
   ClipboardList,
   Layers,
@@ -101,9 +104,14 @@ function paraRascunho(configuracao: ConfiguracaoModalidades): RascunhoPrecos {
   };
 }
 
-export function ModalidadesComerciaisAdmin() {
+export function ModalidadesComerciaisAdmin({ demo = false }: { demo?: boolean }) {
+  const cliente = useQueryClient();
+  const catalogo = useCatalogoComercialBanco("cadastro", !demo);
+  useEffect(() => {
+    if (!demo && catalogo.pronto) setRascunho(paraRascunho(catalogo.configuracaoModalidades));
+  }, [demo, catalogo.pronto, catalogo.configuracaoModalidades]);
   const [rascunho, setRascunho] = useState<RascunhoPrecos>(() =>
-    paraRascunho(carregarConfiguracaoModalidades()),
+    paraRascunho(demo ? carregarConfiguracaoModalidades() : catalogo.configuracaoModalidades),
   );
   const [mensagem, setMensagem] = useState("");
 
@@ -119,7 +127,8 @@ export function ModalidadesComerciaisAdmin() {
     setMensagem("");
   }
 
-  function salvar() {
+  async function salvar() {
+    if (!demo && !catalogo.pronto) return;
     const grupo = (valores: Record<CategoriaSaborEstoque, string>) =>
       Object.fromEntries(
         categoriasSaboresEstoque.map((categoria) => [
@@ -127,12 +136,21 @@ export function ModalidadesComerciaisAdmin() {
           precoPositivo(valores[categoria.id].replace(",", ".")),
         ]),
       ) as ConfiguracaoModalidades[keyof ConfiguracaoModalidades];
-    salvarConfiguracaoModalidades({
+    const configuracao = {
       monteCombo: grupo(rascunho.monteCombo),
       vendaSabor50: grupo(rascunho.vendaSabor50),
       congelados: grupo(rascunho.congelados),
-    });
-    setMensagem("Configuração comercial salva neste navegador. Nenhum preço remoto foi alterado.");
+    };
+    try {
+      if (demo) salvarConfiguracaoModalidades(configuracao);
+      else {
+        await gravarPrecosCategoria(configuracao);
+        await cliente.invalidateQueries({ queryKey: ["catalogo-comercial-banco"] });
+      }
+      setMensagem("Preços salvos.");
+    } catch {
+      setMensagem("O cadastro recusou a gravação dos preços.");
+    }
   }
 
   const grupos = [

@@ -1,3 +1,5 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { ErroAcessoPainel } from "@/components/admin/acesso-painel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -9,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRoles, useSession } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { PaginacaoClientes } from "@/components/admin/crm-resumo";
 import { CabecalhoVisual, IndicadorVisual, PainelVisual } from "@/components/admin/visual-v01";
 import "@/components/comercial-preview/comercial.css";
@@ -804,19 +806,19 @@ type RankMetrica = "faturamento" | "pedidos" | "ticket";
 function RankingClientes({ nomes }: { nomes: Map<string, string> }) {
   const [periodo, setPeriodo] = useState<RankPeriodo>("30");
   const [metrica, setMetrica] = useState<RankMetrica>("faturamento");
-  const { data, isLoading } = useQuery({
+  const consultaRanking = useConsultaIndicadores({
     queryKey: ["ranking-clientes", periodo],
-    queryFn: async () => {
+    queryFn: async ({ signal }, idsTeste) => {
       const dias = periodo === "ano" ? 365 : Number(periodo);
       const corte = new Date(Date.now() - dias * 86400000).toISOString();
-      const { data, error } = await supabase
+      const data = await lerPaginas<any>((inicio, fim) =>
+        supabase
         .from("pedidos")
         .select("id, telefone, total, created_at, status")
         .gte("created_at", corte)
         .neq("status", "cancelado")
-        .limit(2000);
-      if (error) throw error;
-      const idsTeste = await carregarPedidosTeste();
+        .order("id").range(inicio, fim).abortSignal(signal),
+      );
       const pedidosNegocio = semRegistrosTeste(
         (data ?? []) as any[],
         (pedido) => pedido.id,
@@ -840,6 +842,7 @@ function RankingClientes({ nomes }: { nomes: Map<string, string> }) {
       }));
     },
   });
+  const { data, isLoading } = consultaRanking;
   const lista = useMemo(() => {
     const arr = [...(data ?? [])];
     if (metrica === "pedidos") arr.sort((a, b) => b.qtd - a.qtd || b.total - a.total);
@@ -847,6 +850,7 @@ function RankingClientes({ nomes }: { nomes: Map<string, string> }) {
     else arr.sort((a, b) => b.total - a.total);
     return arr.slice(0, 10);
   }, [data, metrica]);
+  if (!data) return <EstadoIndicadores erro={consultaRanking.isError} tentarNovamente={consultaRanking.refetch} />;
   return (
     <section
       className="mt-4 rounded-xl border border-border bg-card p-4"

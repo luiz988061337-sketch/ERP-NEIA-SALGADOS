@@ -1,3 +1,5 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useRoles, useSession } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { Megaphone } from "lucide-react";
 import { ErroAcessoPainel } from "@/components/admin/acesso-painel";
 import { PainelCampanhas } from "@/components/admin/campanhas-painel";
@@ -436,24 +438,18 @@ function DesempenhoCampanhas() {
       }
     },
   });
-  const { data: pedidosOrigem } = useQuery({
+  const consultaOrigem = useConsultaIndicadores({
     queryKey: ["pedidos-origem"],
-    queryFn: async () => {
-      try {
-        const [{ data, error }, idsTeste] = await Promise.all([
-          supabase
-            .from("pedidos")
-            .select("id, campanha_origem, total, status")
-            .neq("campanha_origem", "")
-            .neq("status", "cancelado")
-            .limit(2000),
-          carregarPedidosTeste(),
-        ]);
-        if (error) throw error;
-        return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
-      } catch {
-        return [];
-      }
+    queryFn: async ({ signal }, idsTeste) => {
+      const data = await lerPaginas<any>((inicio, fim) =>
+      supabase
+          .from("pedidos")
+          .select("id, campanha_origem, total, status")
+          .neq("campanha_origem", "")
+          .neq("status", "cancelado")
+          .order("id").range(inicio, fim).abortSignal(signal),
+    );
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
   const { data: cliques } = useQuery({
@@ -471,6 +467,8 @@ function DesempenhoCampanhas() {
     },
   });
   if (!camps?.length) return null;
+  const pedidosOrigem = consultaOrigem.data;
+  if (!pedidosOrigem) return <EstadoIndicadores erro={consultaOrigem.isError} tentarNovamente={consultaOrigem.refetch} />;
   return (
     <div className="mt-4 space-y-2 rounded-xl border border-border bg-card p-5">
       <h2 className="font-display text-xl">Histórico e desempenho</h2>
@@ -577,23 +575,22 @@ function RecuperacaoCarrinho() {
       }
     },
   });
-  const { data: pedidosRecentes } = useQuery({
+  const consultaRecentes = useConsultaIndicadores({
     queryKey: ["pedidos-recentes-tel"],
-    queryFn: async () => {
+    queryFn: async ({ signal }, idsTeste) => {
       const corte = new Date(Date.now() - 7 * 86400000).toISOString();
-      const [{ data, error }, idsTeste] = await Promise.all([
+      const data = await lerPaginas<any>((inicio, fim) =>
         supabase
           .from("pedidos")
           .select("id, telefone, created_at, status")
           .gte("created_at", corte)
           .neq("status", "cancelado")
-          .limit(2000),
-        carregarPedidosTeste(),
-      ]);
-      if (error) throw error;
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
       return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
+  const { data: pedidosRecentes } = consultaRecentes;
   const { data: optOut } = useQuery({
     queryKey: ["crm-optout-rec"],
     queryFn: async () => {
@@ -637,6 +634,7 @@ function RecuperacaoCarrinho() {
     return out.slice(0, 20);
   }, [eventos, pedidosRecentes, optOut]);
 
+  if (!pedidosRecentes) return <EstadoIndicadores erro={consultaRecentes.isError} tentarNovamente={consultaRecentes.refetch} />;
   if (!lista.length) return null;
   return (
     <div className="mt-4 space-y-2 rounded-xl border border-border bg-card p-5">

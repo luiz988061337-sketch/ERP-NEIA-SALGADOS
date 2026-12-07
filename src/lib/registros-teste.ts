@@ -1,54 +1,81 @@
-// E02.10.5 - exclusão dos registros de teste nos indicadores de negócio.
-//
-// A tabela `registros_teste` não é legível pelo cliente (RLS sem políticas e
-// privilégios revogados). A RPC `pedidos_teste_ids()` devolve apenas os IDs
-// marcados como teste. Este módulo concentra a leitura e o filtro para que
-// todos os indicadores de negócio usem a mesma regra, sem tocar no ledger
-// financeiro nem no extrato de caixa.
-import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import {
+  useQuery,
+  type QueryFunctionContext,
+  type QueryKey,
+} from "@tanstack/react-query";
+import { useSession } from "@/lib/session";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 
-const TTL_MS = 60_000;
-const CHAVE_QUERY = ["pedidos-teste-ids"] as const;
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
-let cache: { ids: Set<string>; expiraEm: number } | null = null;
-
-export async function carregarPedidosTeste(): Promise<Set<string>> {
-  if (cache && cache.expiraEm > Date.now()) return cache.ids;
-  const { data, error } = await supabase.rpc("pedidos_teste_ids");
-  // Falha aberta: se a função ainda não existir no ambiente, os indicadores
-  // continuam operando com os dados disponíveis. Após a janela de publicação
-  // a função existe e o filtro passa a valer.
-  if (error) return new Set<string>();
-  const ids = Array.isArray(data) ? data.map((id) => String(id)) : [];
-  const conjunto = new Set(ids);
-  cache = { ids: conjunto, expiraEm: Date.now() + TTL_MS };
-  return conjunto;
+async function consultarIdsTeste(signal: AbortSignal): Promise<string[]> {
+  const { data, error } = await supabase.rpc("pedidos_teste_ids").abortSignal(signal);
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data) || !data.every((id) => typeof id === "string" && UUID.test(id))) {
+    throw new Error("A classificação dos pedidos está indisponível.");
+  }
+  return data;
 }
 
-export function usePedidosTeste() {
-  return useQuery({
-    queryKey: CHAVE_QUERY,
-    queryFn: carregarPedidosTeste,
-    staleTime: TTL_MS,
+export function usePedidosTeste(ativo = true) {
+  const { user } = useSession();
+  const consulta = useQuery({
+    queryKey: ["pedidos-teste-ids", user?.id],
+    enabled: ativo && !!user,
+    queryFn: ({ signal }) => consultarIdsTeste(signal),
+    staleTime: 0,
+    refetchInterval: 30_000,
+    refetchOnReconnect: "always",
   });
+  const ids = consulta.isSuccess ? consulta.data : undefined;
+  const conjunto = useMemo(() => ids ? new Set(ids) : undefined, [ids]);
+  return {
+    ...consulta,
+    data: conjunto,
+    revisao: ids,
+    usuarioId: user?.id,
+  };
+}
+
+export function useConsultaIndicadores<T>({
+  queryKey, enabled = true, refetchInterval, queryFn,
+}: {
+  queryKey: QueryKey;
+  enabled?: boolean;
+  refetchInterval?: number;
+  queryFn: (contexto: QueryFunctionContext, ids: ReadonlySet<string>) => Promise<T>;
+}) {
+  const filtro = usePedidosTeste(enabled);
+  const consulta = useQuery<T>({
+    queryKey: [...queryKey, filtro.usuarioId, filtro.revisao],
+    enabled: enabled && filtro.data !== undefined,
+    refetchInterval: refetchInterval ?? false,
+    queryFn: (contexto) => {
+      if (!filtro.data) throw new Error("A classificação dos pedidos está indisponível.");
+      return queryFn(contexto, filtro.data);
+    },
+  });
+  return {
+    ...consulta,
+    data: filtro.data && consulta.isSuccess ? consulta.data : undefined,
+    isError: filtro.isError || consulta.isError,
+    isPending: !filtro.isError && (!filtro.data || consulta.isPending),
+    refetch: () => filtro.isError ? filtro.refetch() : consulta.refetch(),
+  };
 }
 
 export function semRegistrosTeste<T>(
   linhas: readonly T[],
   obterId: (linha: T) => string | null | undefined,
-  idsTeste: ReadonlySet<string> | null | undefined,
+  idsTeste: ReadonlySet<string>,
 ): T[] {
-  if (!idsTeste || idsTeste.size === 0) return [...linhas];
-  return linhas.filter((linha) => {
-    const id = obterId(linha);
-    return !id || !idsTeste.has(id);
-  });
+  return linhas.filter((linha) => !pedidoDeTeste(obterId(linha), idsTeste));
 }
 
 export function pedidoDeTeste(
   id: string | null | undefined,
-  idsTeste: ReadonlySet<string> | null | undefined,
+  idsTeste: ReadonlySet<string>,
 ): boolean {
-  return Boolean(id && idsTeste && idsTeste.has(id));
+  return id != null && idsTeste.has(id);
 }

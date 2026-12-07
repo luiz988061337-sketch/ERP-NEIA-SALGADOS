@@ -1,3 +1,5 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { AdminTopbar } from "@/components/admin/admin-topbar";
 import { EmptyState } from "@/components/admin/ui-admin";
 import { CabecalhoVisual } from "@/components/admin/visual-v01";
@@ -53,11 +55,11 @@ function Contador() {
   const ini = fx.ini;
   const fim = fx.fim;
 
-  const { data: pedidos } = useQuery({
+  const consultaPedidos = useConsultaIndicadores({
     queryKey: ["cont-pedidos", mes],
     enabled: !!permitido,
-    queryFn: async () => {
-      const [{ data, error }, idsTeste] = await Promise.all([
+    queryFn: async ({ signal }, idsTeste) => {
+      const data = await lerPaginas<any>((inicio, fim) =>
         supabase
           .from("pedidos")
           .select(
@@ -66,14 +68,13 @@ function Contador() {
           .gte("created_at", ini)
           .lt("created_at", fim)
           .order("created_at", { ascending: false })
-          .limit(2000),
-        carregarPedidosTeste(),
-      ]);
-      if (error) throw error;
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
       return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
 
+  const { data: pedidos } = consultaPedidos;
   const { data: docs } = useQuery({
     queryKey: ["cont-docs", mes],
     enabled: !!permitido,
@@ -319,6 +320,7 @@ function Contador() {
     );
   }
 
+  if (!pedidos) return <EstadoIndicadores erro={consultaPedidos.isError} tentarNovamente={consultaPedidos.refetch} />;
   const travado = fech?.status === "fechado";
 
   return (

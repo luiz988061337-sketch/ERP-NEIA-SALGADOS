@@ -1,3 +1,4 @@
+import { consultarCatalogoComercial } from "@/lib/catalogo-comercial-banco";
 import { categoriaTemAssadoComercial } from "@/lib/prazo-pedido";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -52,7 +53,7 @@ import { registrarEventoCarrinho } from "@/lib/inteligencia";
 import { gerarPix } from "@/lib/pix";
 import { QrPixLocal } from "@/components/qr-pix-local";
 import { mensagemDeErro } from "@/lib/erros";
-import { precoFinal, type TipoVenda } from "@/lib/catalog";
+import { type TipoVenda } from "@/lib/catalog";
 import {
   geocodificarEndereco,
   geocodificarCompleto,
@@ -1067,10 +1068,10 @@ function Checkout() {
     }
     setEnviando(true);
     try {
-      // Revalida preços no backend: busca produtos vinculados e ignora preço do navegador.
-      // Combos: a autoridade é `categorias.combo_preco_unit` (não a constante do
-      // frontend nem a média dos componentes). A composição precisa fechar e
-      // todos os componentes precisam pertencer à MESMA categoria.
+      const catalogo = await consultarCatalogoComercial("checkout");
+      if (!catalogo.reserva_controlada) throw new Error("Vendas indisponíveis no momento.");
+      const produtoComercial = new Map(catalogo.produtos.map((produto) => [produto.produto_id, produto]));
+      // Metadados para as regras de quantidade e prazo existentes.
       const ids = [
         ...new Set(
           items
@@ -1078,7 +1079,6 @@ function Checkout() {
             .filter((v): v is string => !!v),
         ),
       ];
-      let mapaPrecos = new Map<string, number>();
       let mapaProdutos = new Map<
         string,
         { categoria_id: string | null; tipo_venda: string | null; unidade_medida: string | null }
@@ -1089,7 +1089,6 @@ function Checkout() {
           .select("id, categoria_id, preco, preco_promocional, tipo_venda, unidade_medida")
           .in("id", ids);
         if (errProds) throw errProds;
-        mapaPrecos = new Map((prods ?? []).map((p: any) => [p.id, Number(precoFinal(p as any))]));
         mapaProdutos = new Map(
           (prods ?? []).map((p: any) => [
             p.id,
@@ -1109,19 +1108,13 @@ function Checkout() {
             .filter((v): v is string => !!v),
         ),
       ];
-      let mapaCombo = new Map<string, number>();
       let mapaSlugCategoria = new Map<string, string>();
       if (categoriaIds.length > 0) {
         const { data: cats, error: errCats } = await supabase
           .from("categorias")
-          .select("id, combo_preco_unit, slug")
+          .select("id, slug")
           .in("id", categoriaIds);
         if (errCats) throw errCats;
-        mapaCombo = new Map(
-          (cats ?? [])
-            .filter((c: any) => c.combo_preco_unit != null)
-            .map((c: any) => [c.id, Number(c.combo_preco_unit)]),
-        );
         mapaSlugCategoria = new Map(
           (cats ?? []).map((c: any) => [c.id, String(c.slug ?? "")]),
         );
@@ -1129,44 +1122,32 @@ function Checkout() {
 
       let subtotalValidado = 0;
       const itensValidados = items.map((i) => {
-        let precoReal: number | null;
-        // E02.7: falha segura — venda avulsa de salgados preparados (incluindo
-        // legados sem vínculo/composição) é proibida. Só combo montado (composição)
-        // e combo pronto (fixo) podem gerar item comercial.
-        if (!i.produtoId && !(i.componentes?.length)) {
-          throw new Error(
-            `"${i.nome}": salgados preparados exigem combo montado com composição ou combo pronto. Venda avulsa descontinuada.`,
-          );
-        }
-        if (i.produtoId) {
-          precoReal = mapaPrecos.get(i.produtoId) ?? null;
+        let precoReal: number | null = null;
+        let modalidade: "sabor-50" | "monte-combo" | "bebida" | undefined;
+        if (i.comboChave) {
+          const combo = catalogo.combos.find((item) => item.chave === i.comboChave && item.composicao === "fixa");
+          if (combo && combo.quantidade_base === i.baseCombo && i.quantidade % combo.quantidade_base === 0) {
+            precoReal = (combo.preco_base_centavos - (combo.desconto_centavos ?? 0)) / (100 * combo.quantidade_base);
+          }
+        } else if (i.produtoId) {
+          const produto = produtoComercial.get(i.produtoId);
+          if (produto?.liberado && (produto.disponivel ?? 0) >= i.quantidade) {
+            const bebida = produto.bebida_chave !== null;
+            modalidade = bebida ? "bebida" : "sabor-50";
+            precoReal = bebida ? (produto.preco_bebida_centavos ?? 0) / 100
+              : produto.venda_sabor_50 ? (produto.preco_sabor_50_centavos ?? 0) / 5000 : null;
+          }
         } else if (i.componentes?.length) {
-          const soma = i.componentes.reduce((s, c) => s + c.quantidade, 0);
-          if (soma !== i.quantidade) {
-            throw new Error(`"${i.nome}": composição do combo não fecha com a quantidade.`);
+          const partes = i.componentes.map((parte) => produtoComercial.get(parte.produtoId));
+          if (partes.every((p) => p?.liberado && p.monte_combo && p.categoria === partes[0]?.categoria) &&
+              i.componentes.reduce((soma, parte) => soma + parte.quantidade, 0) === i.quantidade) {
+            modalidade = "monte-combo";
+            precoReal = (partes[0]?.preco_monte_50_centavos ?? 0) / 5000;
           }
-          const categorias = new Set(
-            i.componentes
-              .map((c) => mapaProdutos.get(c.produtoId)?.categoria_id)
-              .filter((v): v is string => !!v),
-          );
-          if (categorias.size !== 1) {
-            throw new Error(`"${i.nome}": componentes de categorias diferentes.`);
-          }
-          const catId = [...categorias][0]!;
-          precoReal = mapaCombo.get(catId) ?? null;
-          if (precoReal == null) {
-            throw new Error(
-              `"${i.nome}": preço do combo não configurado no servidor. Tente novamente após o administrador configurar.`,
-            );
-          }
-        } else {
-          // Carrinho antigo, sem composição estruturada. Mantém o preço exibido
-          // apenas para o caminho legado; a via atômica falha fechada.
-          precoReal = i.preco;
         }
-        if (precoReal == null || Number.isNaN(precoReal))
-          throw new Error(`Produto ${i.nome} indisponível no momento.`);
+        if (!precoReal || Math.abs(precoReal - i.preco) > 0.000001) {
+          throw new Error("Preço ou disponibilidade mudou para " + i.nome + ". Atualize o carrinho.");
+        }
 
         // REGRA AUTORITATIVA: vem do cadastro no banco (tipo_venda +
         // unidade_medida, com slug da categoria como fallback), nunca da flag
@@ -1194,7 +1175,7 @@ function Checkout() {
           throw new Error(`"${i.nome}": ${mensagemQuantidadeInvalida(regra)}`);
         }
         subtotalValidado += precoReal * i.quantidade;
-        return { ...i, preco: precoReal };
+        return { ...i, preco: precoReal, modalidade };
       });
       const isRetirada = tipoEntrega === "retirada";
       const taxaEntregaBase = taxaEntregaDoPedido({
@@ -1298,13 +1279,19 @@ function Checkout() {
           pedidoId: chaveRef.current,
           canal: "checkout",
           dados: insertBody as Record<string, unknown>,
-          itens: itensValidados.map((i) => ({
+          itens: itensValidados.map((i) => i.comboChave && i.baseCombo ? {
+            kitChave: i.comboChave,
+            quantidade: i.quantidade / i.baseCombo,
+            preco: i.preco * i.baseCombo,
+          } : {
             produtoId: i.produtoId ?? undefined,
             nome: i.nome,
             quantidade: i.quantidade,
             observacao: i.observacao ?? undefined,
+            modalidade: i.modalidade,
+            preco: i.preco,
             componentes: i.componentes,
-          })),
+          }),
         });
         if (decisao.modo === "erro") {
           toast.error(decisao.mensagem);

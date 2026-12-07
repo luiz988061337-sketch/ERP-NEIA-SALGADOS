@@ -1,3 +1,5 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +17,7 @@ import { DarkTable, DarkTableRow } from "@/components/admin/erp-ui";
 import { brl } from "@/lib/format";
 import { faixaCompetencia, hojeSP } from "@/lib/competencia";
 import { logAdmin } from "@/lib/operacao";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { useRoles, useSession } from "@/lib/session";
 
 export const Route = createFileRoute("/equipe")({
@@ -113,11 +115,11 @@ function Equipe() {
     },
   });
 
-  const { data: entregasAcerto } = useQuery({
+  const consultaAcerto = useConsultaIndicadores({
     queryKey: ["eq-acerto", acertoIni, acertoFim, acertoMoto],
     enabled: !!staff && !!acertoMoto,
-    queryFn: async () => {
-      const [{ data, error }, idsTeste] = await Promise.all([
+    queryFn: async ({ signal }, idsTeste) => {
+      const data = await lerPaginas<any>((inicio, fim) =>
         supabase
           .from("pedidos")
           .select("id, numero, total, taxa_motoboy, status, created_at")
@@ -125,13 +127,13 @@ function Equipe() {
           .eq("motoboy_id", acertoMoto)
           .gte("created_at", `${acertoIni}T00:00:00`)
           .lte("created_at", `${acertoFim}T23:59:59`)
-          .limit(1000),
-        carregarPedidosTeste(),
-      ]);
-      if (error) throw error;
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
       return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
+
+  const { data: entregasAcerto } = consultaAcerto;
 
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["eq-funcs"] });
@@ -278,7 +280,7 @@ function Equipe() {
   }
 
   async function fecharAcerto() {
-    if (!acertoMoto) return;
+    if (!acertoMoto || !entregasAcerto) return;
     const func = (funcs ?? []).find((f: any) => f.user_id === acertoMoto);
     const idsVales = (vales ?? [])
       .filter((v: any) => !v.descontado && (!func || v.funcionario_id === func.id))
@@ -755,7 +757,7 @@ function Equipe() {
                   />
                 </div>
               </div>
-              {acertoMoto ? (
+              {acertoMoto && !entregasAcerto ? <EstadoIndicadores erro={consultaAcerto.isError} tentarNovamente={consultaAcerto.refetch} /> : acertoMoto ? (
                 <div className="mt-2 text-sm">
                   <p>
                     {(entregasAcerto ?? []).length} entrega(s) • taxas {brl(acertoTaxas)} − vales{" "}

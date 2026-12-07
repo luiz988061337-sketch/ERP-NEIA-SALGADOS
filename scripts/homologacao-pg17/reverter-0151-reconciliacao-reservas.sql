@@ -19,6 +19,7 @@ $$;
 
 DROP FUNCTION IF EXISTS public.reconciliar_reserva_historica(uuid, text, uuid, text);
 DROP TABLE IF EXISTS public.reconciliacao_reservas_historicas;
+DROP TABLE IF EXISTS public.reconciliacao_reservas_autorizadas;
 
 COMMIT;
 \echo REVERSAO_0151_RECONCILIACAO_OK

@@ -1,3 +1,4 @@
+import { projetarProdutosComerciais, useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ import bolinhaFoto from "@/routes/preview/fotos/bolinha-queijo-1.jpg";
 import croqueteFoto from "@/routes/preview/fotos/croquete-1.jpg";
 import kibeFoto from "@/routes/preview/fotos/kibe-1.jpg";
 import mixFoto from "@/routes/preview/fotos/mix-neia.jpg";
-import { sugestoesPorCoocorrencia, useTodosItens } from "@/lib/inteligencia";
+import { useSugestoesCarrinho } from "@/lib/inteligencia";
 import { prazosAtendimento, useLojaConfig } from "@/lib/loja";
 import { cn } from "@/lib/utils";
 
@@ -161,8 +162,12 @@ function Carrinho() {
   }
 
   const sugAtivas = settings?.sugestoes_ativas ?? true;
-  const { data: todosItens } = useTodosItens(sugAtivas && items.length > 0);
-  const { data: produtos } = useProdutos();
+  const produtosCarrinho = [...new Set(items.flatMap((item) => item.produtoId ? [item.produtoId] : []))].sort();
+  const consultaSugestoes = useSugestoesCarrinho(produtosCarrinho, sugAtivas);
+  const sugestoesIds = consultaSugestoes.isSuccess ? consultaSugestoes.data : undefined;
+  const { data: produtosVisuais } = useProdutos();
+  const catalogo = useCatalogoComercialBanco("checkout");
+  const produtos = useMemo(() => projetarProdutosComerciais(produtosVisuais, catalogo), [produtosVisuais, catalogo.produtos]);
 const { data: categorias } = useCategorias();
   useEffect(() => {
     if (!produtos || produtos.length === 0 || items.length === 0) return;
@@ -192,14 +197,12 @@ const { data: categorias } = useCategorias();
 
   const sugestoes = useMemo(() => {
     if (!sugAtivas || items.length === 0) return [];
-    const excluir = new Set(items.map((i) => i.produtoId ?? i.id));
-    const top = sugestoesPorCoocorrencia(items, todosItens ?? [], excluir, 4);
     const porId = new Map((produtos ?? []).map((p) => [p.id, p]));
-    return top
-      .map((s) => porId.get(s.produto_id))
+    return (sugestoesIds ?? [])
+      .map((id) => porId.get(id))
       .filter((p): p is NonNullable<typeof p> => !!p && p.disponivel && p.estoque > 0)
       .slice(0, 3);
-  }, [sugAtivas, items, todosItens, produtos]);
+  }, [sugAtivas, items, sugestoesIds, produtos]);
 
   const slugCategoria = useMemo(
     () => new Map((categorias ?? []).map((c) => [c.id, c.slug])),

@@ -19,27 +19,16 @@ import {
   type EventoPagamentoPedidoCaixa,
   type PedidoRecebidoCaixa,
 } from "@/lib/financeiro";
-import { carregarPedidosTeste, pedidoDeTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, usePedidosTeste, pedidoDeTeste, semRegistrosTeste } from "@/lib/registros-teste";
 
-type Pagina<T> = { data: T[] | null; error: { message: string } | null };
-export async function lerDashboard<T>(
-  consultar: (inicio: number, fim: number) => PromiseLike<Pagina<T>>,
-) {
-  const linhas: T[] = [];
-  const tamanho = 200;
-  for (let inicio = 0; ; inicio += tamanho) {
-    const { data, error } = await consultar(inicio, inicio + tamanho - 1);
-    if (error) throw new Error(error.message);
-    linhas.push(...(data ?? []));
-    if (!data || data.length < tamanho) return linhas;
-  }
-}
+import { lerPaginas as lerDashboard } from "@/lib/paginar-consulta";
+export { lerDashboard };
 
 const COL_PEDIDOS =
   "id,numero,cliente_nome,status,total,subtotal,desconto,created_at,tipo_entrega,taxa_entrega,atrasado,agendado_para,aceito_em_atendente,aceito_em,preparo_em,pronto_em,saiu_em,rota_id,entregue_em,pedido_itens(produto_id,nome,quantidade,preco_unitario)";
 
-export async function consultarPedidoDashboard(faixa: FaixaDashboard, signal: AbortSignal) {
-  const [vendas, eventos, idsTeste] = await Promise.all([
+export async function consultarPedidoDashboard(faixa: FaixaDashboard, signal: AbortSignal, idsTeste: ReadonlySet<string>) {
+  const [vendas, eventos] = await Promise.all([
     lerDashboard<PedidoDashboard>((inicio, fim) =>
       supabase
         .from("pedidos")
@@ -66,14 +55,13 @@ export async function consultarPedidoDashboard(faixa: FaixaDashboard, signal: Ab
         .range(inicio, fim)
         .abortSignal(signal),
     ),
-    carregarPedidosTeste(),
   ]);
   const combinados = [...new Map([...vendas, ...eventos].map((pedido) => [pedido.id, pedido])).values()];
   return semRegistrosTeste(combinados, (pedido) => pedido.id, idsTeste);
 }
 
-async function consultarFila(signal: AbortSignal) {
-  const [fila, idsTeste] = await Promise.all([
+async function consultarFila(signal: AbortSignal, idsTeste: ReadonlySet<string>) {
+  const [fila] = await Promise.all([
     lerDashboard<PedidoDashboard>((inicio, fim) =>
       supabase
         .from("pedidos")
@@ -83,7 +71,6 @@ async function consultarFila(signal: AbortSignal) {
         .range(inicio, fim)
         .abortSignal(signal),
     ),
-    carregarPedidosTeste(),
   ]);
   return semRegistrosTeste(fila, (pedido) => pedido.id, idsTeste);
 }
@@ -113,8 +100,8 @@ type Consumo = {
   reservas_estoque: { pedido_id: string } | null;
 };
 
-export async function consultarEstoque(signal: AbortSignal) {
-  const [produtos, lotes, reservas, consumos, idsTeste] = await Promise.all([
+export async function consultarEstoque(signal: AbortSignal, idsTeste: ReadonlySet<string>) {
+  const [produtos, lotes, reservas, consumos] = await Promise.all([
     lerDashboard<Produto>((i, f) =>
       supabase
         .from("produtos")
@@ -149,7 +136,6 @@ export async function consultarEstoque(signal: AbortSignal) {
         .range(i, f)
         .abortSignal(signal),
     ),
-    carregarPedidosTeste(),
   ]);
   const reservasNegocio = semRegistrosTeste(
     reservas,
@@ -198,8 +184,8 @@ export async function consultarEstoque(signal: AbortSignal) {
 
 type Conta = ContaCaixaLegada & { vencimento: string | null };
 
-async function consultarFinanceiro(signal: AbortSignal) {
-  const [contas, eventos, eventosPedidos, pedidosPagos, sessao, idsTeste] = await Promise.all([
+async function consultarFinanceiro(signal: AbortSignal, idsTeste: ReadonlySet<string>) {
+  const [contas, eventos, eventosPedidos, pedidosPagos, sessao] = await Promise.all([
     lerDashboard<Conta>((i, f) =>
       supabase
         .from("contas")
@@ -244,7 +230,6 @@ async function consultarFinanceiro(signal: AbortSignal) {
       .limit(1)
       .abortSignal(signal)
       .maybeSingle(),
-    carregarPedidosTeste(),
   ]);
   if (sessao.error) throw new Error(sessao.error.message);
   return {
@@ -403,7 +388,7 @@ export function financeiroDashboard(
   };
 }
 
-async function consultarEntregas(signal: AbortSignal) {
+async function consultarEntregas(signal: AbortSignal, idsTeste: ReadonlySet<string>) {
   const [motoboys, rotas, atrasos] = await Promise.all([
     supabase
       .from("motoboys")
@@ -411,13 +396,11 @@ async function consultarEntregas(signal: AbortSignal) {
       .eq("ativo", true)
       .eq("status", "disponivel_base")
       .abortSignal(signal),
-    supabase
-      .from("rotas_entrega")
-      .select("id", { count: "exact", head: true })
-      .not("saiu_em", "is", null)
-      .is("chegou_em", null)
-      .not("status", "in", "(cancelada,concluida)")
-      .abortSignal(signal),
+    lerDashboard<{ id: string; pedidos: { id: string }[] }>((i,f) =>
+      supabase.from("rotas_entrega").select("id,pedidos!pedidos_rota_id_fkey!inner(id)")
+        .not("saiu_em", "is", null).is("chegou_em", null)
+        .not("status","in","(cancelada,concluida)").order("id").range(i,f).abortSignal(signal),
+    ),
     lerDashboard<{ pedido_id: string }>((i, f) =>
       supabase
         .from("entrega_atrasos")
@@ -428,12 +411,12 @@ async function consultarEntregas(signal: AbortSignal) {
         .abortSignal(signal),
     ),
   ]);
-  if (motoboys.error || rotas.error || motoboys.count === null || rotas.count === null)
+  if (motoboys.error || motoboys.count === null)
     throw new Error("Falha nos dados de entregas.");
   return {
     motoboys: motoboys.count,
-    rotas: rotas.count,
-    atrasos: new Set(atrasos.map((linha) => linha.pedido_id)),
+    rotas: rotas.filter((rota) => rota.pedidos.some((pedido) => !idsTeste.has(pedido.id))).length,
+    atrasos: new Set(atrasos.filter((linha) => !idsTeste.has(linha.pedido_id)).map((linha) => linha.pedido_id)),
   };
 }
 
@@ -477,6 +460,8 @@ async function consultarCampanhas(signal: AbortSignal) {
 
 export function useDadosDashboard(usuarioId: string, faixa: FaixaDashboard) {
   const client = useQueryClient();
+  const filtro = usePedidosTeste();
+  const filtroPronto = filtro.data !== undefined;
   useEffect(() => {
     const canal = supabase
       .channel("dashboard-a01-" + usuarioId)
@@ -489,31 +474,36 @@ export function useDadosDashboard(usuarioId: string, faixa: FaixaDashboard) {
       void supabase.removeChannel(canal);
     };
   }, [client, usuarioId]);
-  return useQueries({
+  const consultas = useQueries({
     queries: [
       {
-        queryKey: ["dashboard-a01", usuarioId, "pedidos", faixa.ini, faixa.fim],
-        queryFn: ({ signal }: { signal: AbortSignal }) => consultarPedidoDashboard(faixa, signal),
+        queryKey: ["dashboard-a01", usuarioId, "pedidos", faixa.ini, faixa.fim, filtro.revisao],
+        enabled: filtroPronto,
+        queryFn: ({ signal }: { signal: AbortSignal }) => consultarPedidoDashboard(faixa, signal, filtro.data!),
         refetchInterval: 30000,
       },
       {
-        queryKey: ["dashboard-a01", usuarioId, "fila"],
-        queryFn: ({ signal }: { signal: AbortSignal }) => consultarFila(signal),
+        queryKey: ["dashboard-a01", usuarioId, "fila", filtro.revisao],
+        enabled: filtroPronto,
+        queryFn: ({ signal }: { signal: AbortSignal }) => consultarFila(signal, filtro.data!),
         refetchInterval: 30000,
       },
       {
-        queryKey: ["dashboard-a01", usuarioId, "estoque"],
-        queryFn: ({ signal }: { signal: AbortSignal }) => consultarEstoque(signal),
+        queryKey: ["dashboard-a01", usuarioId, "estoque", filtro.revisao],
+        enabled: filtroPronto,
+        queryFn: ({ signal }: { signal: AbortSignal }) => consultarEstoque(signal, filtro.data!),
         refetchInterval: 60000,
       },
       {
-        queryKey: ["dashboard-a01", usuarioId, "financeiro"],
-        queryFn: ({ signal }: { signal: AbortSignal }) => consultarFinanceiro(signal),
+        queryKey: ["dashboard-a01", usuarioId, "financeiro", filtro.revisao],
+        enabled: filtroPronto,
+        queryFn: ({ signal }: { signal: AbortSignal }) => consultarFinanceiro(signal, filtro.data!),
         refetchInterval: 120000,
       },
       {
-        queryKey: ["dashboard-a01", usuarioId, "entregas"],
-        queryFn: ({ signal }: { signal: AbortSignal }) => consultarEntregas(signal),
+        queryKey: ["dashboard-a01", usuarioId, "entregas", filtro.revisao],
+        enabled: filtroPronto,
+        queryFn: ({ signal }: { signal: AbortSignal }) => consultarEntregas(signal, filtro.data!),
         refetchInterval: 30000,
       },
       {
@@ -528,6 +518,16 @@ export function useDadosDashboard(usuarioId: string, faixa: FaixaDashboard) {
       },
     ] as const,
   });
+  const [pedidos, fila, estoque, financeiro, entregas, ...historico] = consultas;
+  const estado = { data: undefined, isError: filtro.isError, isPending: !filtro.isError, refetch: filtro.refetch };
+  return [
+    filtroPronto ? pedidos : { ...pedidos, ...estado },
+    filtroPronto ? fila : { ...fila, ...estado },
+    filtroPronto ? estoque : { ...estoque, ...estado },
+    filtroPronto ? financeiro : { ...financeiro, ...estado },
+    filtroPronto ? entregas : { ...entregas, ...estado },
+    ...historico,
+  ] as const;
 }
 
 export function useInicioRotasDashboard(usuarioId: string, ids: string[]) {
@@ -553,16 +553,16 @@ export function useInicioRotasDashboard(usuarioId: string, ids: string[]) {
 
 export function useClientesDashboard(usuarioId: string) {
   const { data: configuracao } = useCrmSettings();
-  return useQuery({
+  return useConsultaIndicadores({
     queryKey: ["dashboard-a01", usuarioId, "crm", configuracao],
     enabled: !!configuracao,
     refetchInterval: 120000,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }, idsTeste) => {
       if (!configuracao) throw new Error("Configuração do CRM indisponível.");
       type Compra = Omit<Parameters<typeof agregarClientes>[0][number], "bairro" | "endereco"> & {
         id: string;
       };
-      const [compras, contatos, idsTeste] = await Promise.all([
+      const [compras, contatos] = await Promise.all([
         lerDashboard<Compra>((i, f) =>
           supabase
             .from("pedidos")
@@ -580,7 +580,6 @@ export function useClientesDashboard(usuarioId: string) {
             .range(i, f)
             .abortSignal(signal),
         ),
-        carregarPedidosTeste(),
       ]);
       const optOut = new Map(contatos.map((contato) => [contato.telefone_norm, contato.opt_out]));
       const comprasNegocio = semRegistrosTeste(compras, (compra) => compra.id, idsTeste);

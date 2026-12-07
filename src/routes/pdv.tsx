@@ -1,3 +1,4 @@
+import { projetarProdutosComerciais, useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
 import { horaPrometida, limitePrometido } from "@/lib/prazo-pedido";
 import { ErroAcessoPainel } from "@/components/admin/acesso-painel";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -102,7 +103,6 @@ import {
   type VinculoManual,
 } from "@/lib/vinculos-operacionais";
 import { validarComboCadastro, type ComboCadastro } from "@/lib/combo-cadastro";
-import { consultarSaldosCanonicosProdutos, consultarVinculosCanonicos } from "@/lib/estoque-canonico-sabores";
 
 export const Route = createFileRoute("/pdv")({
   head: () => ({ meta: [{ title: "PDV Balcão — Néia Salgados" }] }),
@@ -262,7 +262,8 @@ export function PDV({
   const permitido = preview ? true : roles?.includes("admin") || roles?.includes("atendente");
   const { data: produtosHook, isPending: carregandoProdutos, isError: erroProdutos } = useProdutos(!preview && !!permitido);
   const { data: categoriasHook, isPending: carregandoCategorias, isError: erroCategorias } = useCategorias(!preview && !!permitido);
-  const produtos = produtosInjetados ?? produtosHook;
+  const catalogo = useCatalogoComercialBanco("pdv", !preview && !!permitido);
+  const produtos = useMemo(() => preview ? produtosInjetados : projetarProdutosComerciais(produtosHook, catalogo), [preview, produtosInjetados, produtosHook, catalogo.produtos]);
   const categorias = categoriasInjetadas ?? categoriasHook;
 
   const [cat, setCat] = useState<string>("todos");
@@ -289,13 +290,9 @@ export function PDV({
   // E02.2 — estado local das modalidades. Nenhum destes valores é gravado no
   // banco nesta etapa; vínculos são confirmados manualmente pelo operador.
   const [vinculosLocais, setVinculos] = useState<VinculoManual[]>(() => carregarVinculos());
-  const { data: vinculosBanco } = useQuery({
-    queryKey: ["vinculos-canonicos-salgados", user?.id],
-    queryFn: ({ signal }) => consultarVinculosCanonicos(signal),
-    enabled: !preview && !!permitido,
-  });
-  const vinculos = useMemo(() => preview ? vinculosLocais : vinculosBanco ?? [], [preview, vinculosLocais, vinculosBanco]);
-  const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
+  const vinculos = preview ? vinculosLocais : catalogo.vinculos;
+  const [combosPreview, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
+  const combosLocais = preview ? combosPreview : catalogo.combos;
   const [saborSelecionado, setSaborSelecionado] = useState("");
   const [monteCategoria, setMonteCategoria] = useState("fritos");
   const [selecoesMonte, setSelecoesMonte] = useState<Record<string, number>>({});
@@ -307,8 +304,10 @@ export function PDV({
   const [erroEdicaoMonte, setErroEdicaoMonte] = useState<string | null>(null);
   const [digitacao, setDigitacao] = useState<Record<string, string>>({});
   const [errosQtd, setErrosQtd] = useState<Record<string, string | null>>({});
-  const [configuracoesProdutos, setConfiguracoesProdutos] = useState(() => carregarConfiguracoesProdutos());
-  const [configuracaoModalidades, setConfiguracaoModalidades] = useState(() => carregarConfiguracaoModalidades());
+  const [configuracoesPreview, setConfiguracoesProdutos] = useState(() => carregarConfiguracoesProdutos());
+  const [modalidadesPreview, setConfiguracaoModalidades] = useState(() => carregarConfiguracaoModalidades());
+  const configuracoesProdutos = preview ? configuracoesPreview : catalogo.configuracoesProdutos;
+  const configuracaoModalidades = preview ? modalidadesPreview : catalogo.configuracaoModalidades;
   // Idempotência: mesma chave por tentativa; reenvio retorna o mesmo pedido.
   const chaveRef = useRef("");
 
@@ -323,6 +322,7 @@ export function PDV({
   }, []);
 
   useEffect(() => {
+    if (!preview) return;
     const sincronizar = () => {
       setVinculos(carregarVinculos());
       setCombosLocais(carregarCombosLocais());
@@ -335,7 +335,7 @@ export function PDV({
       window.removeEventListener(EVENTO_CATALOGO_LOCAL, sincronizar);
       window.removeEventListener("storage", sincronizar);
     };
-  }, []);
+  }, [preview]);
 
   const slugPorCategoria = useMemo(
     () => new Map((categorias ?? []).map((c) => [c.id, c.slug ?? ""])),
@@ -347,12 +347,8 @@ export function PDV({
   );
   const saborPorChave = useMemo(() => mapaChaveParaProduto(vinculos), [vinculos]);
   const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
-  const idsVinculados = useMemo(() => vinculos.map((vinculo) => vinculo.produtoId).sort(), [vinculos]);
-  const { data: saldosCanonicosBanco, isError: erroEstoqueCanonico } = useQuery({
-    queryKey: ["pdv-saldos-canonicos-sabores", idsVinculados],
-    enabled: saldosInjetados === undefined && !preview && !!permitido && idsVinculados.length > 0,
-    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsVinculados, signal),
-  });
+  const saldosCanonicosBanco = catalogo.saldos;
+  const erroEstoqueCanonico = catalogo.consulta.isError;
   /** Estoque único: lotes/reservas; produtos.estoque nunca substitui o físico. */
   const saldosPorChave = useMemo(() => {
     const saldos = new Map<string, number | null>();
@@ -479,8 +475,7 @@ export function PDV({
         const preco = produtoId
           ? precoPositivo(configuracao?.precoCongelado) ??
             precoPositivo(configuracaoModalidades.congelados[categoria]) ??
-            precoPositivo(produto?.preco_congelado) ??
-            (slug.includes("congelad") ? precoPositivo(precoFinal(produto)) : null)
+            (preview && slug.includes("congelad") ? precoPositivo(precoFinal(produto)) : null)
           : null;
         const disponivel = saldosPorChave.get(chave) ?? null;
         const restante = restantePorChave.get(chave) ?? null;
@@ -488,7 +483,7 @@ export function PDV({
           ? "Vínculo pendente"
           : !produto || produto.disponivel === false || configuracao?.disponivelPdv === false
             ? "Produto indisponível no PDV"
-            : configuracao?.vendaCongelada !== true && !slug.includes("congelad")
+            : configuracao?.vendaCongelada !== true && (!preview || !slug.includes("congelad"))
               ? "Venda congelada desativada"
               : preco === null
                 ? "Preço não configurado"
@@ -582,7 +577,7 @@ export function PDV({
     const local = precoPositivo(
       configuracaoModalidades.monteCombo[categoriaId as keyof typeof configuracaoModalidades.monteCombo],
     );
-    if (local !== null) return local;
+    if (local !== null || !preview) return local;
     const alvo = normalizarNomeSabor(nomeCategoriaSabor(categoriaId));
     const categoria = (categorias as any[] | undefined)?.find((item) => {
       const nome = normalizarNomeSabor(String(item.nome ?? ""));
@@ -1212,9 +1207,8 @@ export function PDV({
         return;
       }
     }
-    // Falha fechada: o contrato 0144 exige produtoId e não aceita componentes.
-    // Itens montados só podem seguir pelo caminho atômico 0095 (flag OFF).
-    if (BUILD_PDV_CONTRATO_0144 && itensBloqueadosParaContratoAtual(itens)) {
+    // Composição só segue ao contrato financeiro com o catálogo canônico confirmado.
+    if (BUILD_PDV_CONTRATO_0144 && !catalogo.pronto && itensBloqueadosParaContratoAtual(itens)) {
       toast.error(
         "Itens com composição por sabor não são suportados pelo contrato financeiro 0144 ativo. Finalize sem montagem ou aguarde o contrato autorizado.",
       );
@@ -1332,13 +1326,7 @@ export function PDV({
               total: calc.total,
               pagamento_imediato: false,
             },
-            itens: itens.map((i) => ({
-              ...itemParaCriacaoAtomica(i),
-              preco: i.preco,
-              modalidade: i.modalidade,
-              saborChave: i.saborChave ?? undefined,
-              comboChave: i.modalidade === "combo-pronto" ? i.id.replace(/^combo:/, "").replace(/:p\d+$/, "") : undefined,
-            })),
+            itens: itens.map((i) => itemParaCriacaoAtomica(i)),
             pagamentos,
             caixaSessaoId,
             modoRecebimento,
@@ -1348,7 +1336,15 @@ export function PDV({
           // o bloco legado abaixo continua sendo o único caminho; com a flag
           // ON o bloco legado é eliminado do bundle e as dependências são as
           // verificadas nos ensaios locais documentados.
-          { dependencias: ATTESTACAO_PDV_0144 },
+          {
+            dependencias: ATTESTACAO_PDV_0144,
+            dependenciasComponentes: {
+              catalogo_canonico: catalogo.pronto,
+              criacao_com_componentes: catalogo.pronto,
+              preco_canonico: catalogo.pronto,
+              reserva_e_cobertura_por_sabor: catalogo.pronto,
+            },
+          },
         );
 
         if (!resultado.ok) {
@@ -1944,7 +1940,7 @@ export function PDV({
                           </div>
                           <button
                             type="button"
-                            disabled={!combo.disponivel && (!cadastroValido || !vinculosCompletos || !componentesComerciaisValidos(componentes) || total <= 0 || total % PASSO_COMBO !== 0 || !(Number(combo.preco) > 0) || disponibilidadeCombos === null || disponibilidadeCombos < 1)}
+                            disabled={!preview || (!combo.disponivel && (!cadastroValido || !vinculosCompletos || !componentesComerciaisValidos(componentes) || total <= 0 || total % PASSO_COMBO !== 0 || !(Number(combo.preco) > 0) || disponibilidadeCombos === null || disponibilidadeCombos < 1))}
                             onClick={() => {
                               const proximo = confirmarComboLocal(combo.id, !combo.disponivel);
                               setCombosLocais(proximo);

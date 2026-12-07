@@ -355,13 +355,28 @@ export function itemParaCriacaoAtomica(item: {
   quantidade: number;
   componentes: readonly ComponenteCombo[];
   observacao?: string | null;
+  modalidade?: ModalidadePDV;
+  preco?: number;
+  saborChave?: string | null;
+  baseQuantidade?: number | null | undefined;
+  id?: string;
 }) {
+  if (item.modalidade === "combo-pronto" && item.id && item.baseQuantidade) {
+    return {
+      kitChave: item.id.replace(/^combo:/, "").replace(/:p\d+$/, ""),
+      quantidade: item.quantidade / item.baseQuantidade,
+      preco: item.preco === undefined ? undefined : item.preco * item.baseQuantidade,
+    };
+  }
   const resultado: {
     produtoId?: string;
     nome: string;
     quantidade: number;
     observacao?: string;
     componentes?: ComponenteCombo[];
+    modalidade?: ModalidadePDV;
+    preco?: number;
+    saborChave?: string;
   } = {
     nome: item.nome,
     quantidade: item.quantidade,
@@ -370,6 +385,10 @@ export function itemParaCriacaoAtomica(item: {
   // A 0095 exige produto_id nulo quando há componentes gravados.
   if (!item.componentes.length && produtoId) resultado.produtoId = produtoId;
   if (item.componentes.length) resultado.componentes = [...item.componentes];
+  if (item.modalidade) resultado.modalidade = item.modalidade;
+  if (item.preco !== undefined) resultado.preco = item.preco;
+  if (item.saborChave && item.modalidade !== "bebida") resultado.saborChave = item.saborChave;
+  if (item.observacao) resultado.observacao = item.observacao;
   return resultado;
 }
 

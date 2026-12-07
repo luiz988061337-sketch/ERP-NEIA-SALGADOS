@@ -1,6 +1,7 @@
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { useQuery } from "@tanstack/react-query";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { DEFAULT_FIDELIDADE } from "@/lib/fidelidade";
 
 export type CrmSettings = {
@@ -245,19 +246,17 @@ export function useCrmSettings() {
 
 export function useClientesStats(ativo = true) {
   const { data: settings } = useCrmSettings();
-  return useQuery({
+  return useConsultaIndicadores({
     queryKey: ["crm-clientes", settings],
     enabled: ativo && !!settings,
-    queryFn: async (): Promise<CustomerStats[]> => {
-      const [{ data: pedidos, error }, idsTeste] = await Promise.all([
+    queryFn: async ({ signal }, idsTeste): Promise<CustomerStats[]> => {
+      const pedidos = await lerPaginas<any>((inicio, fim) =>
         supabase
           .from("pedidos")
           .select("id, telefone, cliente_nome, bairro, endereco, created_at, total, status, user_id")
           .order("created_at", { ascending: false })
-          .limit(2000),
-        carregarPedidosTeste(),
-      ]);
-      if (error) throw error;
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
       let optOut = new Map<string, boolean>();
       let empresas = new Map<string, { tipo: string; fantasia: string }>();
       try {

@@ -1,3 +1,5 @@
+import { lerPaginas } from "@/lib/paginar-consulta";
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
 import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -157,7 +159,8 @@ function Financeiro() {
     }
   }, [loading, user, navigate, pathname, href]);
   const autorizado = roles?.includes("admin") || roles?.includes("financeiro");
-  const { data: idsTeste } = usePedidosTeste();
+  const filtroIndicadores = usePedidosTeste();
+  const { data: idsTeste } = filtroIndicadores;
   const competenciasFluxo = useMemo(() => ultimasCompetencias(mes), [mes]);
   const faixaFluxo = useMemo(() => ({
     ini: faixaCompetencia(competenciasFluxo[0] ?? mes).ini,
@@ -168,23 +171,12 @@ function Financeiro() {
     queryKey: ["fin-pedidos", mes],
     enabled: !!autorizado,
     refetchInterval: 30000,
-    queryFn: async () => {
-      try {
-        const fx = faixaCompetencia(mes);
-        const { data, error } = await supabase
-          .from("pedidos")
-          .select(
-            "id, numero, total, desconto, pagamento_status, status, forma_pagamento, created_at",
-          )
-          .gte("created_at", fx.ini)
-          .lt("created_at", fx.fim)
-          .order("created_at", { ascending: false })
-          .limit(2000);
-        if (error) throw error;
-        return (data ?? []) as any[];
-      } catch {
-        return [];
-      }
+    queryFn: ({ signal }) => {
+      const fx = faixaCompetencia(mes);
+      return lerPaginas<any>((inicio, fim) => supabase.from("pedidos")
+        .select("id, numero, total, desconto, pagamento_status, status, forma_pagamento, created_at")
+        .gte("created_at", fx.ini).lt("created_at", fx.fim)
+        .order("created_at", { ascending: false }).order("id").range(inicio, fim).abortSignal(signal));
     },
   });
 
@@ -625,32 +617,32 @@ function Financeiro() {
   // Indicadores de negócio (faturamento, contas a receber, DRE e conciliação)
   // ignoram pedidos marcados como teste. O extrato e o fechamento de caixa
   // continuam usando a fonte íntegra, para preservar a auditoria.
-  const pedidosNegocio = semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste);
+  const pedidosNegocio = idsTeste ? semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste) : [];
   const contasComStatusNegocio = contasComStatus.filter(
-    (c: any) => !pedidoDeTeste(c.pedido_id, idsTeste),
+    (c: any) => idsTeste !== undefined && !pedidoDeTeste(c.pedido_id, idsTeste),
   );
   const contasNegocio = (contas ?? []).filter(
-    (c: any) => !pedidoDeTeste(c.pedido_id, idsTeste),
+    (c: any) => idsTeste !== undefined && !pedidoDeTeste(c.pedido_id, idsTeste),
   );
   const contasTeste = new Set(
     (contas ?? [])
-      .filter((c: any) => pedidoDeTeste(c.pedido_id, idsTeste))
+      .filter((c: any) => idsTeste !== undefined && pedidoDeTeste(c.pedido_id, idsTeste))
       .map((c: any) => c.id),
   );
   const eventosContaNegocio = (eventosPagamentoCaixa?.rows ?? []).filter(
     (evento: any) => !contasTeste.has(evento.conta_id),
   );
   const eventosPedidoNegocio = (eventosPedidoCaixa?.rows ?? []).filter(
-    (e: any) => !pedidoDeTeste(e.pedido_id, idsTeste),
+    (e: any) => idsTeste !== undefined && !pedidoDeTeste(e.pedido_id, idsTeste),
   );
   const pedidosRecebidosNegocio = (pedidosRecebidosCaixa?.rows ?? []).filter(
-    (p: any) => !pedidoDeTeste(p.id, idsTeste),
+    (p: any) => idsTeste !== undefined && !pedidoDeTeste(p.id, idsTeste),
   );
-  const pedidosSemDataNegocio = semRegistrosTeste(
+  const pedidosSemDataNegocio = idsTeste ? semRegistrosTeste(
     pedidosSemDataCaixa?.rows ?? [],
     (pedido: any) => pedido.id,
     idsTeste,
-  ).length;
+  ).length : 0;
   const argumentosFluxo = {
     competencias: competenciasFluxo,
     eventos: eventosPagamentoCaixa?.rows ?? [],
@@ -1140,6 +1132,7 @@ function Financeiro() {
   return (
     <>
       <div className="financeiro-operacional-premium financeiro-a01 fp-app mx-auto max-w-[1600px] space-y-5 px-3 py-4 sm:px-5">
+        {idsTeste ? <>
         <div className="fp-resumo-operacional">
           <FinanceiroResumo
             subtitulo="Caixa, contas, conciliação e resultados"
@@ -1309,9 +1302,11 @@ function Financeiro() {
             </Panel>
           </div>
         </div>
+        </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
         <Tabs value={aba} onValueChange={selecionarAba}>
           <FinanceiroAbas abas={ABAS_OPERACIONAIS} ativa={aba} />
           <TabsContent forceMount hidden={aba !== "lancamentos"} className="fp-painel-op space-y-4" value="lancamentos">
+          {idsTeste ? <>
         <section id="conciliacao-financeiro" className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-xl">Conciliação — {mes}</h2>
@@ -1500,11 +1495,13 @@ function Financeiro() {
           </form>
         </section>
 
-          </TabsContent>
+          </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
+        </TabsContent>
           <TabsContent forceMount hidden={aba !== "custos"} className="fp-painel-op space-y-4" value="custos">
             <CustosOperacionais {...custos} estado={erroContas ? "erro" : contasDisponiveis ? "disponivel" : "carregando"} />
           </TabsContent>
           <TabsContent forceMount hidden={aba !== "contas-financeiro"} className="fp-painel-op space-y-4" value="contas-financeiro">
+          {idsTeste ? <>
         <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-xl">Contas a pagar e receber</h2>
@@ -1671,7 +1668,8 @@ function Financeiro() {
             ) : null}
           </ul>
         </section>
-          </TabsContent>
+          </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
+        </TabsContent>
           <TabsContent forceMount hidden={aba !== "caixa"} className="fp-painel-op caixa-a01 visual-v01 space-y-4" value="caixa">
         <CabecalhoVisual titulo={visaoCaixa === "Extrato" ? "Extrato detalhado da sessão"
           : visaoCaixa === "Abertura" ? "Abertura da sessão"
@@ -1977,6 +1975,7 @@ function Financeiro() {
 
           </TabsContent>
           <TabsContent forceMount hidden={aba !== "equilibrio"} className="fp-painel-op space-y-4" value="equilibrio">
+          {idsTeste ? <>
             <Panel title="Ponto de equilíbrio — detalhes" icon={Target}>
               <dl className="fp-metric-list">
                 <div><dt>Despesas operacionais</dt><dd>{valorContas(dre.despesas)}</dd></div>
@@ -1985,12 +1984,14 @@ function Financeiro() {
                 <div><dt>Ponto de equilíbrio mensal</dt><dd>{pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—"}</dd></div>
               </dl>
             </Panel>
-          </TabsContent>
+          </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
+        </TabsContent>
           <TabsContent forceMount hidden={aba !== "simulacoes"} className="fp-painel-op space-y-4" value="simulacoes">
         <SimuladorFinanceiro />
 
           </TabsContent>
           <TabsContent forceMount hidden={aba !== "relatorios"} className="fp-painel-op space-y-4" value="relatorios">
+          {idsTeste ? <>
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="font-display text-xl">DRE do mês — {mes}</h2>
           <p className="text-xs text-muted-foreground">
@@ -2067,7 +2068,8 @@ function Financeiro() {
           </div>
         </section>
 
-          </TabsContent>
+          </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
+        </TabsContent>
         </Tabs>
       </div>
     </>

@@ -1,3 +1,4 @@
+import { projetarProdutosComerciais, useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,8 +17,6 @@ import { useCalculadoraConfig } from "@/lib/calculadora-salgados";
 import { brl, TAXA_ENTREGA, whatsappLink } from "@/lib/format";
 import { prazosAtendimento, useLojaConfig } from "@/lib/loja";
 import { cn } from "@/lib/utils";
-import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
-import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
 import { saboresEstoque, categoriaSaborPorSlug, type CategoriaSaborEstoque } from "@/lib/catalogo-sabores-estoque";
 import { precoPositivo } from "@/lib/configuracao-comercial";
 import { PRECOS_REFERENCIA_POR_CATEGORIA_SABOR } from "@/lib/pdv-modalidades";
@@ -44,9 +43,11 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const { data: categorias, isLoading: loadingCats } = useCategorias();
-  const { data: produtos, isLoading: loadingProds } = useProdutos();
+  const { data: produtosVisuais, isLoading: loadingProds } = useProdutos();
   const { data: avaliacoes } = useAvaliacoes();
-  const { configuracoesProdutos, configuracaoModalidades, vinculos } = useCatalogoComercialLocal();
+  const catalogo = useCatalogoComercialBanco("checkout");
+  const { configuracoesProdutos, vinculos, saldos: saldosCanonicos } = catalogo;
+  const produtos = useMemo(() => projetarProdutosComerciais(produtosVisuais, catalogo), [produtosVisuais, catalogo.produtos]);
   const { user } = useSession();
   const { staffOnly, painel } = useStaffOnly();
   const navigate = useNavigate();
@@ -103,19 +104,7 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
     },
   });
 
-  const idsVinculados = useMemo(() => vinculos.map((vinculo) => vinculo.produtoId).sort(), [vinculos]);
-  const { data: saldosCanonicos } = useQuery({
-    queryKey: ["cardapio-saldos-canonicos", idsVinculados],
-    enabled: idsVinculados.length > 0,
-    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsVinculados, signal),
-  });
   const chavePorProduto = useMemo(() => new Map(vinculos.map((vinculo) => [vinculo.produtoId, vinculo.chave])), [vinculos]);
-  const categoriaPorChave = useMemo(() => new Map<string, CategoriaSaborEstoque>(saboresEstoque.map(([chave, categoria]) => [chave, categoria])), []);
-  const chaveOficialPorCategoria = useMemo(() => {
-    const mapa = new Map<string, string>();
-    for (const [chave, categoria] of saboresEstoque) mapa.set(categoria, chave);
-    return mapa;
-  }, []);
 
   const notas = useMemo(() => {
     const map = new Map<string, { soma: number; qtd: number }>();
@@ -152,31 +141,13 @@ const telefoneLoja = (lojaConfig?.telefone ?? "").trim() || (cfgCalculadora?.zap
   const ofertas = useMemo(() => (produtos ?? []).filter((p) => isPromoAtiva(p) && p.disponivel && configuracoesProdutos[p.id]?.disponivelCardapio !== false), [produtos, configuracoesProdutos]);
   const destaques = useMemo(() => (produtos ?? []).filter((p) => p.destaque && p.disponivel && configuracoesProdutos[p.id]?.disponivelCardapio !== false), [produtos, configuracoesProdutos]);
   function propsComercial(p: NonNullable<typeof produtos>[number]) {
-    const saborChaveLocal = chavePorProduto.get(p.id);
+    const saborChave = chavePorProduto.get(p.id);
     const configuracao = configuracoesProdutos[p.id];
-    const categoria = saborChaveLocal ? categoriaPorChave.get(saborChaveLocal) : undefined;
-    const slugCategoria = slugPorId.get(p.categoria_id) ?? "";
-    // E02.7: o cardápio resolve a categoria oficial de sabor pelo cadastro do
-    // produto (slug da categoria), sem depender exclusivamente do vínculo local.
-    const categoriaSabor = categoria ?? categoriaSaborPorSlug(slugCategoria);
-    const saborChave =
-      saborChaveLocal ?? (categoriaSabor ? chaveOficialPorCategoria.get(categoriaSabor) : undefined);
-    const base = precoPositivo(precoFinal(p));
-    const habilitadoPreco = configuracao?.vendaSabor50 !== false;
-    const preco50 =
-      saborChave && habilitadoPreco
-        ? precoPositivo(configuracao?.precoSabor50) ??
-          (categoriaSabor ? precoPositivo(configuracaoModalidades.vendaSabor50[categoriaSabor]) : null) ??
-          // E02.7: referência oficial por porção de 50 (nunca o preço unitário
-          // legado do cadastro, que é o valor por unidade física).
-          (categoriaSabor ? PRECOS_REFERENCIA_POR_CATEGORIA_SABOR[categoriaSabor] : null) ??
-          (base === null ? null : base * 50)
-        : null;
     return {
       configuracao,
       saborChave,
-      preco50,
-      estoqueCanonico: saborChave ? saldosCanonicos?.[p.id]?.disponivel ?? null : undefined,
+      preco50: configuracao?.vendaSabor50 ? configuracao.precoSabor50 : null,
+      estoqueCanonico: saldosCanonicos[p.id]?.disponivel ?? null,
     };
   }
 

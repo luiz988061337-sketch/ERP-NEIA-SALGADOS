@@ -1,3 +1,4 @@
+import { projetarProdutosComerciais, useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
 ﻿import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -21,8 +22,6 @@ import { COMBO_CATEGORIAS, MINIMO_COMBO, PASSO_COMBO, saborCurto } from "@/lib/c
 import { isMultiploCombo, quantoFaltaCombo } from "@/lib/totals";
 import { regraQuantidade } from "@/lib/quantidade";
 import { cn } from "@/lib/utils";
-import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
-import { consultarSaldosCanonicosProdutos } from "@/lib/estoque-canonico-sabores";
 import { mapaProdutoParaChave } from "@/lib/vinculos-operacionais";
 import { normalizarNomeSabor } from "@/lib/catalogo-sabores-estoque";
 import { useQuery } from "@tanstack/react-query";
@@ -49,9 +48,10 @@ function Combo() {
   const navigate = useNavigate();
   const { add } = useCart();
   const { data: categorias } = useCategorias();
-  const { data: produtos } = useProdutos();
-  const { configuracoesProdutos, configuracaoModalidades, combos, vinculos } =
-    useCatalogoComercialLocal();
+  const { data: produtosVisuais } = useProdutos();
+  const catalogo = useCatalogoComercialBanco("checkout");
+  const { configuracoesProdutos, configuracaoModalidades, combos, vinculos, saldos } = catalogo;
+  const produtos = useMemo(() => projetarProdutosComerciais(produtosVisuais, catalogo), [produtosVisuais, catalogo.produtos]);
   const [slug, setSlug] = useState<string | null>(null);
   const [qtds, setQtds] = useState<Record<string, number>>({});
   const { staffOnly, painel } = useStaffOnly();
@@ -79,41 +79,8 @@ function Combo() {
   const regraCombo = regraQuantidade({ tipo_venda: "combo_50", unidade_medida: "un" });
   // Mesma configuração do Admin e PDV; o servidor continua autoridade final.
   // Preço por unidade comercial de uma porção de 50 salgados (R$ 42,50 / 50 = R$ 0,85).
-  const precoUnit = useMemo(() => {
-    const configurado = categoriaSabor ? configuracaoModalidades.monteCombo[categoriaSabor] : null;
-    const porPorcao = configurado != null ? Number(configurado) : null;
-    const unitario =
-      porPorcao != null
-        ? porPorcao / PASSO_COMBO
-        : catDb?.combo_preco_unit != null
-          ? Number(catDb.combo_preco_unit)
-          : (cat?.precoUnit ?? 0);
-    const valor = Number.isFinite(unitario) ? unitario : 0;
-    return valor > 0 ? valor : 0;
-  }, [categoriaSabor, configuracaoModalidades, catDb, cat]);
+  const precoUnit = (categoriaSabor ? configuracaoModalidades.monteCombo[categoriaSabor] ?? 0 : 0) / PASSO_COMBO;
   const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
-  const idsVinculados = useMemo(
-    () => vinculos.map((vinculo) => vinculo.produtoId).sort(),
-    [vinculos],
-  );
-  const idsCandidatos = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          (produtos ?? []).filter((p) => p.categoria_id === catId && p.disponivel).map((p) => p.id),
-        ),
-      ).filter((id) => !idsVinculados.includes(id)),
-    [produtos, catId, idsVinculados],
-  );
-  const idsParaSaldo = useMemo(
-    () => [...new Set([...idsVinculados, ...idsCandidatos])].sort(),
-    [idsVinculados, idsCandidatos],
-  );
-  const { data: saldos } = useQuery({
-    queryKey: ["cardapio-monte-saldos", idsParaSaldo.join(",")],
-    enabled: idsParaSaldo.length > 0,
-    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(idsParaSaldo, signal),
-  });
   const itens = useMemo(() => {
     if (!catId) return [];
     const cadastros = combos.filter(
@@ -132,7 +99,6 @@ function Combo() {
     };
     const habilitado = (p: { id: string; categoria_id?: string | null; disponivel: boolean }) => {
       const saldo = saldoDo(p.id);
-      const semEstoqueControlado = saldo === null;
       const comEstoque = saldo !== null && saldo > 0;
       const configuracao = configuracoesProdutos[p.id];
       return (
@@ -141,7 +107,7 @@ function Combo() {
         configuracao?.monteCombo !== false &&
         configuracao?.disponivelCardapio !== false &&
         permitidoPara(p) &&
-        (semEstoqueControlado || comEstoque)
+        comEstoque
       );
     };
     return (produtos ?? []).filter(habilitado);
@@ -191,7 +157,7 @@ function Combo() {
   }
 
   function adicionar() {
-    if (!cat) return;
+    if (!cat || precoUnit <= 0) return;
     if (!valido) {
       toast.error(
         total === 0

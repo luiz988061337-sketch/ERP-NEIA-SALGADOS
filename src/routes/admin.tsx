@@ -1,3 +1,7 @@
+import { useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
+import { gravarComboComercial, gravarConfiguracaoProduto, gravarVinculoComercial } from "@/lib/catalogo-comercial-admin";
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -80,7 +84,7 @@ import {
   STATUS_LABEL,
 } from "@/lib/format";
 import { useClientesStats, normalizarTelefone, type CustomerStats } from "@/lib/crm";
-import { carregarPedidosTeste, semRegistrosTeste, usePedidosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { logAdmin } from "@/lib/operacao";
 import { downloadCSV } from "@/lib/export";
 import { montarDRE } from "@/lib/financeiro";
@@ -287,8 +291,18 @@ function Admin() {
 
   // Indicadores de negócio ignoram pedidos marcados como teste; listas e
   // históricos continuam exibindo tudo para consulta e auditoria.
-  const { data: idsTeste } = usePedidosTeste();
-  const pedidosNegocio = semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste);
+  const consultaPedidosNegocio = useConsultaIndicadores({
+    queryKey: ["admin-pedidos-negocio"],
+    enabled: !!isAdmin,
+    refetchInterval: 30_000,
+    queryFn: async ({ signal }, ids) => {
+      const dados = await lerPaginas<any>((inicio, fim) => supabase.from("pedidos")
+        .select("*, pedido_itens(*)").order("created_at", { ascending: false }).order("id")
+        .range(inicio, fim).abortSignal(signal));
+      return semRegistrosTeste(dados, (pedido) => pedido.id, ids);
+    },
+  });
+  const pedidosNegocio = consultaPedidosNegocio.data;
 
   const pedidosRecentesH02 = useQuery({
     queryKey: ["h02-pedidos-recentes", user?.id],
@@ -358,7 +372,26 @@ function Admin() {
   });
 
   /** Vínculos confirmados manualmente no navegador, por chave canônica. */
-  const [vinculosLocais, setVinculosLocais] = useState(() => carregarVinculos());
+  const [vinculosPreview,setVinculosLocais] = useState(() => carregarVinculos());
+  const vinculosLocais = modoDemo ? vinculosPreview : [];
+  async function confirmarVinculo(vinculo: Omit<VinculoManual, "confirmadoEm">) {
+    if (modoDemo) {
+      salvarVinculo(vinculo);
+      setVinculosLocais(carregarVinculos());
+      return;
+    }
+    try {
+      await gravarVinculoComercial(vinculo.chave, vinculo.produtoId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["catalogo-comercial-banco"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-sabores-estoque"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-estoque-salgados"] }),
+      ]);
+      toast.success("Vínculo salvo no cadastro.");
+    } catch {
+      toast.error("O cadastro recusou o vínculo. Confira o sabor e o produto.");
+    }
+  }
   const saboresComVinculo = useMemo(() => {
     const porChave = mapaChaveParaProduto(vinculosLocais);
     const base = (saboresEstoque ?? []) as SaborParaCombo[];
@@ -857,7 +890,7 @@ function Admin() {
   }
 
   const rankingMotoboys = useMemo(() => {
-    const lista = pedidosNegocio;
+    const lista = pedidosNegocio ?? [];
     const map = new Map<
       string,
       { id: string; entregas: number; canceladas: number; ganhos: number; tempos: number[] }
@@ -892,7 +925,7 @@ function Admin() {
         tempoMedio: m.tempos.length ? m.tempos.reduce((a, b) => a + b, 0) / m.tempos.length : 0,
       }))
       .sort((a, b) => b.entregas - a.entregas);
-  }, [pedidos]);
+  }, [pedidosNegocio]);
 
   // O Dashboard nunca deve aparecer antes da verificação de acesso.
   if (loading || !user || (!erroConsultaRoles && roles === undefined)) {
@@ -1033,14 +1066,14 @@ function Admin() {
             onEstoque={() => navegarAba("estoque-salgados")}
             onEmbalagens={() => navegarAba("embalagens")}
             sabores={saboresComVinculo}
-            onConfirmarVinculo={(vinculo) => {
-              salvarVinculo(vinculo);
-              setVinculosLocais(carregarVinculos());
-              toast.success("Vínculo confirmado localmente. A ativação operacional depende da migration 0129.");
-            }}
-            onSalvarCombo={(combo) => {
-              salvarComboLocal(combo);
-              toast.success("Rascunho salvo localmente e disponível para o PDV após confirmação.");
+            onConfirmarVinculo={confirmarVinculo}
+            onSalvarCombo={async (combo) => {
+              if (modoDemo) {
+                salvarComboLocal(combo);
+              } else {
+                await gravarComboComercial(combo);
+                await queryClient.invalidateQueries({ queryKey: ["catalogo-comercial-banco"] });
+              }
             }}
             painelCategorias={<CategoriasAdmin categorias={categorias ?? []} onChange={refreshAll} />}
             situacaoSabores={situacaoSabores}
@@ -1057,6 +1090,7 @@ function Admin() {
         </TabsContent>
 
         <TabsContent value="motoboys" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
+          {(modoDemo || pedidosNegocio) ? <>
           <CabecalhoVisual titulo="Motoboys, Turnos e Acertos" descricao="Cadastro de entregadores e conferência de valores no Financeiro."
             acoes={<Button asChild variant="outline"><Link to="/financeiro" hash="caixa">Consultar acertos no Financeiro</Link></Button>} />
           <section className="rounded-xl border border-border bg-card p-5">
@@ -1195,6 +1229,7 @@ function Admin() {
               )}
             />
           </section>
+        </> : <EstadoIndicadores erro={consultaPedidosNegocio.isError} tentarNovamente={consultaPedidosNegocio.refetch} />}
         </TabsContent>
 
         <TabsContent value="cupons" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
@@ -1206,11 +1241,15 @@ function Admin() {
         </TabsContent>
 
         <TabsContent value="metas" className="mt-4">
-          {modoDemo ? <MetasPremium /> : <MetasAdmin pedidos={pedidosNegocio} onChange={refreshAll} />}
+          {(modoDemo || pedidosNegocio) ? <>
+          {modoDemo ? <MetasPremium /> : <MetasAdmin pedidos={pedidosNegocio ?? []} onChange={refreshAll} />}
+        </> : <EstadoIndicadores erro={consultaPedidosNegocio.isError} tentarNovamente={consultaPedidosNegocio.refetch} />}
         </TabsContent>
 
         <TabsContent value="financeiro" className="mt-4">
-          <FinanceiroAdmin pedidos={pedidosNegocio} />
+          {(modoDemo || pedidosNegocio) ? <>
+          <FinanceiroAdmin pedidos={pedidosNegocio ?? []} />
+        </> : <EstadoIndicadores erro={consultaPedidosNegocio.isError} tentarNovamente={consultaPedidosNegocio.refetch} />}
         </TabsContent>
 
         <TabsContent value="impressao" className="mt-4">
@@ -1218,17 +1257,15 @@ function Admin() {
         </TabsContent>
 
         <TabsContent value="comercial" className={modoDemo ? "mt-4" : "mt-0 visual-v01 space-y-4"}>
-          <ComercialAdmin pedidos={pedidosNegocio} clientes={clientesStats ?? []} />
+          {(modoDemo || pedidosNegocio) ? <>
+          <ComercialAdmin pedidos={pedidosNegocio ?? []} clientes={clientesStats ?? []} />
+        </> : <EstadoIndicadores erro={consultaPedidosNegocio.isError} tentarNovamente={consultaPedidosNegocio.refetch} />}
         </TabsContent>
 
         <TabsContent value="estoque-salgados" className="mt-4">
           <SalgadosAdmin
             vinculos={vinculosLocais}
-            onConfirmarVinculo={(vinculo) => {
-              salvarVinculo(vinculo);
-              setVinculosLocais(carregarVinculos());
-              toast.success("Vínculo confirmado localmente. A ativação operacional depende da migration 0129.");
-            }}
+            onConfirmarVinculo={confirmarVinculo}
             onProdutos={(nome) => {
               setProdutoFoco(nome ?? "");
               navegarAba("produtos");
@@ -1647,7 +1684,7 @@ function ProdutosAdmin({
   onEmbalagens: () => void;
   sabores: readonly SaborParaCombo[];
   onConfirmarVinculo: (vinculo: Omit<VinculoManual, "confirmadoEm">) => void;
-  onSalvarCombo: (combo: ComboCadastro) => void;
+  onSalvarCombo: (combo: ComboCadastro) => Promise<void>;
   painelCategorias: React.ReactNode;
   situacaoSabores: (chave: string) => SituacaoVinculo;
 }) {
@@ -1662,7 +1699,10 @@ function ProdutosAdmin({
   const [modalidade, setModalidade] = useState("todas");
   const [produtoSelecionado, setProdutoSelecionado] = useState<string>();
   const [fotosIndisponiveis, setFotosIndisponiveis] = useState<string[]>([]);
-  const [combosLocais, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
+  const modoDemo = ehModoDemo();
+  const catalogo = useCatalogoComercialBanco("cadastro", !modoDemo);
+  const [combosPreview, setCombosLocais] = useState<ComboCadastro[]>(() => carregarCombosLocais());
+  const combosLocais = modoDemo ? combosPreview : catalogo.combos;
   const [saborFormChave, setSaborFormChave] = useState("");
   const [categoriaFormId, setCategoriaFormId] = useState("");
   const [configComercialForm, setConfigComercialForm] =
@@ -1672,7 +1712,7 @@ function ProdutosAdmin({
   const [disponivelForm, setDisponivelForm] = useState(true);
   const [destaqueForm, setDestaqueForm] = useState(false);
   const termo = (foco || busca).trim().toLowerCase();
-  const configuracoesProdutos = useMemo(() => carregarConfiguracoesProdutos(), [produtos]);
+  const configuracoesProdutos = modoDemo ? carregarConfiguracoesProdutos() : catalogo.configuracoesProdutos;
   // E02.8.B — estoque real dos salgados na regra canônica de disponibilidade:
   // mesma fonte (e mesma chave de query) da tela de Estoque de Salgados.
   // Saldo desconhecido (sem lotes/movimento) não é zero e não bloqueia venda.
@@ -1693,7 +1733,7 @@ function ProdutosAdmin({
       )
       .join(" ");
   };
-  const referenciasModalidades = useMemo(() => carregarConfiguracaoModalidades(), []);
+  const referenciasModalidades = modoDemo ? carregarConfiguracaoModalidades() : catalogo.configuracaoModalidades;
   const categoriaSaborProduto = (produto: { categorias?: { slug?: string | null } | null }) =>
     categoriaSaborPorSlug(String(produto.categorias?.slug ?? ""));
   const ehSalgadoCategoria = (produto: { categorias?: { slug?: string | null } | null }) =>
@@ -1715,7 +1755,7 @@ function ProdutosAdmin({
   const disponivelEfetivo = (produto: { id?: string; disponivel?: boolean | null }) => {
     if (!produto.disponivel) return false;
     const config = produto.id ? configuracoesProdutos[produto.id] : undefined;
-    return !config || config.disponivelPdv || config.disponivelCardapio;
+    return config ? config.disponivelPdv || config.disponivelCardapio : modoDemo;
   };
   /**
    * E02.8.B — somente o vínculo PERSISTIDO no banco (0129) entra na regra de
@@ -1740,6 +1780,7 @@ function ProdutosAdmin({
     estoque?: number | string | null;
   }) => {
     if (!disponivelEfetivo(produto)) return false;
+    if (!modoDemo && (!produto.id || (catalogo.saldos[produto.id]?.disponivel ?? 0) <= 0)) return false;
     if (precoComercial(produto) === null) return false;
     if (ehSalgadoCategoria(produto)) {
       if (!vinculadoPersistido(produto)) return false;
@@ -1894,14 +1935,18 @@ function ProdutosAdmin({
   useEffect(() => {
     if (!novo && !editando) return;
     const produtoId = String(editando?.id ?? "");
-    const configuracoes = carregarConfiguracoesProdutos();
-    setConfigComercialForm(configuracoes[produtoId] ?? configuracaoProdutoPadrao(produtoId));
+    const configuracoes = modoDemo ? carregarConfiguracoesProdutos() : catalogo.configuracoesProdutos;
+    setConfigComercialForm(configuracoes[produtoId] ?? {
+      ...configuracaoProdutoPadrao(produtoId),
+      disponivelPdv: modoDemo,
+      disponivelCardapio: modoDemo,
+    });
     setSaborFormChave(sabores.find((sabor) => sabor.produto_id === produtoId)?.chave ?? "");
     setCategoriaFormId(String(editando?.categoria_id ?? categorias[0]?.id ?? ""));
     setImagemFormUrl(String(editando?.imagem_url ?? ""));
     setDisponivelForm(editando?.disponivel ?? true);
     setDestaqueForm(editando?.destaque ?? false);
-  }, [editando, novo, categorias, sabores]);
+  }, [editando, novo, categorias, sabores, modoDemo, catalogo.configuracoesProdutos]);
 
   const ativos = produtos.filter(disponivelVendaEfetivo).length;
   const semVinculo = produtos.filter(
@@ -2094,7 +2139,16 @@ function ProdutosAdmin({
         toast.info("Produto criado. Confirme o vínculo na listagem após o salvamento.");
       }
       if (produtoId) {
-        salvarConfiguracaoProduto({ ...configComercialForm, produtoId });
+        try {
+          if (modoDemo) salvarConfiguracaoProduto({ ...configComercialForm, produtoId });
+          else {
+            await gravarConfiguracaoProduto({ ...configComercialForm, produtoId });
+            await catalogo.consulta.refetch();
+          }
+        } catch {
+          toast.error("Dados gerais salvos. As modalidades comerciais foram recusadas pelo cadastro.");
+          return;
+        }
       }
       setEditando(null);
       setNovo(false);
@@ -2201,19 +2255,19 @@ function ProdutosAdmin({
           modo={abaCatalogo === "Montar Combo" ? "monte" : "prontos"}
           sabores={sabores}
           combos={combosLocais}
-          onSalvar={(combo) => {
-            setCombosLocais((atual) => {
+          onSalvar={async (combo) => {
+            await onSalvarCombo(combo);
+            if (modoDemo) setCombosLocais((atual) => {
               const indice = atual.findIndex((item) => item.id === combo.id);
               if (indice < 0) return [...atual, combo];
               const proximo = [...atual];
               proximo[indice] = combo;
               return proximo;
             });
-            onSalvarCombo(combo);
           }}
         />
       )}
-      {abaCatalogo === "Modalidades" && <ModalidadesComerciaisAdmin />}
+      {abaCatalogo === "Modalidades" && <ModalidadesComerciaisAdmin demo={modoDemo} />}
       {abaCatalogo === "Promoções" && (
         <PromocoesComerciaisAdmin
           produtos={
@@ -3584,38 +3638,32 @@ function DonoAdmin() {
   const fAnt = faixa(-1);
   const fAno = faixa(-12);
 
-  function buscaPedidos(ini: string, fim: string) {
-    return Promise.all([
-      supabase
-        .from("pedidos")
-        .select(
-          "id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id",
-        )
+  async function buscaPedidos(ini: string, fim: string, signal: AbortSignal, idsTeste: ReadonlySet<string>) {
+    const pedidos = await lerPaginas<any>((inicio, ultimo) =>
+      supabase.from("pedidos")
+        .select("id, numero, total, desconto, forma_pagamento, pagamento_status, status, bairro, created_at, cliente_nome, telefone, user_id")
         .gte("created_at", ini)
         .lt("created_at", fim)
-        .order("created_at", { ascending: false })
-        .limit(4000),
-      carregarPedidosTeste(),
-    ]).then(([{ data, error }, idsTeste]: [{ data: any[] | null; error: any }, Set<string>]) => {
-      if (error) throw error;
-      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
-    });
+        .order("created_at", { ascending: false }).order("id")
+        .range(inicio, ultimo).abortSignal(signal),
+    );
+    return semRegistrosTeste(pedidos, (pedido) => pedido.id, idsTeste);
   }
 
-  const atual = useQuery({
+  const atual = useConsultaIndicadores({
     queryKey: ["dono-ped", fAtual.ref],
     enabled: !!isAdmin,
-    queryFn: () => buscaPedidos(fAtual.ini, fAtual.fim),
+    queryFn: ({ signal }, idsTeste) => buscaPedidos(fAtual.ini, fAtual.fim, signal, idsTeste),
   });
-  const anterior = useQuery({
+  const anterior = useConsultaIndicadores({
     queryKey: ["dono-ped", fAnt.ref],
     enabled: !!isAdmin,
-    queryFn: () => buscaPedidos(fAnt.ini, fAnt.fim),
+    queryFn: ({ signal }, idsTeste) => buscaPedidos(fAnt.ini, fAnt.fim, signal, idsTeste),
   });
-  const anoPassado = useQuery({
+  const anoPassado = useConsultaIndicadores({
     queryKey: ["dono-ped", fAno.ref],
     enabled: !!isAdmin,
-    queryFn: () => buscaPedidos(fAno.ini, fAno.fim),
+    queryFn: ({ signal }, idsTeste) => buscaPedidos(fAno.ini, fAno.fim, signal, idsTeste),
   });
 
   const { data: contas } = useQuery({
@@ -3654,32 +3702,21 @@ function DonoAdmin() {
     },
   });
 
-  const { data: itensMes } = useQuery({
-    queryKey: ["dono-itens", mes],
+  const consultaItensMes = useConsultaIndicadores({
+    queryKey: ["dono-itens", fAtual.ref],
     enabled: !!isAdmin,
-    queryFn: async () => {
-      try {
-        const [{ data, error }, idsTeste] = await Promise.all([
-          supabase
-            .from("pedido_itens")
-            .select("nome, quantidade, preco_unitario, pedidos!inner(id,created_at)")
-            .gte("pedidos.created_at", fAtual.ini)
-            .lt("pedidos.created_at", fAtual.fim)
-            .limit(8000),
-          carregarPedidosTeste(),
-        ]);
-        if (error) throw error;
-        return semRegistrosTeste(
-          (data ?? []) as any[],
-          (item) => item.pedidos?.id,
-          idsTeste,
-        );
-      } catch {
-        return [];
-      }
+    queryFn: async ({ signal }, idsTeste) => {
+      const itens = await lerPaginas<any>((inicio, fim) =>
+        supabase.from("pedido_itens")
+          .select("id, pedido_id, nome, quantidade, preco_unitario, pedidos!inner(created_at)")
+          .gte("pedidos.created_at", fAtual.ini)
+          .lt("pedidos.created_at", fAtual.fim)
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
+      return semRegistrosTeste(itens, (item) => item.pedido_id, idsTeste);
     },
   });
-
+  const { data: itensMes } = consultaItensMes;
   const { data: fichas } = useQuery({
     queryKey: ["dono-fichas"],
     enabled: !!isAdmin,
@@ -3894,7 +3931,10 @@ function DonoAdmin() {
   }, [contas, lucratividade, caixaUlt, docs, metas, calc.fat]);
 
   if (!isAdmin) {
-    return (
+    const indisponivel = [atual, anterior, anoPassado, consultaItensMes].find((q) => q.isError || q.isPending);
+  if (indisponivel) return <EstadoIndicadores erro={indisponivel.isError} tentarNovamente={indisponivel.refetch} />;
+
+  return (
       <EmptyState
         titulo="Painel do dono (acesso restrito)."
         descricao="Somente o papel admin pode ver este relat\u00f3rio."
@@ -4665,38 +4705,31 @@ function ComercialAdmin({ pedidos, clientes }: { pedidos: any[]; clientes: Custo
     return [...m.entries()];
   }, [orcamentos]);
 
-  const { data: campanhasInfo } = useQuery({
+  const { data: campanhasInfo } = useConsultaIndicadores({
     queryKey: ["comercial-campanhas"],
-    queryFn: async () => {
-      try {
-        const { data: camps } = await supabase.from("crm_campaigns").select("id").limit(100);
-        const { data: recs } = await supabase
-          .from("crm_recipients")
-          .select("campaign_id, sent_at")
-          .limit(5000);
-        const [{ data: peds }, idsTeste] = await Promise.all([
-          supabase
-            .from("pedidos")
-            .select("id, campanha_origem, total")
-            .neq("campanha_origem", "")
-            .neq("status", "cancelado")
-            .limit(2000),
-          carregarPedidosTeste(),
-        ]);
-        const pedsNegocio = semRegistrosTeste(
-          (peds ?? []) as any[],
-          (pedido) => pedido.id,
-          idsTeste,
-        );
-        return {
-          qtd: (camps ?? []).length,
-          enviados: ((recs ?? []) as any[]).filter((r) => r.sent_at).length,
-          pedidos: pedsNegocio.length,
-          valor: pedsNegocio.reduce((a: number, p: any) => a + Number(p.total ?? 0), 0),
-        };
-      } catch {
-        return { qtd: 0, enviados: 0, pedidos: 0, valor: 0 };
-      }
+    queryFn: async ({ signal }, idsTeste) => {
+      const { data: camps } = await supabase.from("crm_campaigns").select("id").limit(100);
+      const { data: recs } = await supabase
+        .from("crm_recipients")
+        .select("campaign_id, sent_at")
+        .limit(5000);
+      const peds = await lerPaginas<any>((inicio, fim) => supabase
+          .from("pedidos")
+          .select("id, campanha_origem, total")
+          .neq("campanha_origem", "")
+          .neq("status", "cancelado")
+          .order("id").range(inicio, fim).abortSignal(signal));
+      const pedsNegocio = semRegistrosTeste(
+        (peds ?? []) as any[],
+        (pedido) => pedido.id,
+        idsTeste,
+      );
+      return {
+        qtd: (camps ?? []).length,
+        enviados: ((recs ?? []) as any[]).filter((r) => r.sent_at).length,
+        pedidos: pedsNegocio.length,
+        valor: pedsNegocio.reduce((a: number, p: any) => a + Number(p.total ?? 0), 0),
+      };
     },
   });
 

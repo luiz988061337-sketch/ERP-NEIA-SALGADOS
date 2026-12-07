@@ -70,7 +70,7 @@ BEGIN
   -- 2. Reserva com identidade fisica (#1023) permanece intocada.
   v_resultado := public.reconciliar_reserva_historica(
     v_reserva1023, 'ensaio: identidade fisica', md5('ensaio:0151:1023')::uuid, 'ensaio local');
-  PERFORM pg_temp.assert_true(v_resultado->>'status' = 'reserva_com_identidade_fisica',
+  PERFORM pg_temp.assert_true(v_resultado->>'status' = 'reserva_nao_autorizada',
     '#1023 com produto recusado');
   PERFORM pg_temp.assert_true((SELECT status FROM public.reservas_estoque WHERE id = v_reserva1023) = 'ativa',
     'reserva do #1023 permanece ativa');

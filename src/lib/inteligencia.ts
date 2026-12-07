@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { normalizarTelefone } from "@/lib/crm";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
 
 export type PedidoItensRow = {
   pedido_id: string;
@@ -176,26 +175,18 @@ export function mediaPorDiaSemana(
   return medias;
 }
 
-/** Hook: itens de todos os pedidos (amostra limitada) p/ co-ocorrência e histórico. */
-export function useTodosItens(habilitado: boolean) {
+/** A classificação e a coocorrência são calculadas no banco. */
+export function useSugestoesCarrinho(produtos: string[], habilitado: boolean) {
   return useQuery({
-    queryKey: ["intel-todos-itens"],
-    enabled: habilitado,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async (): Promise<PedidoItensRow[]> => {
-      const [{ data, error }, idsTeste] = await Promise.all([
-        supabase
-          .from("pedido_itens")
-          .select("pedido_id, produto_id, nome, preco_unitario, quantidade")
-          .limit(5000),
-        carregarPedidosTeste(),
-      ]);
+    queryKey: ["sugestoes-carrinho", produtos],
+    enabled: habilitado && produtos.length > 0,
+    queryFn: async ({ signal }): Promise<string[]> => {
+      const { data, error } = await supabase.rpc(
+        "sugerir_produtos_carrinho", { p_produtos: produtos },
+      ).abortSignal(signal);
       if (error) throw error;
-      return semRegistrosTeste(
-        (data ?? []) as PedidoItensRow[],
-        (item) => item.pedido_id,
-        idsTeste,
-      );
+      if (!Array.isArray(data)) throw new Error("Sugestões indisponíveis.");
+      return data;
     },
   });
 }

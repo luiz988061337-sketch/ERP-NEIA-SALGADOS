@@ -24,6 +24,8 @@ export type CartItem = {
   observacao?: string | null | undefined;
   /** true = combo montado: quantidade deve ser múltiplo de 50 (regra comercial). */
   combo?: boolean | undefined;
+  comboChave?: string | undefined;
+  baseCombo?: number | undefined;
   /** Regra congelada no momento da adição (tipo de venda + unidade cadastrada). */
   regra?: RegraQuantidade | undefined;
   /**

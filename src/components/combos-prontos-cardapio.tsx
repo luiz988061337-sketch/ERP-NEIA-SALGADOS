@@ -1,9 +1,7 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { useCatalogoComercialLocal } from "@/lib/use-catalogo-comercial-local";
-import { consultarSaldosCanonicosProdutos, consultarVinculosCanonicos } from "@/lib/estoque-canonico-sabores";
+import { useCatalogoComercialBanco } from "@/lib/catalogo-comercial-banco";
 import { componentesDoCombo, mapaProdutoParaChave } from "@/lib/vinculos-operacionais";
 import { componentesValidos, somaComponentes } from "@/lib/combo-componentes";
 import { consumoFisicoPorChave } from "@/lib/pdv-modalidades";
@@ -16,13 +14,8 @@ import { Button } from "@/components/ui/button";
 
 /** Mesmos combos/vínculos do Admin e PDV; nenhum dado interno é exposto. */
 export function CombosProntosCardapio() {
-  const { combos } = useCatalogoComercialLocal();
+  const { combos, vinculos, saldos } = useCatalogoComercialBanco("checkout");
   const { add, items } = useCart();
-  const { data: vinculos = [] } = useQuery({
-    queryKey: ["cardapio-vinculos-canonicos"],
-    queryFn: ({ signal }) => consultarVinculosCanonicos(signal),
-    enabled: combos.some((combo) => combo.disponivel && combo.disponivelCardapio !== false),
-  });
   const chavePorProduto = useMemo(() => mapaProdutoParaChave(vinculos), [vinculos]);
   const sabores = saboresEstoque.map(([chave, categoria, nome]) => ({
     chave,
@@ -37,18 +30,6 @@ export function CombosProntosCardapio() {
       combo.disponivelCardapio !== false &&
       combo.preco > 0,
   );
-  const ids = [
-    ...new Set(
-      candidatos.flatMap((combo) =>
-        componentesDoCombo(combo, vinculos).map((componente) => componente.produtoId),
-      ),
-    ),
-  ].sort();
-  const { data: saldos } = useQuery({
-    queryKey: ["cardapio-combos-saldos", ids],
-    enabled: ids.length > 0,
-    queryFn: ({ signal }) => consultarSaldosCanonicosProdutos(ids, signal),
-  });
   const consumo = consumoFisicoPorChave(
     items.map((item) => ({
       componentes: item.componentes ?? [],
@@ -127,6 +108,8 @@ export function CombosProntosCardapio() {
                     imagem: combo.imagemUrl ?? null,
                     produtoId: null,
                     combo: true,
+                    comboChave: combo.id,
+                    baseCombo: 50,
                     regra: regraQuantidade({ tipo_venda: "combo_50", unidade_medida: "un" }),
                     componentes,
                   },

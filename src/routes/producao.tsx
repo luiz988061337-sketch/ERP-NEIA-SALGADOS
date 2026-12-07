@@ -1,3 +1,5 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
+import { lerPaginas } from "@/lib/paginar-consulta";
 import { horaPrometida, limitePrometido } from "@/lib/prazo-pedido";
 import { ErroAcessoPainel } from "@/components/admin/acesso-painel";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -59,7 +61,7 @@ import {
   type OrderStatus,
 } from "@/lib/format";
 import { mediaPorDiaSemana } from "@/lib/inteligencia";
-import { carregarPedidosTeste, semRegistrosTeste } from "@/lib/registros-teste";
+import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
 import { tempoFrituraPedido, filtrarNovos, type AlertaSonoro } from "@/lib/cozinha";
 import {
   DEPENDENCIAS_PADRAO,
@@ -544,40 +546,36 @@ export function Producao({
   const totalGeral = consolidado.reduce((a, c) => a + c.total, 0);
 
   // Histórico p/ previsão (pedidos válidos 90d + itens)
-  const { data: histPedidos } = useQuery({
+  const consultaHistorico = useConsultaIndicadores({
     queryKey: ["producao-historico"],
     enabled: !!autorizado,
-    staleTime: 10 * 60 * 1000,
-    queryFn: async () => {
+    queryFn: async ({ signal }, idsTeste) => {
       const corte = new Date(Date.now() - 90 * 86400000).toISOString();
-      const [{ data, error }, idsTeste] = await Promise.all([
+      const data = await lerPaginas<any>((inicio, fim) =>
         supabase
           .from("pedidos")
           .select("id, created_at, status")
           .gte("created_at", corte)
           .neq("status", "cancelado")
-          .limit(2000),
-        carregarPedidosTeste(),
-      ]);
-      if (error) throw error;
+          .order("id").range(inicio, fim).abortSignal(signal),
+      );
       return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
-  const { data: histItens } = useQuery({
-    queryKey: ["producao-historico-itens", (histPedidos ?? []).length],
-    enabled: !!autorizado && (histPedidos ?? []).length > 0,
-    staleTime: 10 * 60 * 1000,
-    queryFn: async () => {
-      const ids = (histPedidos ?? []).map((p: any) => p.id);
-      const { data, error } = await supabase
-        .from("pedido_itens")
-        .select("pedido_id, nome, quantidade")
-        .in("pedido_id", ids)
-        .limit(8000);
-      if (error) throw error;
-      return data ?? [];
+  const { data: histPedidos } = consultaHistorico;
+  const consultaHistItens = useConsultaIndicadores({
+    queryKey: ["producao-historico-itens"],
+    enabled: !!autorizado,
+    queryFn: async ({ signal }, idsTeste) => {
+      const corte = new Date(Date.now() - 90 * 86400000).toISOString();
+      const itens = await lerPaginas<any>((inicio, fim) => supabase.from("pedido_itens")
+        .select("pedido_id, nome, quantidade, pedidos!inner(created_at,status)")
+        .gte("pedidos.created_at", corte).neq("pedidos.status", "cancelado")
+        .order("id").range(inicio, fim).abortSignal(signal));
+      return semRegistrosTeste(itens, (item) => item.pedido_id, idsTeste);
     },
   });
+  const { data: histItens } = consultaHistItens;
   const previsao = useMemo(() => {
     const datas = new Map(((histPedidos ?? []) as any[]).map((p) => [p.id, p.created_at]));
     const itens = ((histItens ?? []) as any[])
@@ -1887,7 +1885,7 @@ export function Producao({
                   </button>
                 ))}
               </div>
-              {nomesPrevisao.length === 0 ? (
+              {!histPedidos ? <EstadoIndicadores erro={consultaHistorico.isError} tentarNovamente={consultaHistorico.refetch} /> : !histItens ? <EstadoIndicadores erro={consultaHistItens.isError} tentarNovamente={consultaHistItens.refetch} /> : nomesPrevisao.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
                   Sem histórico para {DOW[dowPrevisao]}.
                 </p>

@@ -106,13 +106,13 @@ BEGIN
 
   -- 4. Valor divergente da autorizacao.
   UPDATE public.encerramentos_teste_autorizados
-     SET total_centavos = 86 WHERE numero = 1023;
+     SET total_centavos = 86 WHERE pedido_id = v_ped;
   v_saida := public.encerrar_pedido_teste_reserva_sem_proveniencia(
     v_ped, 'E02.10.5 ensaio valor', NULL, gen_random_uuid());
   PERFORM pg_temp.assert_true(v_saida->>'status' = 'valor_divergente_da_autorizacao',
     'valor divergente deveria ser recusado');
   UPDATE public.encerramentos_teste_autorizados
-     SET total_centavos = 85 WHERE numero = 1023;
+     SET total_centavos = 85 WHERE pedido_id = v_ped;
 
   -- 5. Encerramento efetivo.
   v_saida := public.encerrar_pedido_teste_reserva_sem_proveniencia(

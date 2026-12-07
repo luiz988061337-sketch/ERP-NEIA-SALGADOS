@@ -1,3 +1,4 @@
+import { EstadoIndicadores } from "@/components/admin/estado-indicadores";
 import { useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -107,10 +108,11 @@ export function DashboardAdmin({
   setClienteFoco: (v: string) => void;
 }) {
   const navigate = useNavigate();
-  const { data: idsTeste } = usePedidosTeste();
+  const filtro = usePedidosTeste();
+  const { data: idsTeste } = filtro;
   // O painel exibe indicadores de negócio: pedidos marcados como teste ficam
   // de fora. A aba "Pedidos" continua com o histórico completo.
-  const lista = semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste);
+  const lista = idsTeste ? semRegistrosTeste(pedidos ?? [], (p: any) => p.id, idsTeste) : [];
   const hojeStr = new Date().toDateString();
   const ontem = new Date();
   ontem.setDate(ontem.getDate() - 1);
@@ -370,6 +372,7 @@ export function DashboardAdmin({
     [alertas],
   );
 
+  if (!idsTeste) return <EstadoIndicadores erro={filtro.isError} tentarNovamente={filtro.refetch} />;
   return (
     <div className="admin-dashboard-l1 flex flex-col gap-4">
       {/* ------------------------------------------------------------------
