@@ -109,7 +109,7 @@ async function consultarSalgadosDemo() {
       .select("id, numero, created_at, agendado_para, prazo_prometido_em, status")
       .not("status", "in", "(cancelado,entregue)")
       .limit(500),
-    supabase.from("estoque_movimentacoes").select("produto_id"),
+    supabase.from("estoque_movimentacoes").select("produto_id, lote_id"),
   ]);
   if (erroProdutos) throw erroProdutos;
 
@@ -151,7 +151,7 @@ async function consultarSalgadosDemo() {
         reservas: reservasProduto,
         estoque: p.estoque ?? 0,
         minimo: p.estoque_minimo ?? 0,
-        temMovimento: movimentos?.some((m) => m.produto_id === p.id) ?? false,
+        temMovimento: movimentos?.some((m) => m.produto_id === p.id && m.lote_id != null) ?? false,
         fisico,
         reservado,
         disponivel: fisico - reservado,
@@ -175,7 +175,7 @@ export async function consultarSalgados(signal: AbortSignal) {
         id, nome, imagem_url, disponivel, estoque, estoque_minimo, tipo_venda, unidade_medida,
         categorias!inner(slug, nome),
         lotes(id, codigo, produzido_em, validade, restante, status),
-        movimentos:estoque_movimentacoes(id),
+        movimentos:estoque_movimentacoes(id, lote_id),
         reservas_estoque(id, pedido_id, quantidade, status, reserva_consumos(quantidade))
       `,
       )
@@ -224,7 +224,7 @@ export async function consultarSalgados(signal: AbortSignal) {
       ativo: produto.disponivel,
       estoque: produto.estoque ?? 0,
       minimo: produto.estoque_minimo ?? 0,
-      temMovimento: produto.movimentos.length > 0,
+      temMovimento: produto.movimentos.some((movimento) => movimento.lote_id != null),
       lotesTodos: produto.lotes,
       lotesFefo,
       reservas,

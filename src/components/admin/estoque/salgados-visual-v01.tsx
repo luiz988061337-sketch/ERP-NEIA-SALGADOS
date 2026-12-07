@@ -1033,20 +1033,33 @@ export function EstoqueVisualV01({
       const conhecido = fisico !== null && reservasAtivas !== null;
       // Fórmula aprovada: fabricar = máximo(0, reservas ativas + margem − físico).
       const sugerido = conhecido ? Math.max(0, reservasAtivas + margem - fisico) : null;
+      // Situação física e necessidade de fabricação são dimensões distintas:
+      // físico zerado com reservas/margem também precisa fabricar. O rótulo
+      // "zerado" nunca pode esconder uma sugestão de fabricação positiva.
+      const precisaFabricar = sugerido !== null && sugerido > 0;
+      const zerado = fisico === 0;
       const classificacao = !conhecido
         ? ("desconhecido" as const)
-        : fisico === 0
-          ? ("zerado" as const)
-          : (sugerido ?? 0) > 0
-            ? ("precisa" as const)
+        : precisaFabricar
+          ? ("precisa" as const)
+          : zerado
+            ? ("zerado" as const)
             : ("saudavel" as const);
-      return { ...sabor, fisico, reservasAtivas, sugerido, classificacao };
+      return { ...sabor, fisico, reservasAtivas, sugerido, precisaFabricar, zerado, classificacao };
     });
     const categorias = [...new Set(linhas.map((sabor) => sabor.categoria).filter(Boolean))];
     const filtradas = avaliadas
       .filter((item) => categoriaReposicao === "todas" || item.categoria === categoriaReposicao)
       .filter(
-        (item) => necessidadeReposicao === "todas" || item.classificacao === necessidadeReposicao,
+        (item) =>
+          necessidadeReposicao === "todas" ||
+          (necessidadeReposicao === "precisa" && item.precisaFabricar) ||
+          (necessidadeReposicao === "zerado" && item.zerado) ||
+          (necessidadeReposicao === "saudavel" &&
+            item.sugerido !== null &&
+            !item.precisaFabricar &&
+            !item.zerado) ||
+          (necessidadeReposicao === "desconhecido" && item.sugerido === null),
       )
       .filter((item) => item.nome.toLocaleLowerCase("pt-BR").includes(termo))
       .sort((a, b) => {
@@ -1056,10 +1069,12 @@ export function EstoqueVisualV01({
         return b.sugerido - a.sugerido;
       });
     const escolhido = filtradas.find((sabor) => sabor.chave === selecao) ?? filtradas[0];
-    const desconhecidos = avaliadas.filter((s) => s.classificacao === "desconhecido").length;
-    const zerados = avaliadas.filter((s) => s.classificacao === "zerado").length;
-    const precisam = avaliadas.filter((s) => s.classificacao === "precisa");
-    const saudaveis = avaliadas.filter((s) => s.classificacao === "saudavel").length;
+    const desconhecidos = avaliadas.filter((s) => s.sugerido === null).length;
+    const zerados = avaliadas.filter((s) => s.zerado).length;
+    const precisam = avaliadas.filter((s) => s.precisaFabricar);
+    const saudaveis = avaliadas.filter(
+      (s) => s.sugerido !== null && !s.precisaFabricar && !s.zerado,
+    ).length;
     const totalSugerido = precisam.reduce((total, sabor) => total + (sabor.sugerido ?? 0), 0);
     const rotuloClassificacao = {
       desconhecido: "Sem cadastro",
@@ -1089,7 +1104,7 @@ export function EstoqueVisualV01({
             icone={Package}
             rotulo="Zerados"
             valor={zerados}
-            detalhe="Físico conhecido igual a zero"
+            detalhe="Físico conhecido igual a zero; alguns também precisam fabricar"
             tom="ouro"
           />
           <IndicadorE02

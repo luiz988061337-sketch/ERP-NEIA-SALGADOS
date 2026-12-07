@@ -4,6 +4,7 @@ type EstoqueSalgado = {
   fisico: number;
   reservado: number;
   minimo: number;
+  /** Movimento ligado a lote: histórico sem lote não prova estoque cadastrado. */
   temMovimento: boolean;
   lotesTodos: LoteSituacaoSalgado[];
 };
@@ -30,8 +31,10 @@ export function loteVencidoComSaldo(lote: LoteSituacaoSalgado, hoje: string) {
 }
 
 export function lerSituacaoSalgado(produto: EstoqueSalgado | undefined, hoje: string) {
-  const temEstoque =
-    !!produto && (produto.temMovimento || produto.lotesTodos.length > 0 || produto.reservado > 0);
+  // Mesma regra canônica do banco/catálogo: estoque só é conhecido quando há
+  // lote cadastrado ou movimento ligado a lote. Reserva e histórico sem lote
+  // não transformam desconhecido em zero.
+  const temEstoque = !!produto && (produto.lotesTodos.length > 0 || produto.temMovimento);
   const fisico = temEstoque ? produto.fisico : null;
   const reservado = temEstoque ? produto.reservado : null;
   const disponivel = fisico !== null && reservado !== null ? fisico - reservado : null;
