@@ -4,17 +4,19 @@
 
 Base `b9f0007`, complemento sobre `cc8785a`, branch de trabalho `consolidacao-visual-funcional-v01`, 05/12/2026. Este plano substitui, para a janela da E02.10.4, a sequência provisória do [plano E02.8.A](plano-e02-8a-contratos-migrations.md). Nenhuma etapa abaixo foi executada em homologação ou produção. O complemento aprovado pelo proprietário em 05/12/2026 está incorporado (dez reservas, pedidos de teste, catálogo de 26 vínculos e separação de registros de teste). A revisão E02.10.5 acrescenta o encerramento do #1023 pela 0153, a RPC de IDs de teste da 0154 e o filtro dos indicadores de negócio.
 
-## Procedimento vigente da E02.10.7
+## Procedimento final da E02 para homologação
 
-A janela depende de autorização expressa do proprietário, backup novo e prova de restauração. O [roteiro de homologação](../../../scripts/homologacao-e02-10-7/publicar.mjs) exige manifesto, commit completo com Git limpo, responsável identificado, endereço PostgreSQL direto do projeto, TLS com validação de identidade e executor `postgres`. A simulação valida as evidências locais e calcula o hash do roteiro. A execução pertence à janela autorizada.
+A janela exige autorização expressa e um ponto de recuperação que corresponda ao estado afetado. O [roteiro de homologação](../../../scripts/homologacao-e02-10-7/publicar.mjs) fixa a API de gestão do Supabase em HTTPS e o projeto `lflzlcqinarrcgncafol`. No PostgreSQL, exige banco e executor `postgres`, o responsável explícito, os UUIDs autorizados e a assinatura da 0145. A simulação valida o manifesto e os artefatos e calcula o hash do SQL.
 
 1. Fixar a revisão da branch oficial, confirmar o bloqueio do deploy automático e o alias existente, e suspender escritas concorrentes enquanto durar a janela.
-2. Exportar backup atualizado de homologação e restaurá-lo em cópia isolada. Conferir as 15 identidades, 11 reservas iniciais, três sessões de caixa, 14 eventos no ledger e zero lotes. O roteiro exporta `sqlProvaDoBackup` para gerar, na cópia, a prova JSON do estado inicial sem dados pessoais.
-3. Executar `preflight → 0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151 → 0152 → 0153 → 0154 → 0155 → marcar → reservas → regularizar → encerrar → catalogo → integridade`. Cada etapa confere o hash da 0145 e a relação exata de UUIDs. A operação e sua evidência entram na mesma transação. Guardar hash e saída de cada etapa.
-4. Para retomar, usar o mesmo manifesto, commit e responsável. Uma etapa já concluída com o mesmo hash devolve o registro. Se houver divergência, interromper e reconciliar o estado e a auditoria com o backup antes de avançar.
+2. Comparar o estado afetado com a cópia íntegra e verificada do backup nativo de 04/12, incluindo dados, definições, ACL, RLS, dependências, auditoria e histórico. A prova JSON sai da restauração via `sqlProvaDoBackup`. Conferir as 15 identidades, 11 reservas iniciais, três sessões de caixa, 14 eventos no ledger e zero lotes. Havendo divergência que invalide o ponto de recuperação, obter e validar um backup atualizado antes da escrita.
+3. Executar `preflight → 0129 → 0146 → 0147 → 0148 → 0149 → 0150 → 0151 → 0152 → 0153 → 0154 → 0155 → marcar → reservas → regularizar → encerrar → catalogo → integridade`. Enviar uma única transação, com locks de escrita nas tabelas afetadas e registro atômico da operação, do histórico e do diário. Guardar os 18 registros e os hashes dos arquivos executados.
+4. Após interrupção, consultar o diário com uma nova leitura. Retomar com o mesmo manifesto, commit e responsável. A janela confirmada devolve os registros gravados sem repetir as operações de negócio. Se houver divergência de histórico ou de hash, interromper e reconciliar com a auditoria.
 5. Antes de associar o candidato ao alias, conferir `NEIA_AMBIENTE=homologacao`, `VITE_DEMO_PREVIEW=0` e os contratos atômicos de criação e financeiro do PDV no build. Testar histórico e extrato, indicadores durante falha, produção, cardápio e PDV. A carga mantém os canais desativados. Inventário e autorização comercial pertencem à etapa posterior.
 
-O manifesto JSON inclui `projeto`, `host`, `commit` completo, `janela` e `responsavel` como UUIDs, `inicio` em ISO 8601, a referência `autorizacao` e `etapas` na ordem acima. Incluir `backup` com `projeto`, `concluidoEm`, `manifestoArquivo` e `sha256`, `restauracao` com `projeto`, `resultado`, `concluidaEm`, `backupSha256`, `relatorioArquivo` e `sha256`, e `snapshot` com `arquivo`, `sha256`, `pedidos: 15`, `reservasAtivas: 11`, `sessoes: 3`, `ledger: 14` e `lotes: 0`. Os caminhos das evidências são absolutos. O hash do backup refere-se ao manifesto de exportação, que contém os hashes dos componentes exportados. A sessão usa `NEIA_PSQL`, `NEIA_PGPASSFILE` e `NEIA_PGSSLROOTCERT` definidos na janela.
+O manifesto JSON inclui `projeto`, `host: "api.supabase.com"`, `commit` completo, `janela` e `responsavel` como UUIDs, `inicio` em ISO 8601, a referência `autorizacao` e `etapas` na ordem acima. Incluir `backup` com `projeto`, `concluidoEm`, `manifestoArquivo` e `sha256`, `restauracao` com `projeto`, `resultado`, `concluidaEm`, `backupSha256`, `relatorioArquivo` e `sha256`, e `snapshot` com `arquivo`, `sha256`, `pedidos: 15`, `reservasAtivas: 11`, `sessoes: 3`, `ledger: 14` e `lotes: 0`. Os caminhos das evidências são absolutos. O manifesto de exportação vincula os hashes dos componentes à prova da restauração.
+
+`node scripts/homologacao-e02-10-7/publicar.mjs <manifesto.json>` simula localmente. `--emitir` entrega o SQL puro para o canal autenticado verificado de gestão. `--executar` usa a API fixa com `SUPABASE_ACCESS_TOKEN` fornecido pela sessão. O SQL emitido para a janela deve permanecer fora do Git.
 
 Após carga, marcações ou estornos, a reversão preserva migrations, dados e auditoria. Suspender entrada de pedidos e indicadores comerciais se for necessário retomar o build anterior no alias. Manter a autoridade do banco sobre criação, valores e estoque durante a reversão. Conferir o histórico e o extrato antes de retomar. Restauração ou compensação exige autorização própria.
 
@@ -36,7 +38,7 @@ Toda escrita remota deve declarar `--project-ref lflzlcqinarrcgncafol` ou `NEIA_
 ## 2. Pré-condições de abertura
 
 1. Autorização expressa do proprietário para a janela de homologação (seção 12).
-2. Backup novo e verificável de homologação, com restauração de prova em cópia isolada.
+2. Backup verificável de homologação, com prova de restauração e equivalência ao estado afetado na janela.
 3. Janela sem escrita concorrente de outro agente ou worktree.
 4. Branch oficial sincronizada com o remoto e sem conflito conhecido.
 5. Confirmação de que o executor das migrations é `postgres` (proprietário histórico da RPC `criar_pedido_com_reserva`). A 0129 recusa outro executor.
@@ -64,7 +66,7 @@ Cada arquivo já contém `BEGIN`/`COMMIT`, preflight e falha fechada. Aplicar um
 
 ### 3.1 Histórico de migrations
 
-A aplicação direta por `npm run sql:homolog` não registra `supabase_migrations.schema_migrations`. Depois de cada DDL, o histórico deve ser reconciliado com a versão e o nome aprovados, **sem reaplicar a DDL**. Modelo: `scripts/central-pg17/reconhecer-historico-0145.sql`.
+O executor da E02 registra cada migration em `supabase_migrations.schema_migrations` dentro da mesma transação da DDL e do diário. O histórico anterior, reconciliado conforme `scripts/central-pg17/reconhecer-historico-0145.sql`, deve ser preservado.
 
 Regras:
 

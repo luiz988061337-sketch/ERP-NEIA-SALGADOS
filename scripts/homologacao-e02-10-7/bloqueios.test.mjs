@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
-import { etapas, montarEtapa, sqlDaEtapa, projeto, host } from "./publicar.mjs";
+import { etapas, montarEtapa, sqlDaEtapa, projeto, host, endpoint } from "./publicar.mjs";
 
 function carregar(modulo, nomes, dependencias = {}) {
   const fonte = readFileSync(new URL("../../src/lib/" + modulo, import.meta.url), "utf8")
@@ -64,7 +64,7 @@ assert.deepEqual(Array.from(await ultimoEstadoQuery.queryFn({})), [pedidos[0]]);
 for (const etapa of etapas) {
   const sql = montarEtapa(etapa, {
     janela: idReal, responsavel: idTeste, commit: "a".repeat(40),
-  }, { estadoMd5: "b".repeat(32) });
+  }, { estadoMd5: "b".repeat(32), estadoAfetadoMd5: "c".repeat(32) });
   assert.match(sql, /pg_try_advisory_xact_lock/);
   assert.match(sql, /conjunto_de_uuid_divergente/);
   assert.match(sql, /contrato_0145_divergente/);
@@ -73,5 +73,6 @@ for (const etapa of etapas) {
   assert.equal(sqlDaEtapa(etapa).ddl, /^\d/.test(etapa));
 }
 assert.throws(() => sqlDaEtapa("0145"));
-assert.equal(host, "db." + projeto + ".supabase.co");
+assert.equal(host, "api.supabase.com");
+assert.equal(endpoint, `https://api.supabase.com/v1/projects/${projeto}/database/query`);
 console.log("E02107_PAGINACAO_FILTRO_ROTEIROS_OK");
