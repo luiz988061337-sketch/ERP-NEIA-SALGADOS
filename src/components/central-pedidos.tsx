@@ -35,6 +35,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { semRegistrosTeste, useConsultaIndicadores } from "@/lib/registros-teste";
 import { ControlesAlertas, useAlertasOperacionais } from "@/components/alertas-operacionais";
 import { brl, PAGAMENTO_LABEL, PAGAMENTO_STATUS_LABEL } from "@/lib/format";
 import {
@@ -187,11 +188,11 @@ export function CentralPedidos({
     isError: pedidosErro,
     isPending: pedidosPendentes,
     refetch: refazerPedidos,
-  } = useQuery({
+  } = useConsultaIndicadores<PedidoCentral[]>({
     queryKey: ["central-pedidos", usuarioId],
     enabled: !preview && autorizado,
     refetchInterval: CANAIS.atendente.pollingMs,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }, idsTeste) => {
       const pedidos = await lerDashboard<PedidoCentral>((inicio, fim) =>
         supabase
           .from("pedidos")
@@ -204,7 +205,8 @@ export function CentralPedidos({
           .range(inicio, fim)
           .abortSignal(signal),
       );
-      return pedidos.map((pedido) => ({ ...pedido, pedido_itens: pedido.itens_catalogados ?? [] }));
+      return semRegistrosTeste(pedidos, (pedido) => pedido.id, idsTeste)
+        .map((pedido) => ({ ...pedido, pedido_itens: pedido.itens_catalogados ?? [] }));
     },
   });
 

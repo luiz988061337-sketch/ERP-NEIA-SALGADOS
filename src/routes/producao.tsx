@@ -267,11 +267,12 @@ export function Producao({
   const autorizado = preview ? true : roles?.includes("producao") || roles?.includes("admin");
 
   const modoSimuladoLocal = preview || ehModoDemo();
-  const { data: pedidosHook, isLoading, isError: filaIndisponivel } = useQuery({
+  const consultaFila = useConsultaIndicadores<any[]>({
     queryKey: ["fila-producao"],
     enabled: preview || !!autorizado,
     refetchInterval: 15000,
-    queryFn: async () => {
+    filtrarTeste: !modoSimuladoLocal,
+    queryFn: async ({ signal }, idsTeste) => {
       try {
         const { data, error } = await supabase
           .from("pedidos")
@@ -279,20 +280,27 @@ export function Producao({
             ? "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id))"
             : "*, pedido_itens(*, produtos(tempo_fritura_s, categoria_id), pedido_item_componentes(*, produtos(nome, categoria_id))), producao_remessas(*)")
           .in("status", ["recebido", "em_producao", "pronto"])
-          .order("created_at");
+          .order("created_at")
+          .abortSignal(signal);
         if (error) throw error;
-        return data ?? [];
+        return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
       } catch {
         const { data, error } = await supabase
           .from("pedidos")
           .select(modoSimuladoLocal ? "*, pedido_itens(*)" : "*, pedido_itens(*), producao_remessas(*)")
           .in("status", ["recebido", "em_producao", "pronto"])
-          .order("created_at");
+          .order("created_at")
+          .abortSignal(signal);
         if (error) throw error;
-        return data ?? [];
+        return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
       }
     },
   });
+  const {
+    data: pedidosHook,
+    isPending: isLoading,
+    isError: filaIndisponivel,
+  } = consultaFila;
 
   // No modo demonstração isolado (VITE_DEMO_PREVIEW=1) a rota real usa os
   // mesmos pedidos fictícios da prévia, acrescidos dos aceites confirmados no

@@ -30,6 +30,7 @@ import {
   whatsappLink,
 } from "@/lib/format";
 import { useRoles, useSession } from "@/lib/session";
+import { semRegistrosTeste, useConsultaIndicadores } from "@/lib/registros-teste";
 import { precoFinal, tipoVendaProduto, useCategorias, useProdutos } from "@/lib/catalog";
 import { MINIMO_COMBO, calcTotals } from "@/lib/totals";
 import { decidirCriacaoAtomica, type RpcClient } from "@/lib/criacao-atomica";
@@ -232,11 +233,11 @@ function Atendente() {
      Leitura apenas — nenhuma transição de status é alterada aqui.
   -------------------------------------------------------------------- */
   const hojeISO = new Date().toISOString().slice(0, 10);
-  const { data: pedidosKanban } = useQuery({
+  const consultaKanban = useConsultaIndicadores<any[]>({
     queryKey: ["atendente-kanban", hojeISO],
     enabled: !!permitido,
     refetchInterval: 30000,
-    queryFn: async () => {
+    queryFn: async ({ signal }, idsTeste) => {
       const { data, error } = await supabase
         .from("pedidos")
         .select(
@@ -245,11 +246,13 @@ function Atendente() {
         .or(`created_at.gte.${hojeISO}T00:00:00,agendado_para.gte.${hojeISO}T00:00:00`)
         .in("status", ["recebido", "em_producao", "pronto"])
         .order("created_at", { ascending: false })
-        .limit(120);
+        .limit(120)
+        .abortSignal(signal);
       if (error) throw error;
-      return (data ?? []) as any[];
+      return semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
     },
   });
+  const pedidosKanban = consultaKanban.data;
 
   const colunasKanban = useMemo(() => {
     const l = pedidosKanban ?? [];

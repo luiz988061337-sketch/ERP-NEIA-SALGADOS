@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { alertasOperacionais, gruposSonoros, MENSAGENS_ALERTA, permissoesAlerta, type ModoAlerta, type SomAlerta } from "@/lib/alertas-operacionais";
 import { CHAVE_CONFIG_ALERTA, CHAVE_RECONHECIDOS, CONFIG_ALERTA_PADRAO, ESTADOS_CENTRAL, EVENTO_AVISO_COZINHA, TOPICO_AVISOS_COZINHA, TIPO_AVISO_CAIXA, TIPO_AVISO_RETIRADA, gravarArmazenamento, gravarReconhecidos, lerArmazenamento, lerConfig, lerReconhecidos, type AvisoCozinha, type ConfigAlerta, type PedidoCentral } from "@/lib/central-pedidos";
 import { lerDashboard } from "@/lib/dashboard-a01-dados";
+import { semRegistrosTeste, useConsultaIndicadores } from "@/lib/registros-teste";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { useRoles, useSession } from "@/lib/session";
 import "./central-pedidos.css";
@@ -109,15 +110,20 @@ function AlertasDoFuncionario({ children, usuario, papeis, afastarRodape }: { ch
   const fimVoz = useRef<(() => void) | null>(null);
   const conhecidos = useRef(new Set<string>());
   const carregou = useRef(false);
-  const pedidosQuery = useQuery({
+  const pedidosQuery = useConsultaIndicadores<PedidoCentral[]>({
     queryKey: ["alertas-operacionais-pedidos", usuario],
     refetchInterval: POLLING_MS,
     refetchIntervalInBackground: true,
-    queryFn: ({ signal }) => lerDashboard<PedidoCentral>((inicio, fim) =>
-      supabase.from("pedidos")
-        .select("id,numero,status,tipo_entrega,created_at,agendado_para,prazo_prometido_em,aceito_em_atendente,aceito_em,liberado_em,conferido_em,motoboy_id,retirado_em,pronto_em,atrasado")
-        .in("status", [...ESTADOS_CENTRAL, "em_rota"]).is("retirado_em", null)
-        .order("id").range(inicio, fim).abortSignal(signal)),
+    queryFn: async ({ signal }, idsTeste) =>
+      semRegistrosTeste(
+        await lerDashboard<PedidoCentral>((inicio, fim) =>
+          supabase.from("pedidos")
+            .select("id,numero,status,tipo_entrega,created_at,agendado_para,prazo_prometido_em,aceito_em_atendente,aceito_em,liberado_em,conferido_em,motoboy_id,retirado_em,pronto_em,atrasado")
+            .in("status", [...ESTADOS_CENTRAL, "em_rota"]).is("retirado_em", null)
+            .order("id").range(inicio, fim).abortSignal(signal)),
+        (pedido) => pedido.id,
+        idsTeste,
+      ),
   });
   const avisosQuery = useQuery({
     queryKey: ["central-pedidos-avisos", usuario],

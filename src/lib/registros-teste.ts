@@ -38,24 +38,39 @@ export function usePedidosTeste(ativo = true) {
   };
 }
 
+const SEM_TESTE = new Set<string>();
+
 export function useConsultaIndicadores<T>({
-  queryKey, enabled = true, refetchInterval, queryFn,
+  queryKey, enabled = true, refetchInterval, refetchIntervalInBackground, queryFn, filtrarTeste = true,
 }: {
   queryKey: QueryKey;
   enabled?: boolean;
-  refetchInterval?: number;
+  refetchInterval?: number | false;
+  refetchIntervalInBackground?: boolean;
   queryFn: (contexto: QueryFunctionContext, ids: ReadonlySet<string>) => Promise<T>;
+  /**
+   * `false` desliga a classificação de teste (prévia/demonstração sem sessão).
+   * O modo real sempre filtra com a identificação canônica do banco.
+   */
+  filtrarTeste?: boolean;
 }) {
-  const filtro = usePedidosTeste(enabled);
+  const filtro = usePedidosTeste(enabled && filtrarTeste);
   const consulta = useQuery<T>({
-    queryKey: [...queryKey, filtro.usuarioId, filtro.revisao],
-    enabled: enabled && filtro.data !== undefined,
+    queryKey: [
+      ...queryKey,
+      filtrarTeste ? filtro.usuarioId : null,
+      filtrarTeste ? filtro.revisao : null,
+    ],
+    enabled: enabled && (!filtrarTeste || filtro.data !== undefined),
     refetchInterval: refetchInterval ?? false,
+    refetchIntervalInBackground: refetchIntervalInBackground ?? false,
     queryFn: (contexto) => {
+      if (!filtrarTeste) return queryFn(contexto, SEM_TESTE);
       if (!filtro.data) throw new Error("A classificação dos pedidos está indisponível.");
       return queryFn(contexto, filtro.data);
     },
   });
+  if (!filtrarTeste) return consulta;
   return {
     ...consulta,
     data: filtro.data && consulta.isSuccess ? consulta.data : undefined,

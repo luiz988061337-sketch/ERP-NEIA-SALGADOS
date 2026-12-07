@@ -34,6 +34,7 @@ import { StatusCard, EmptyState } from "@/components/admin/ui-admin";
 import fritos from "@/assets/cat-fritos.jpg";
 import { MapView, rotaGoogleMaps } from "@/components/map-view";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { semRegistrosTeste, useConsultaIndicadores } from "@/lib/registros-teste";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { CentralEntregasPremium } from "@/components/entregas/central-entregas-premium";
 import { EntregasLayout } from "@/components/entregas/entregas-layout";
@@ -163,11 +164,11 @@ function CentralEntregas() {
   }, [autorizado]);
 
   // ---------- QUERIES ----------
-  const { data: pedidos, isError: erroPedidos, isPending: carregandoPedidos } = useQuery({
+  const { data: pedidos, isError: erroPedidos, isPending: carregandoPedidos } = useConsultaIndicadores<any[]>({
     queryKey: ["central-j2-pedidos", filtro],
     enabled: !!autorizado && !loading,
     refetchInterval: MOTOBOY_RPC_ATIVO ? 15000 : false,
-    queryFn: async () => {
+    queryFn: async ({ signal }, idsTeste) => {
       // Retirada nunca entra na central de entregas — exceto no filtro
       // próprio "retirada" (prontos aguardando o cliente buscar).
       const soRetirada = filtro === "retirada";
@@ -201,16 +202,17 @@ function CentralEntregas() {
         default:
           break;
       }
-      const { data, error } = await query;
+      const { data, error } = await query.abortSignal(signal);
       if (error) throw error;
+      const linhas = semRegistrosTeste((data ?? []) as any[], (pedido) => pedido.id, idsTeste);
       if (MOTOBOY_RPC_ATIVO) {
-        const ids = (data ?? []).filter((p: any) => p.status === "em_rota").map((p: any) => p.id);
+        const ids = linhas.filter((p: any) => p.status === "em_rota").map((p: any) => p.id);
         const lotes: string[][] = [];
         for (let inicio = 0; inicio < ids.length; inicio += 50) lotes.push(ids.slice(inicio, inicio + 50));
         const posicoes = new Map((await Promise.all(lotes.map(lerLocalizacoesEntrega))).flatMap((lote) => [...lote]));
-        return (data ?? []).map((p: any) => comLocalizacaoSegura(p, posicoes.get(p.id) ?? null));
+        return linhas.map((p: any) => comLocalizacaoSegura(p, posicoes.get(p.id) ?? null));
       }
-      return data ?? [];
+      return linhas;
     },
   });
 
