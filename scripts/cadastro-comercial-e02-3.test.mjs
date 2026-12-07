@@ -152,6 +152,14 @@ conferir("cadastro real usa preços do banco, sem localStorage no Montar Combo",
   assert.match(admin, /await gravarComboComercial\(combo\)/);
 });
 
+conferir("edição do Montar Combo preserva preço, sabores permitidos e múltiplos de 50", () => {
+  assert.match(combos, /preco: existente\?\.preco \?\? configurado \?\? 0/);
+  assert.match(combos, /saboresPermitidos: permitido/);
+  assert.match(combos, /quantidadeTotal: existente\?\.quantidadeTotal/);
+  assert.match(combos, /step=\{PASSO_COMBO\}/);
+  assert.match(modalidades, /paraRascunho\(catalogo\.configuracaoModalidades\)/);
+});
+
 conferir("pagamento compacto marca parcial e saldo positivo em vermelho", () => {
   assert.doesNotMatch(pdv, /Pagamento confirmado no balcão/);
   assert.doesNotMatch(pdv, /Pedido pendente, sem evento/);

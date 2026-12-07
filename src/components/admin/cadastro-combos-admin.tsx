@@ -224,7 +224,8 @@ export function CadastroCombosAdmin({
       nome: existente?.nome ?? "",
       categoria: existente?.categoria ?? rotulo,
       descricao: existente?.descricao ?? "",
-      preco: configurado ?? existente?.preco ?? 0,
+      // Edição nunca substitui o preço já gravado; a referência canônica só preenche modelo novo.
+      preco: existente?.preco ?? configurado ?? 0,
       saboresPermitidos: [...(existente?.saboresPermitidos ?? [])],
       quantidadeTotal: existente?.quantidadeTotal ?? PASSO_COMBO,
     });
@@ -378,8 +379,8 @@ export function CadastroCombosAdmin({
             </Button>
           </div>
           <p className="e02-7-texto-apoio">
-            Persistência canônica bloqueada até autorização de migration e contrato. A ativação
-            inicial continua sendo feita exclusivamente no PDV.
+            A gravação usa o contrato comercial do cadastro. A ativação inicial continua exigindo
+            estoque canônico e não ocorre pela simples edição do modelo.
           </p>
         </div>
       ) : (
