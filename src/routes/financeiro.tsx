@@ -837,7 +837,10 @@ function Financeiro() {
       observacao: String(f.get("observacao") ?? ""),
     });
     if (error) {
-      toast.error("Não foi possível abrir. Rode a migration 0072 no Supabase.");
+      // caixa_sessao_aberta_unica (0072) garante uma única sessão aberta no banco.
+      toast.error(error.code === "23505"
+        ? "Já existe uma sessão de caixa aberta. Feche a atual antes de abrir outra."
+        : "Não foi possível abrir. Rode a migration 0072 no Supabase.");
       return;
     }
     toast.success("Caixa aberto.");
@@ -878,7 +881,10 @@ function Financeiro() {
             .filter(Boolean)
             .join("\n")
         : null;
-    const { error } = await supabase
+    // Claim atômico: só fecha quem pegou a linha ainda aberta. Sem o
+    // .select("id") + verificação, um fechamento concorrente (outro turno)
+    // atualizava zero linhas e ainda assim exibia sucesso.
+    const { data: claim, error } = await supabase
       .from("caixa_sessoes")
       .update({
         status: "fechada",
@@ -888,9 +894,17 @@ function Financeiro() {
         ...(notaFechamento ? { observacao: notaFechamento } : {}),
       })
       .eq("id", caixaAberto.id)
-      .eq("status", "aberta");
+      .eq("status", "aberta")
+      .select("id");
     if (error) {
       toast.error("Não foi possível fechar (sessão já fechada por outro turno?).");
+      return;
+    }
+    if (!claim || claim.length === 0) {
+      toast.error("Não foi possível fechar: a sessão já foi fechada por outro turno.");
+      queryClient.invalidateQueries({ queryKey: ["fin-caixa-aberto"] });
+      queryClient.invalidateQueries({ queryKey: ["fin-caixas"] });
+      invalidarFluxoFinanceiro();
       return;
     }
     toast.success(dif === 0 ? "Caixa fechado exato." : `Fechado com diferença de ${brl(dif)}.`);
