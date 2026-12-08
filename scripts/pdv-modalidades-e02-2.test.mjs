@@ -123,7 +123,11 @@ await conferir("02 · cinco vínculos nominais conferidos, sem inferência", () 
   assert.match(admin, /saborChave,[\s\S]*?origem: "sugestao-confirmada"/);
   assert.match(visual, /Nenhum nome é vinculado automaticamente/);
   assert.match(salgadosAdmin, /const idsConfirmados = vinculosPersistidos/);
-  assert.match(pdv, /consultarVinculosCanonicos\(signal\)/);
+  // E02.12.1: os vínculos canônicos chegam no PDV pelo catálogo comercial via
+  // RPC (consultar_catalogo_comercial_venda); a consulta legada foi removida.
+  assert.match(pdv, /useCatalogoComercialBanco\("pdv"/);
+  assert.match(pdv, /catalogo\.vinculos/);
+  assert.doesNotMatch(pdv, /consultarVinculosCanonicos/);
 });
 
 await conferir("03 · Monte seu Combo 13 + 12 + 9 + 8 + 8 = 50", () => {
@@ -268,9 +272,13 @@ await conferir("10 · combos prontos preservam composição e o contrato 0095", 
     componentes,
   });
   const payload = itemParaCriacaoAtomica(item);
-  assert.equal(payload.quantidade, 100);
+  // Contrato 0095 (canônico): combo pronto segue como kit — kit_chave, nº de
+  // kits e preço do kit; sem produto_id e sem componentes no payload de criação.
+  assert.equal(payload.kitChave, "combo-teste-fritos");
+  assert.equal(payload.quantidade, 2);
+  assert.equal(payload.preco, Number(combo.preco));
   assert.equal(payload.produtoId, undefined);
-  assert.deepEqual(payload.componentes, componentes);
+  assert.equal(payload.componentes, undefined);
   assert.match(pdv, /quantidade: validacao\.valor \* totalFisico/);
   assert.match(pdv, /precoPorUnidade: Number\(combo\.preco\) \/ totalFisico/);
 });
@@ -404,7 +412,9 @@ await conferir("17 · finanças, flags e contratos 0144/0145 preservados", () =>
     itensBloqueadosParaContratoAtual([{ componentes: [{ produtoId: "x", quantidade: 1 }] }]),
     true,
   );
-  assert.match(pdv, /BUILD_PDV_CONTRATO_0144 && itensBloqueadosParaContratoAtual\(itens\)/);
+  // Fail-closed: com o contrato 0144 ligado, itens com composição só seguem
+  // quando o catálogo canônico NÃO está carregado (bloqueio reforçado).
+  assert.match(pdv, /BUILD_PDV_CONTRATO_0144 && !catalogo\.pronto && itensBloqueadosParaContratoAtual\(itens\)/);
   assert.match(pdv, /registrarVendaPdvAtomica\(/);
   assert.match(pdv, /avaliarRecebimentoPdv\(/);
   assert.match(pdv, /pagamentosEfetivos/);

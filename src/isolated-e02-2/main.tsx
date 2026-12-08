@@ -125,7 +125,7 @@ function BancoDeEnsaio() {
     <div className="pdv-app-frame flex min-h-screen flex-col">
       <main className="flex-1">
         <PDV
-          preview={false}
+          preview
           produtosInjetados={PRODUTOS}
           categoriasInjetadas={CATEGORIAS}
           saldosInjetados={Object.fromEntries(

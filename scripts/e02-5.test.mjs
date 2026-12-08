@@ -177,14 +177,23 @@ await conferir("16 · catálogo preparado tem 26 sabores, 3 bebidas e 25 combos 
   assert.equal(new Set(COMBOS_PRONTOS_PREPARADOS.map((combo) => combo.categoria)).size, 5);
 });
 
-await conferir("17 · Admin, PDV e cardápio compartilham configuração sem dados internos", () => {
+await conferir("17 · Admin, PDV e cardápio usam o catálogo canônico do banco, sem dados internos", () => {
   const home = readFileSync("src/routes/index.tsx", "utf8");
   const combo = readFileSync("src/routes/combo.tsx", "utf8");
   const publico = readFileSync("src/components/combos-prontos-cardapio.tsx", "utf8");
-  assert.match(home, /useCatalogoComercialLocal/);
-  assert.match(combo, /useCatalogoComercialLocal/);
+  // E02.12.1: a fonte canônica é a RPC consultar_catalogo_comercial_venda via
+  // useCatalogoComercialBanco; o hook local ficou restrito às prévias demo.
+  assert.match(home, /useCatalogoComercialBanco\("checkout"\)/);
+  assert.match(combo, /useCatalogoComercialBanco\("checkout"\)/);
+  assert.match(home, /projetarProdutosComerciais\(produtosVisuais, catalogo\)/);
+  assert.match(combo, /projetarProdutosComerciais\(produtosVisuais, catalogo\)/);
+  assert.doesNotMatch(home, /useCatalogoComercialLocal/);
+  assert.doesNotMatch(combo, /useCatalogoComercialLocal/);
+  assert.match(publico, /useCatalogoComercialBanco\("checkout"\)/);
   assert.match(publico, /disponivelCardapio/);
   assert.doesNotMatch(publico, /custo|margem|ncm|estoque_minimo/);
+  const banco = readFileSync("src/lib/catalogo-comercial-banco.ts", "utf8");
+  assert.match(banco, /rpc\("consultar_catalogo_comercial_venda"/);
 });
 
 await conferir("18 · migration é posterior, dependente da 0129 e não libera componentes", () => {
