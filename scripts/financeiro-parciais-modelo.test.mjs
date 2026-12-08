@@ -189,7 +189,9 @@ test("indicadores mostram saldo restante e DRE inclui somente o valor efetivamen
     { tipo: "pagar", categoria: "insumos", valor: 500, valor_pago: 200, status: "pendente" },
     { tipo: "pagar", categoria: "despesas", valor: 300, valor_pago: 0, status: "paga" },
   ]);
-  assert.equal(parcial.cmv, 200);
+  assert.equal(parcial.cmv, null, "compra de insumos não é CMV apurado");
+  assert.equal(parcial.comprasInsumos, 200, "parcela paga da compra de insumos fica separada");
+  assert.equal(parcial.custoMercadorias, 200, "margem usa a compra paga como proxy explícito");
   assert.equal(parcial.despesas, 300, "conta histórica paga sem ledger detalhado permanece compatível");
 });
 
@@ -200,7 +202,8 @@ test("sangria não vira despesa; despesas reais e pagamentos parciais continuam 
     { tipo: "pagar", categoria: "insumos", valor: 300, valor_pago: 100, status: "pendente" },
   ]);
   assert.equal(dre.despesas, 200, "somente a parcela paga da despesa operacional entra como despesa");
-  assert.equal(dre.cmv, 100, "pagamento parcial de insumos permanece como CMV");
+  assert.equal(dre.cmv, null, "pagamento parcial de insumos não vira CMV apurado");
+  assert.equal(dre.comprasInsumos, 100, "pagamento parcial de insumos fica na linha de compras");
 });
 
 test("suprimento é transferência, não recebimento operacional, mantendo o movimento físico", () => {

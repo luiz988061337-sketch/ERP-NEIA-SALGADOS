@@ -344,6 +344,21 @@ export function competenciaSaoPaulo(instante: string | null | undefined): string
 }
 
 /**
+ * Competência (AAAA-MM) de uma conta para a DRE: vencimento manda; sem ele,
+ * usa a data do pagamento e, por último, a criação. Datas "YYYY-MM-DD" são
+ * lidas como calendário local (não deslocam de mês no fuso da loja).
+ */
+export function competenciaConta(conta: {
+  vencimento?: string | null;
+  pago_em?: string | null;
+  created_at?: string | null;
+}): string | null {
+  const vencimento = String(conta.vencimento ?? "").trim();
+  if (/^\d{4}-\d{2}/.test(vencimento)) return vencimento.slice(0, 7);
+  return competenciaSaoPaulo(conta.pago_em) ?? competenciaSaoPaulo(conta.created_at);
+}
+
+/**
  * Fluxo de caixa por competência: ledger de pagamentos/estornos tem precedência
  * sobre o agregado da conta. Para pedidos legados usa pagamento_em (nunca
  * created_at). Saldos sem timestamp confiável são contados como não atribuíveis.
@@ -519,6 +534,12 @@ export function montarFluxoCaixaMensal(args: {
  * pedidos.total já é líquido de desconto, então a bruta recompõe
  * (total + desconto) dos não cancelados; cancelados entram só na linha
  * própria. Chamar com os mesmos critérios em todas as telas.
+ *
+ * Compras de insumos pagas (0075 gera a conta 'insumos' no recebimento da
+ * compra) são ESTOQUE/regime de caixa, não consumo. Elas vão para
+ * `comprasInsumos` e não são rotuladas como CMV. O CMV por competência só é
+ * apurado quando `opcoes.cmvConsumo` traz o consumo real (fichas técnicas);
+ * caso contrário fica `null` — nunca zero inventado.
  */
 export function montarDRE(
   pedidos: {
@@ -533,6 +554,7 @@ export function montarDRE(
     valor_pago?: number | null;
     status?: string | null;
   }[],
+  opcoes: { cmvConsumo?: number | null } = {},
 ): LinhaDRE {
   let bruta = 0;
   let cancelamentos = 0;
@@ -547,11 +569,15 @@ export function montarDRE(
       descontos += Number(p.desconto ?? 0) || 0;
     }
   }
-  let cmv = 0;
+  let comprasInsumos = 0;
   let despesas = 0;
   for (const c of contasPagas ?? []) {
+    // Categoria sem acento/caixa: "Insumos" manual e "insumos" da 0075 contam
+    // igual; sangria/suprimento continuam fora da DRE.
+    const categoria = String(c.categoria ?? "").trim().toLowerCase()
+      .normalize("NFD").replace(/\p{M}/gu, "");
     if (c.tipo !== "pagar" || c.status === "cancelada" ||
-        ehTransferenciaInternaCaixa(c.categoria)) continue;
+        ehTransferenciaInternaCaixa(categoria)) continue;
     const original = Math.max(0, Number(c.valor ?? 0) || 0);
     const informado = Number(c.valor_pago);
     // Linhas antigas pagas sem valor_pago detalhado continuam compatíveis.
@@ -560,10 +586,18 @@ export function montarDRE(
       : c.status === "paga" || c.valor_pago == null
         ? original
         : 0;
-    if (c.categoria === "insumos") cmv += pago;
+    if (categoria === "insumos") comprasInsumos += pago;
     else despesas += pago;
   }
-  return dreMensal({ bruta, cancelamentos, descontos, cmv, despesas });
+  const cmvConsumo = opcoes.cmvConsumo;
+  return dreMensal({
+    bruta,
+    cancelamentos,
+    descontos,
+    cmv: cmvConsumo == null ? null : Math.max(0, Number(cmvConsumo) || 0),
+    comprasInsumos,
+    despesas,
+  });
 }
 
 export type LinhaDRE = {
@@ -571,7 +605,17 @@ export type LinhaDRE = {
   cancelamentos: number;
   descontos: number;
   liquida: number;
-  cmv: number;
+  /** CMV por competência (consumo/fichas). null quando não apurado. */
+  cmv: number | null;
+  /** true somente quando o CMV veio de consumo real. */
+  cmvApurado: boolean;
+  /** Compras pagas de insumos/estoque no período (regime de caixa). */
+  comprasInsumos: number;
+  /**
+   * Custo abatido na margem: o CMV apurado ou, na falta dele, as compras de
+   * insumos como proxy explicitamente rotulado. Nunca estima consumo.
+   */
+  custoMercadorias: number;
   lucroBruto: number;
   despesas: number;
   resultado: number;
@@ -579,27 +623,31 @@ export type LinhaDRE = {
 };
 
 /**
- * DRE mensal simplificada com dados reais (Etapa M):
+ * DRE mensal com dados reais (Etapa M):
  * bruta = pedidos não cancelados; cancelamentos à parte; descontos;
- * líquida = bruta − cancelados − descontos; CMV = insumos pagos;
- * lucro bruto = líquida − CMV; despesas = demais contas pagas;
- * resultado = lucro bruto − despesas.
+ * líquida = bruta − cancelados − descontos; despesas = demais contas pagas;
+ * resultado = líquida − custoMercadorias − despesas.
+ * `cmv` numérico mantém o contrato anterior; quando ausente, o custo usado é
+ * `comprasInsumos` (proxy explícito) e `cmvApurado` fica false.
  * Ex. prompt: 20000 − 1400 (aqui: cancel+desc) − 7000 − 6500 → 5100 (25,5%).
  */
 export function dreMensal(p: {
   bruta: number;
   cancelamentos: number;
   descontos: number;
-  cmv: number;
+  cmv?: number | null;
+  comprasInsumos?: number;
   despesas: number;
 }): LinhaDRE {
   const bruta = Number(p.bruta) || 0;
   const cancelamentos = Number(p.cancelamentos) || 0;
   const descontos = Number(p.descontos) || 0;
-  const cmv = Number(p.cmv) || 0;
+  const comprasInsumos = Math.max(0, Number(p.comprasInsumos) || 0);
+  const cmv = p.cmv == null ? null : Math.max(0, Number(p.cmv) || 0);
   const despesas = Number(p.despesas) || 0;
+  const custoMercadorias = cmv ?? comprasInsumos;
   const liquida = bruta - cancelamentos - descontos;
-  const lucroBruto = liquida - cmv;
+  const lucroBruto = liquida - custoMercadorias;
   const resultado = lucroBruto - despesas;
   return {
     bruta,
@@ -607,6 +655,9 @@ export function dreMensal(p: {
     descontos,
     liquida,
     cmv,
+    cmvApurado: cmv != null,
+    comprasInsumos,
+    custoMercadorias,
     lucroBruto,
     despesas,
     resultado,

@@ -48,7 +48,11 @@ ok(
   JSON.stringify(d),
 );
 ok(d.cancelamentos === 50, "cancelado só na própria linha");
-ok(d.cmv === 20 && d.resultado === 70, "DRE com CMV", String(d.resultado));
+ok(
+  d.cmv === null && d.comprasInsumos === 20 && d.custoMercadorias === 20 && d.resultado === 70,
+  "compra de insumos não é CMV; resultado preservado como proxy explícito",
+  JSON.stringify(d),
+);
 
 if (falhas > 0) {
   console.error(`\n${falhas} falha(s).`);

@@ -36,9 +36,9 @@ import { brl, dataHora } from "@/lib/format";
 import { faixaCompetencia, hojeSP } from "@/lib/competencia";
 import { downloadCSV } from "@/lib/export";
 import {
+  competenciaConta,
   competenciaSaoPaulo,
   diferencaCaixa,
-  dreMensal,
   extratoCaixaSessao,
   montarFluxoCaixaMensal,
   montarDRE,
@@ -175,7 +175,7 @@ function Financeiro() {
     queryFn: ({ signal }) => {
       const fx = faixaCompetencia(mes);
       return lerPaginas<any>((inicio, fim) => supabase.from("pedidos")
-        .select("id, numero, total, desconto, pagamento_status, status, forma_pagamento, created_at")
+        .select("id, numero, total, subtotal, taxa_entrega, desconto, pagamento_status, status, forma_pagamento, created_at")
         .gte("created_at", fx.ini).lt("created_at", fx.fim)
         .order("created_at", { ascending: false }).order("id").range(inicio, fim).abortSignal(signal));
     },
@@ -397,6 +397,8 @@ function Financeiro() {
   const bancosDisponiveis = !erroBancos && bancos !== undefined;
   const valorPedidos = (valor: number) => pedidosDisponiveis ? brl(valor) : "—";
   const valorContas = (valor: number) => contasDisponiveis ? brl(valor) : "—";
+  // Linhas da DRE que só são confiáveis com receita E custos lidos.
+  const valorDre = (valor: number) => pedidosDisponiveis && contasDisponiveis ? brl(valor) : "—";
 
   async function lerArquivo(e: React.ChangeEvent<HTMLInputElement>) {
     const arq = e.target.files?.[0];
@@ -777,15 +779,25 @@ function Financeiro() {
   };
 
   // DRE do mês centralizada (montarDRE: bruta recomposta, sem dedução dupla).
+  // Receita e custos usam a MESMA competência: pedidos pela data do pedido e
+  // contas pelo vencimento (fallback pagamento/criação). Sem isso, trocar o
+  // mês mudava a receita e mantinha todas as despesas históricas no resultado.
+  const contasDre = useMemo(
+    () => contasComStatusNegocio.filter((c: any) => competenciaConta(c) === mes),
+    [contasComStatusNegocio, mes],
+  );
   const dre = useMemo(() => {
-    const comPagamento = contasComStatusNegocio.filter((c: any) =>
+    const comPagamento = contasDre.filter((c: any) =>
       c.tipo === "pagar" && c.efetivo !== "cancelada" &&
       (c.efetivo === "paga" || Number(c.valor_pago ?? 0) > 0),
     );
     return montarDRE(pedidosNegocio, comPagamento);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedidosNegocio, contasComStatusNegocio]);
-  const mc = dre.liquida > 0 ? (dre.liquida - dre.cmv) / dre.liquida : 0;
+  }, [pedidosNegocio, contasDre]);
+  // Margem de contribuição: CMV apurado quando existir; senão compras de
+  // insumos pagas (proxy explicitamente rotulado, não CMV). O PE continua
+  // disponível sem inventar consumo.
+  const custoVariavel = dre.custoMercadorias;
+  const mc = dre.liquida > 0 ? (dre.liquida - custoVariavel) / dre.liquida : 0;
   const pe = pontoEquilibrio(dre.despesas, mc);
 
   // Fluxo projetado 90 dias: pendentes/vencidas por vencimento.
@@ -1150,13 +1162,17 @@ function Financeiro() {
   const custos = { fixos: [], variaveis: [], semClassificacao: [] } as Record<
     "fixos" | "variaveis" | "semClassificacao", { id: string; descricao: string; valor: number }[]
   >;
-  for (const conta of contasComStatus) {
+  // Custos e despesas dos painéis usam a fonte de negócio (sem pedidos de teste),
+  // a mesma da DRE e dos indicadores.
+  for (const conta of contasComStatusNegocio) {
     if (conta.tipo !== "pagar" || conta.efetivo === "cancelada" ||
         conta.categoria === "sangria" || conta.categoria === "suprimento" ||
-        !String(conta.vencimento ?? "").startsWith(`${mes}-`)) continue;
+        competenciaConta(conta) !== mes) continue;
     const categoria = String(conta.categoria ?? "").trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+    // Compras de insumos (0075) são custo variável de produção, não despesa fixa
+    // nem "sem classificação".
     const grupo = ["fixo", "fixos", "custo fixo", "custos fixos"].includes(categoria)
-      ? "fixos" : ["variavel", "variaveis", "custo variavel", "custos variaveis"].includes(categoria)
+      ? "fixos" : ["variavel", "variaveis", "custo variavel", "custos variaveis", "insumos"].includes(categoria)
         ? "variaveis" : "semClassificacao";
     custos[grupo].push({ id: conta.id, descricao: conta.descricao, valor: Number(conta.valor) });
   }
@@ -1171,7 +1187,7 @@ function Financeiro() {
   }));
   const totalDespesasCategoria = despesasPorCategoria.reduce((total, item) => total + item.valor, 0);
 
-  const pendentes = contasComStatus.filter((conta) =>
+  const pendentes = contasComStatusNegocio.filter((conta) =>
     conta.tipo === "pagar" && conta.efetivo !== "paga" && conta.efetivo !== "cancelada" &&
     typeof conta.vencimento === "string" && conta.vencimento >= hoje,
   ).sort((a, b) => a.vencimento.localeCompare(b.vencimento)).slice(0, 4);
@@ -1192,12 +1208,42 @@ function Financeiro() {
               </label>
             }
             indicadores={[
-              { icon: ArrowUpCircle, label: "Recebimentos do mês", valor: fluxoDisponivel ? brl(conc.recebido) : "—" },
-              { icon: ArrowDownCircle, label: "Contas a pagar", valor: valorContas(aPagar) },
-              { icon: Wallet, label: "Contas a receber (financeiras)", valor: valorContas(aReceber) },
-              { icon: ArrowUpCircle, label: "Receita bruta", valor: valorPedidos(dre.bruta) },
-              { icon: ArrowDownCircle, label: "Despesas contabilizadas", valor: pedidosDisponiveis && contasDisponiveis ? brl(dre.despesas) : "—" },
-              { icon: Target, label: "Ponto de equilíbrio", valor: pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—" },
+              {
+                icon: ArrowUpCircle,
+                label: "Recebimentos do mês",
+                valor: fluxoDisponivel ? brl(conc.recebido) : "—",
+                complemento: <small>Caixa · eventos efetivos</small>,
+              },
+              {
+                icon: ArrowDownCircle,
+                label: "Contas a pagar",
+                valor: valorContas(aPagar),
+                complemento: <small>Saldo em aberto (total)</small>,
+              },
+              {
+                icon: Wallet,
+                label: "Contas a receber (financeiras)",
+                valor: valorContas(aReceber),
+                complemento: <small>Saldo em aberto (total)</small>,
+              },
+              {
+                icon: ArrowUpCircle,
+                label: "Receita bruta",
+                valor: valorPedidos(dre.bruta),
+                complemento: <small>Competência · pedidos do mês</small>,
+              },
+              {
+                icon: ArrowDownCircle,
+                label: "Despesas contabilizadas",
+                valor: contasDisponiveis ? brl(dre.despesas) : "—",
+                complemento: <small>Pagas · sem insumos</small>,
+              },
+              {
+                icon: Target,
+                label: "Ponto de equilíbrio",
+                valor: pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—",
+                complemento: <small>Custos fixos ÷ margem</small>,
+              },
             ]}
           />
         </div>
@@ -1329,10 +1375,14 @@ function Financeiro() {
             </Panel>
             <Panel title="Saúde financeira" icon={HeartPulse}>
               <dl className="fp-metric-list">
-                <div><dt>Resultado do mês</dt><dd>{pedidosDisponiveis && contasDisponiveis ? brl(dre.resultado) : "—"}</dd></div>
-                <div><dt>Contas a pagar</dt><dd>{valorContas(aPagar)}</dd></div>
-                <div><dt>Contas a receber</dt><dd>{valorContas(aReceber)}</dd></div>
+                <div><dt>Resultado gerencial do mês (caixa p/ insumos)</dt><dd>{pedidosDisponiveis && contasDisponiveis ? brl(dre.resultado) : "—"}</dd></div>
+                <div><dt>Contas a pagar (saldo em aberto)</dt><dd>{valorContas(aPagar)}</dd></div>
+                <div><dt>Contas a receber (saldo em aberto)</dt><dd>{valorContas(aReceber)}</dd></div>
               </dl>
+              <p className="fp-empty">
+                O resultado usa a competência das contas (vencimento) e não inclui CMV por consumo
+                enquanto as fichas técnicas não fornecerem o custo.
+              </p>
             </Panel>
             <Panel title="Próximos compromissos" icon={CalendarDays} className="fp-next">
               {contasDisponiveis && pendentes.length > 0 ? (
@@ -2029,11 +2079,21 @@ function Financeiro() {
           {idsTeste ? <>
             <Panel title="Ponto de equilíbrio — detalhes" icon={Target}>
               <dl className="fp-metric-list">
-                <div><dt>Despesas operacionais</dt><dd>{valorContas(dre.despesas)}</dd></div>
-                <div><dt>Custo de mercadorias vendidas</dt><dd>{valorContas(dre.cmv)}</dd></div>
+                <div><dt>Despesas operacionais pagas na competência</dt><dd>{valorContas(dre.despesas)}</dd></div>
+                <div><dt>Compras de insumos pagas (caixa)</dt><dd>{valorContas(dre.comprasInsumos)}</dd></div>
+                <div>
+                  <dt>CMV por competência (fichas técnicas)</dt>
+                  <dd>{contasDisponiveis ? (dre.cmvApurado ? brl(dre.cmv as number) : "— não apurado") : "—"}</dd>
+                </div>
+                <div><dt>Custo considerado na margem</dt><dd>{valorContas(dre.custoMercadorias)}</dd></div>
                 <div><dt>Margem de contribuição</dt><dd>{pedidosDisponiveis && contasDisponiveis && dre.liquida > 0 ? `${(mc * 100).toFixed(1)}%` : "—"}</dd></div>
                 <div><dt>Ponto de equilíbrio mensal</dt><dd>{pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—"}</dd></div>
               </dl>
+              <p className="fp-empty">
+                O CMV por competência depende do consumo registrado por ficha técnica. Enquanto esse
+                custo não estiver disponível, a margem usa as compras de insumos pagas como proxy
+                explícito — nenhum consumo ou custo é estimado.
+              </p>
             </Panel>
           </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
         </TabsContent>
@@ -2046,15 +2106,16 @@ function Financeiro() {
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="font-display text-xl">DRE do mês — {mes}</h2>
           <p className="text-xs text-muted-foreground">
-            Receita de pedidos não cancelados; CMV = insumos pagos; despesas = demais contas pagas.
+            Competência: receita de pedidos não cancelados e contas pagas pelo vencimento.
+            Compras de insumos pagas são saída de caixa/estoque e aparecem separadas — não são CMV.
           </p>
           <div className="mt-3 space-y-1 text-sm">
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
-              <span>Receita bruta</span>
+              <span>Receita bruta (pedidos do mês)</span>
               <strong>{valorPedidos(dre.bruta)}</strong>
             </p>
             {/* 0103: split Produtos × Entrega (a taxa já está dentro da bruta). */}
-            {(() => {
+            {pedidosDisponiveis && (() => {
               const sp = splitProdutosEntrega(pedidosNegocio ?? []);
               return sp.total > 0 ? (
                 <p className="text-xs text-muted-foreground">
@@ -2075,24 +2136,33 @@ function Financeiro() {
               <strong>{valorPedidos(dre.liquida)}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
-              <span>(−) CMV (insumos)</span>
-              <strong>{valorPedidos(dre.cmv)}</strong>
+              <span>(−) Compras de insumos pagas (caixa)</span>
+              <strong>{valorDre(dre.comprasInsumos)}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
-              <span>= Lucro bruto</span>
-              <strong>{valorPedidos(dre.lucroBruto)}</strong>
+              <span>= Margem após compras de insumos (proxy de CMV)</span>
+              <strong>{valorDre(dre.lucroBruto)}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
-              <span>(−) Despesas operacionais</span>
-              <strong>{valorPedidos(dre.despesas)}</strong>
+              <span>(−) Despesas operacionais pagas</span>
+              <strong>{valorDre(dre.despesas)}</strong>
             </p>
             <p className="flex justify-between rounded-lg border border-primary/40 bg-primary/5 p-2.5">
-              <span>= Resultado</span>
+              <span>= Resultado gerencial (caixa para insumos)</span>
               <strong>
                 {pedidosDisponiveis && contasDisponiveis ? `${brl(dre.resultado)} (${dre.margemPct.toFixed(1)}%)` : "—"}
               </strong>
             </p>
+            <p className="flex justify-between rounded-lg bg-muted p-2.5">
+              <span>CMV por competência (fichas técnicas)</span>
+              <strong>{contasDisponiveis ? (dre.cmvApurado ? brl(dre.cmv as number) : "— não apurado") : "—"}</strong>
+            </p>
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Limitação registrada: o CMV por competência exige o consumo real por ficha técnica e o
+            ledger de consumo (0075/0083) não grava custo unitário. Por isso nenhum CMV é estimado;
+            a margem acima abate as compras de insumos pagas como proxy explícito (regime de caixa).
+          </p>
           <p className="mt-2 text-sm text-muted-foreground">
             Ponto de equilíbrio:{" "}
             <strong className="text-foreground">
