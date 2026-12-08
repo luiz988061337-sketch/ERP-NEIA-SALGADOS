@@ -39,6 +39,7 @@
     "teste:e02-8c": "node --experimental-transform-types scripts/e02-8c.test.mjs",
     "teste:e02-8c1": "node --experimental-transform-types scripts/e02-8c1.test.mjs",
     "teste:e02-8d": "node --experimental-transform-types scripts/e02-8d.test.mjs",
+    "teste:e02-12-3-caixa": "node --experimental-transform-types scripts/financeiro-caixa-e02-12-3.test.mjs",
     "exportar:cadastro-e02-5": "node --experimental-transform-types scripts/exportar-cadastro-e02-5.mjs",
     "capturas:e02-2": "node scripts/capturas-e02-2.mjs",
     "teste:producao-remessas": "node --experimental-transform-types scripts/producao-remessas-local.test.mjs",

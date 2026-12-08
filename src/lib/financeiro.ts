@@ -60,7 +60,13 @@ export type LinhaExtratoCaixaSessao = {
   horario: string | null;
   origem: "pedido" | "movimentacao";
   tipo: "recebimento" | "estorno" | "suprimento" | "sangria";
+  /** Pedido origem da linha (null em movimentações internas de caixa). */
+  pedidoId: string | null;
   pedidoNumero: string | null;
+  /** Recebimento original quando a linha é estorno (self-FK do ledger 0106). */
+  estornoDeId: string | null;
+  /** Motivo obrigatório do estorno, registrado no ledger. */
+  motivo: string | null;
   responsavelId: string | null;
   valorEntregueCentavos: number | null;
   trocoCentavos: number | null;
@@ -113,7 +119,10 @@ export function extratoCaixaSessao(args: {
       horario: evento.created_at,
       origem: "movimentacao",
       tipo: categoria === "sangria" ? "sangria" : "suprimento",
+      pedidoId: null,
       pedidoNumero: null,
+      estornoDeId: null,
+      motivo: null,
       responsavelId: evento.actor ?? conta.created_by ?? null,
       valorEntregueCentavos: null,
       trocoCentavos: null,
@@ -137,7 +146,12 @@ export function extratoCaixaSessao(args: {
       horario: evento.created_at,
       origem: "pedido",
       tipo: evento.tipo === "estorno" ? "estorno" : "recebimento",
+      pedidoId: evento.pedido_id,
       pedidoNumero: numeros.get(evento.pedido_id) == null ? null : String(numeros.get(evento.pedido_id)),
+      // Estorno fica separado e vinculado ao recebimento original (0106 exige
+      // pagamento_id + motivo); o motivo fica visível para auditoria.
+      estornoDeId: evento.tipo === "estorno" ? (evento.pagamento_id ?? null) : null,
+      motivo: evento.motivo ?? null,
       responsavelId: evento.actor ?? null,
       valorEntregueCentavos: evento.valor_entregue_centavos == null
         ? null : Number(evento.valor_entregue_centavos),
@@ -279,6 +293,10 @@ export type EventoPagamentoPedidoCaixa = {
   troco_centavos?: number | null;
   /** Sessão que recebeu o dinheiro (0144). Nulo em eventos legados. */
   caixa_sessao_id?: string | null;
+  /** Recebimento original quando o evento é estorno (self-FK do ledger 0106). */
+  pagamento_id?: string | null;
+  /** Motivo do estorno (obrigatório pela constraint do ledger). */
+  motivo?: string | null;
   created_at: string;
 };
 

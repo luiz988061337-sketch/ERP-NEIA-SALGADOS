@@ -48,6 +48,7 @@ import {
   splitProdutosEntrega,
   statusConta,
   totalContas,
+  type LinhaExtratoCaixaSessao,
 } from "@/lib/financeiro";
 import { parseCSVExtrato, parseOFX, sugerirVinculo, type LancamentoExtrato } from "@/lib/ofx";
 import {
@@ -218,7 +219,7 @@ function Financeiro() {
       const resultado = await lerPaginado<any>((inicio, fim) => supabase
         .from("pedido_pagamento_eventos")
         .select(
-          "id, actor, pedido_id, tipo, valor_centavos, forma_pagamento, forma_pagamento_efetiva, valor_entregue_centavos, troco_centavos, caixa_sessao_id, created_at",
+          "id, actor, pedido_id, tipo, valor_centavos, forma_pagamento, forma_pagamento_efetiva, valor_entregue_centavos, troco_centavos, caixa_sessao_id, pagamento_id, motivo, pedidos(numero), created_at",
         )
         .gte("created_at", faixaFluxo.ini)
         .lt("created_at", faixaFluxo.fim)
@@ -710,15 +711,47 @@ function Financeiro() {
   const saidasBrutasCaixa = resumoSessao.saidasBrutasCentavos / 100;
   const trocoCaixa = resumoSessao.trocoCentavos / 100;
   const esperado = caixaAberto && fechamentoDisponivel ? resumoSessao.saldoCentavos / 100 : 0;
+  // Vínculo pedido↔movimento: o número do pedido vem do próprio evento
+  // (embed `pedidos(numero)`), então o extrato da sessão não depende da
+  // competência exibida — sessões que cruzam o mês continuam com número.
+  const pedidosExtratoSessao = useMemo(() => {
+    const mapa = new Map<string, { id: string; numero?: number | string | null }>();
+    for (const p of pedidos ?? []) {
+      const id = String((p as any).id ?? "");
+      if (id) mapa.set(id, { id, numero: (p as any).numero });
+    }
+    for (const e of eventosPedidoCaixa?.rows ?? []) {
+      const id = String((e as any).pedido_id ?? "");
+      const numero = (e as any).pedidos?.numero;
+      if (id && numero != null && !mapa.has(id)) mapa.set(id, { id, numero });
+    }
+    return [...mapa.values()];
+  }, [pedidos, eventosPedidoCaixa?.rows]);
   const linhasExtratoSessao = extratoCaixaSessao({
     eventosPedidos: eventosPedidoCaixa?.rows ?? [],
     eventosConta: eventosPagamentoCaixa?.rows ?? [],
     contas: contas ?? [],
-    pedidos: pedidos ?? [],
+    pedidos: pedidosExtratoSessao,
     aPartirDe: caixaAberto?.aberta_em ?? null,
     antesDe: new Date().toISOString(),
     caixaSessaoId: caixaAberto?.id ?? null,
   });
+  const linhasExtratoPorId = useMemo(
+    () => new Map(linhasExtratoSessao.map((linha) => [linha.id, linha])),
+    [linhasExtratoSessao],
+  );
+  // Estorno sai como linha própria e aponta para o recebimento original;
+  // o motivo obrigatório do ledger fica visível para auditoria.
+  const rotuloMovimentoLinha = (linha: LinhaExtratoCaixaSessao): string => {
+    if (linha.tipo === "recebimento") return "Recebimento em dinheiro";
+    if (linha.tipo === "suprimento") return "Suprimento (entrada)";
+    if (linha.tipo === "sangria") return "Sangria (saída)";
+    const original = linha.estornoDeId ? linhasExtratoPorId.get(linha.estornoDeId) : undefined;
+    const vinculo = original
+      ? ` do recebimento de ${dataHora(original.horario)}`
+      : linha.estornoDeId ? ` do evento ${linha.estornoDeId.slice(0, 8)}` : "";
+    return `Estorno (reembolso)${vinculo}${linha.motivo ? ` — ${linha.motivo}` : ""}`;
+  };
   // `profiles` é protegido por RLS: quando o nome do responsável não é visível
   // para este perfil, exibimos o identificador curto. Nunca burlar a permissão.
   const responsavelCaixaRotulo = !caixaAberto?.responsavel
@@ -1750,23 +1783,27 @@ function Financeiro() {
                         <td className="px-3 py-2">{dataHora(linha.horario)}</td>
                         <td className="px-3 py-2">
                           {linha.origem === "pedido"
-                            ? linha.pedidoNumero ? `Pedido #${linha.pedidoNumero}` : "Pedido"
+                            ? <>
+                                {linha.pedidoNumero ? `Pedido #${linha.pedidoNumero}` : "Pedido"}
+                                {linha.pedidoId && idsTeste && pedidoDeTeste(linha.pedidoId, idsTeste) ? (
+                                  <span
+                                    className="ml-2 rounded border border-[var(--visual-ouro)]/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--visual-ouro)]"
+                                    title="Pedido marcado como teste de homologação: permanece no extrato para auditoria, mas não entra nos indicadores de negócio."
+                                  >
+                                    teste
+                                  </span>
+                                ) : null}
+                              </>
                             : "Movimentação de caixa"}
                         </td>
-                        <td className={`px-3 py-2 capitalize ${
+                        <td className={`px-3 py-2 ${
                           linha.tipo === "suprimento"
                             ? "text-[var(--visual-sucesso)]"
-                            : linha.tipo === "sangria"
+                            : linha.tipo === "sangria" || linha.tipo === "estorno"
                               ? "text-[var(--visual-erro)]"
                               : ""
                         }`}>
-                          {linha.tipo === "recebimento"
-                            ? "Recebimento em dinheiro"
-                            : linha.tipo === "suprimento"
-                              ? "Suprimento (entrada)"
-                              : linha.tipo === "sangria"
-                                ? "Sangria (saída)"
-                                : linha.tipo}
+                          {rotuloMovimentoLinha(linha)}
                         </td>
                         <td className="px-3 py-2 text-right">
                           {linha.valorEntregueCentavos == null
