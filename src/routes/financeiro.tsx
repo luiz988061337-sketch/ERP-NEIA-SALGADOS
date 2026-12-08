@@ -42,7 +42,8 @@ import {
   extratoCaixaSessao,
   montarFluxoCaixaMensal,
   montarDRE,
-  pontoEquilibrio,
+  calcularPontoEquilibrio,
+  resumoCustosCompetencia,
   resumoCaixaSessao,
   resumoConciliacao,
   splitProdutosEntrega,
@@ -786,19 +787,41 @@ function Financeiro() {
     () => contasComStatusNegocio.filter((c: any) => competenciaConta(c) === mes),
     [contasComStatusNegocio, mes],
   );
-  const dre = useMemo(() => {
-    const comPagamento = contasDre.filter((c: any) =>
+  const contasPagasCompetencia = useMemo(
+    () => contasDre.filter((c: any) =>
       c.tipo === "pagar" && c.efetivo !== "cancelada" &&
-      (c.efetivo === "paga" || Number(c.valor_pago ?? 0) > 0),
-    );
-    return montarDRE(pedidosNegocio, comPagamento);
-  }, [pedidosNegocio, contasDre]);
-  // Margem de contribuição: CMV apurado quando existir; senão compras de
-  // insumos pagas (proxy explicitamente rotulado, não CMV). O PE continua
-  // disponível sem inventar consumo.
-  const custoVariavel = dre.custoMercadorias;
-  const mc = dre.liquida > 0 ? (dre.liquida - custoVariavel) / dre.liquida : 0;
-  const pe = pontoEquilibrio(dre.despesas, mc);
+      (c.efetivo === "paga" || Number(c.valor_pago ?? 0) > 0)),
+    [contasDre],
+  );
+  const dre = useMemo(
+    () => montarDRE(pedidosNegocio, contasPagasCompetencia),
+    [pedidosNegocio, contasPagasCompetencia],
+  );
+  // Ponto de equilíbrio: custos fixos classificados (+ sem classificação, que
+  // não podem virar zero) ÷ margem de contribuição. As compras de insumos
+  // entram uma única vez como custo variável, nunca como CMV real.
+  const custosCompetencia = useMemo(
+    () => resumoCustosCompetencia(contasPagasCompetencia),
+    [contasPagasCompetencia],
+  );
+  const custoVariavel = dre.custoMercadorias + custosCompetencia.variaveis;
+  const custoFixo = custosCompetencia.fixos + custosCompetencia.semClassificacao;
+  const resumoPe = calcularPontoEquilibrio({
+    custosFixos: custoFixo,
+    custosVariaveis: custoVariavel,
+    faturamento: dre.liquida,
+    disponivel: pedidosDisponiveis && contasDisponiveis,
+  });
+  const mc = resumoPe.margemPct;
+  const pe = resumoPe.faturamentoNecessario;
+  const motivoPe = resumoPe.motivo === "ok" ? null
+    : resumoPe.motivo === "sem_receita" ? "sem receita no período"
+      : resumoPe.motivo === "margem_zero" ? "margem de contribuição zero"
+        : resumoPe.motivo === "margem_negativa" ? "margem de contribuição negativa"
+          : "dados indisponíveis";
+  const pctEquilibrio = resumoPe.percentualAtingido == null
+    ? "—"
+    : `${(resumoPe.percentualAtingido * 100).toFixed(1)}%`;
 
   // Fluxo projetado 90 dias: pendentes/vencidas por vencimento.
   const fluxo90 = useMemo(() => {
@@ -1242,7 +1265,7 @@ function Financeiro() {
                 icon: Target,
                 label: "Ponto de equilíbrio",
                 valor: pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—",
-                complemento: <small>Custos fixos ÷ margem</small>,
+                complemento: <small>Estimado · fixos ÷ margem</small>,
               },
             ]}
           />
@@ -1330,7 +1353,9 @@ function Financeiro() {
             <Panel title="Ponto de equilíbrio (resumo)" icon={Target}>
               <dl className="fp-metric-list">
                 <div><dt>Mensal</dt><dd>{pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—"}</dd></div>
-                <div><dt>Receita líquida</dt><dd>{valorPedidos(dre.liquida)}</dd></div>
+                <div><dt>Faturamento realizado (líquido)</dt><dd>{valorPedidos(dre.liquida)}</dd></div>
+                <div><dt>Atingido</dt><dd>{pedidosDisponiveis && contasDisponiveis ? pctEquilibrio : "—"}</dd></div>
+                <div><dt>Situação</dt><dd>{resumoPe.acimaDoEquilibrio == null ? "—" : resumoPe.acimaDoEquilibrio ? "Acima do equilíbrio" : "Abaixo do equilíbrio"}</dd></div>
               </dl>
             </Panel>
             <Panel title="Central de riscos e conformidade" icon={Shield} className="fp-risks">
@@ -2078,16 +2103,37 @@ function Financeiro() {
           <TabsContent forceMount hidden={aba !== "equilibrio"} className="fp-painel-op space-y-4" value="equilibrio">
           {idsTeste ? <>
             <Panel title="Ponto de equilíbrio — detalhes" icon={Target}>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Estimativa gerencial com a receita líquida do mês, contas pagas na competência e
+                compras de insumos como proxy de custo variável. O CMV real ainda não é apurado.
+              </p>
               <dl className="fp-metric-list">
-                <div><dt>Despesas operacionais pagas na competência</dt><dd>{valorContas(dre.despesas)}</dd></div>
-                <div><dt>Compras de insumos pagas (caixa)</dt><dd>{valorContas(dre.comprasInsumos)}</dd></div>
+                <div><dt>Despesas operacionais pagas (DRE)</dt><dd>{valorContas(dre.despesas)}</dd></div>
+                <div><dt>Custos fixos classificados</dt><dd>{valorContas(custosCompetencia.fixos)}</dd></div>
+                <div><dt>Custos variáveis classificados (contas)</dt><dd>{valorContas(custosCompetencia.variaveis)}</dd></div>
+                <div><dt>Despesas sem classificação (tratadas como fixas)</dt><dd>{valorContas(custosCompetencia.semClassificacao)}</dd></div>
                 <div>
                   <dt>CMV por competência (fichas técnicas)</dt>
                   <dd>{contasDisponiveis ? (dre.cmvApurado ? brl(dre.cmv as number) : "— não apurado") : "—"}</dd>
                 </div>
-                <div><dt>Custo considerado na margem</dt><dd>{valorContas(dre.custoMercadorias)}</dd></div>
-                <div><dt>Margem de contribuição</dt><dd>{pedidosDisponiveis && contasDisponiveis && dre.liquida > 0 ? `${(mc * 100).toFixed(1)}%` : "—"}</dd></div>
-                <div><dt>Ponto de equilíbrio mensal</dt><dd>{pedidosDisponiveis && contasDisponiveis && pe != null ? brl(pe) : "—"}</dd></div>
+                <div><dt>Compras de insumos / proxy de custo variável</dt><dd>{valorContas(dre.comprasInsumos)}</dd></div>
+                <div><dt>Custo fixo usado no cálculo</dt><dd>{valorContas(custoFixo)}</dd></div>
+                <div><dt>Custo variável usado no cálculo</dt><dd>{valorContas(custoVariavel)}</dd></div>
+                <div>
+                  <dt>Margem de contribuição</dt>
+                  <dd>{pedidosDisponiveis && contasDisponiveis ? `${brl(resumoPe.margemContribuicao)}${resumoPe.motivo === "sem_receita" ? "" : ` · ${(mc * 100).toFixed(1)}%`}` : "—"}</dd>
+                </div>
+                <div>
+                  <dt>Faturamento necessário (equilíbrio)</dt>
+                  <dd>{pe == null ? `—${motivoPe ? ` (${motivoPe})` : ""}` : brl(pe)}</dd>
+                </div>
+                <div><dt>Faturamento realizado (receita líquida)</dt><dd>{valorPedidos(dre.liquida)}</dd></div>
+                <div><dt>Falta para o equilíbrio</dt><dd>{resumoPe.faltaParaEquilibrio == null ? "—" : brl(resumoPe.faltaParaEquilibrio)}</dd></div>
+                <div><dt>Percentual do equilíbrio atingido</dt><dd>{pedidosDisponiveis && contasDisponiveis ? pctEquilibrio : "—"}</dd></div>
+                <div>
+                  <dt>Situação</dt>
+                  <dd>{resumoPe.acimaDoEquilibrio == null ? "—" : resumoPe.acimaDoEquilibrio ? "Acima do ponto de equilíbrio" : "Abaixo do ponto de equilíbrio"}</dd>
+                </div>
               </dl>
               <p className="fp-empty">
                 O CMV por competência depende do consumo registrado por ficha técnica. Enquanto esse
@@ -2166,7 +2212,11 @@ function Financeiro() {
           <p className="mt-2 text-sm text-muted-foreground">
             Ponto de equilíbrio:{" "}
             <strong className="text-foreground">
-              {!pedidosDisponiveis || !contasDisponiveis ? "—" : pe != null ? brl(pe) + "/mês" : "sem base (margem zerada)"}
+              {!pedidosDisponiveis || !contasDisponiveis
+                ? "—"
+                : pe != null
+                  ? `${brl(pe)}/mês · ${pctEquilibrio} atingido · ${resumoPe.acimaDoEquilibrio ? "acima" : "abaixo"}`
+                  : `— (${motivoPe ?? "sem base"})`}
             </strong>
           </p>
         </section>

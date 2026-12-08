@@ -529,6 +529,96 @@ export function montarFluxoCaixaMensal(args: {
   return args.competencias.map((competencia) => fluxo.get(competencia) as FluxoCaixaMensal);
 }
 
+/** Categoria de conta normalizada (sem acento e sem caixa) — mesma regra da DRE. */
+export function normalizarCategoriaConta(categoria: string | null | undefined): string {
+  return String(categoria ?? "").trim().toLowerCase()
+    .normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+/**
+ * Valor efetivamente pago de uma conta: nunca maior que o original, nunca
+ * negativo. Linhas antigas pagas sem `valor_pago` detalhado seguem compatíveis.
+ */
+export function valorPagoConta(conta: {
+  valor?: number | null;
+  valor_pago?: number | null;
+  status?: string | null;
+}): number {
+  const original = Math.max(0, Number(conta.valor ?? 0) || 0);
+  const informado = Number(conta.valor_pago);
+  if (Number.isFinite(informado) && informado > 0) return Math.min(original, informado);
+  if (conta.status === "paga" || conta.valor_pago == null) return original;
+  return 0;
+}
+
+export type GrupoCusto = "fixo" | "variavel" | "sem_classificacao";
+
+/**
+ * Classificação explícita usada pelos painéis de custos e pelo ponto de
+ * equilíbrio. Só usa as categorias declaradas no cadastro: nada é inferido
+ * por descrição e "sem classificação" permanece visível (nunca vira zero).
+ */
+export function classificarCusto(categoria: string | null | undefined): GrupoCusto {
+  const c = normalizarCategoriaConta(categoria);
+  if (["fixo", "fixos", "custo fixo", "custos fixos"].includes(c)) return "fixo";
+  if (["variavel", "variaveis", "custo variavel", "custos variaveis", "insumos"].includes(c)) {
+    return "variavel";
+  }
+  return "sem_classificacao";
+}
+
+export type ResumoCustosCompetencia = {
+  /** Compras de insumos pagas (0075): estoque/caixa, não consumo. */
+  insumos: number;
+  /** Contas pagas classificadas como custo fixo. */
+  fixos: number;
+  /** Contas pagas classificadas como custo variável (sem os insumos). */
+  variaveis: number;
+  /** Contas pagas sem categoria de custo explícita — valor conhecido, comportamento não. */
+  semClassificacao: number;
+  /** Total das despesas não-insumo (equivale a `LinhaDRE.despesas`). */
+  totalDespesas: number;
+};
+
+/**
+ * Separa as contas pagas de uma competência em insumos, fixos, variáveis e sem
+ * classificação. Suprimento/sangria e canceladas ficam fora. É a fonte única
+ * usada pela DRE e pelo ponto de equilíbrio, sem duplicar custo.
+ */
+export function resumoCustosCompetencia(contasPagas: {
+  tipo?: string | null;
+  categoria?: string | null;
+  valor?: number | null;
+  valor_pago?: number | null;
+  status?: string | null;
+}[]): ResumoCustosCompetencia {
+  let insumos = 0;
+  let fixos = 0;
+  let variaveis = 0;
+  let semClassificacao = 0;
+  for (const conta of contasPagas ?? []) {
+    const categoria = normalizarCategoriaConta(conta.categoria);
+    if (conta.tipo !== "pagar" || conta.status === "cancelada" ||
+        ehTransferenciaInternaCaixa(categoria)) continue;
+    const pago = valorPagoConta(conta);
+    if (categoria === "insumos") {
+      insumos += pago;
+      continue;
+    }
+    const grupo = classificarCusto(categoria);
+    if (grupo === "fixo") fixos += pago;
+    else if (grupo === "variavel") variaveis += pago;
+    else semClassificacao += pago;
+  }
+  return {
+    insumos,
+    fixos,
+    variaveis,
+    semClassificacao,
+    totalDespesas: fixos + variaveis + semClassificacao,
+  };
+}
+
 /**
  * Monta a DRE a partir dos dados brutos (Etapa P, item 7 — centralizado).
  * pedidos.total já é líquido de desconto, então a bruta recompõe
@@ -571,24 +661,9 @@ export function montarDRE(
   }
   let comprasInsumos = 0;
   let despesas = 0;
-  for (const c of contasPagas ?? []) {
-    // Categoria sem acento/caixa: "Insumos" manual e "insumos" da 0075 contam
-    // igual; sangria/suprimento continuam fora da DRE.
-    const categoria = String(c.categoria ?? "").trim().toLowerCase()
-      .normalize("NFD").replace(/\p{M}/gu, "");
-    if (c.tipo !== "pagar" || c.status === "cancelada" ||
-        ehTransferenciaInternaCaixa(categoria)) continue;
-    const original = Math.max(0, Number(c.valor ?? 0) || 0);
-    const informado = Number(c.valor_pago);
-    // Linhas antigas pagas sem valor_pago detalhado continuam compatíveis.
-    const pago = Number.isFinite(informado) && informado > 0
-      ? Math.min(original, informado)
-      : c.status === "paga" || c.valor_pago == null
-        ? original
-        : 0;
-    if (categoria === "insumos") comprasInsumos += pago;
-    else despesas += pago;
-  }
+  const custos = resumoCustosCompetencia(contasPagas);
+  comprasInsumos = custos.insumos;
+  despesas = custos.totalDespesas;
   const cmvConsumo = opcoes.cmvConsumo;
   return dreMensal({
     bruta,
@@ -673,6 +748,179 @@ export function pontoEquilibrio(custosFixos: number, margemContribuicao: number)
   const mc = Number(margemContribuicao) || 0;
   if (mc <= 0) return null;
   return (Number(custosFixos) || 0) / mc;
+}
+
+export type MotivoPontoEquilibrio =
+  | "ok"
+  | "sem_receita"
+  | "margem_zero"
+  | "margem_negativa"
+  | "indisponivel";
+
+export type ResumoPontoEquilibrio = {
+  disponivel: boolean;
+  custosFixos: number;
+  custosVariaveis: number;
+  margemContribuicao: number;
+  /** Margem de contribuição em decimal (0-1); negativa quando o custo variável supera a receita. */
+  margemPct: number;
+  faturamentoRealizado: number;
+  /** Faturamento necessário para cobrir os custos fixos; null quando o cálculo é inválido. */
+  faturamentoNecessario: number | null;
+  /** Quanto falta de faturamento para atingir o equilíbrio (nunca negativo). */
+  faltaParaEquilibrio: number | null;
+  /** Percentual do ponto de equilíbrio já atingido (1 = 100%). */
+  percentualAtingido: number | null;
+  acimaDoEquilibrio: boolean | null;
+  motivo: MotivoPontoEquilibrio;
+};
+
+/**
+ * Resumo completo do ponto de equilíbrio, com as mesmas regras da tela.
+ * A fórmula é fixos ÷ margem decimal. Margem zero/negativa, ausência de
+ * receita e dados indisponíveis não produzem número: ficam nulos com o motivo,
+ * em vez de zero/Infinity inventados.
+ */
+export function calcularPontoEquilibrio(args: {
+  custosFixos: number;
+  custosVariaveis: number;
+  faturamento: number;
+  disponivel?: boolean;
+}): ResumoPontoEquilibrio {
+  const disponivel = args.disponivel !== false;
+  const custosFixos = Math.max(0, Number(args.custosFixos) || 0);
+  const custosVariaveis = Math.max(0, Number(args.custosVariaveis) || 0);
+  const faturamentoRealizado = Math.max(0, Number(args.faturamento) || 0);
+  const margemContribuicao = faturamentoRealizado - custosVariaveis;
+  const margemPct = faturamentoRealizado > 0 ? margemContribuicao / faturamentoRealizado : 0;
+
+  let motivo: MotivoPontoEquilibrio = "ok";
+  if (!disponivel) motivo = "indisponivel";
+  else if (faturamentoRealizado <= 0) motivo = "sem_receita";
+  else if (margemPct < 0) motivo = "margem_negativa";
+  else if (margemPct === 0) motivo = "margem_zero";
+
+  const faturamentoNecessario = motivo === "ok" ? custosFixos / margemPct : null;
+  const faltaParaEquilibrio = faturamentoNecessario == null
+    ? null
+    : Math.max(0, faturamentoNecessario - faturamentoRealizado);
+  const percentualAtingido = faturamentoNecessario == null
+    ? null
+    : faturamentoNecessario === 0
+      ? 1
+      : faturamentoRealizado / faturamentoNecessario;
+  const acimaDoEquilibrio = faturamentoNecessario == null
+    ? null
+    : faturamentoRealizado >= faturamentoNecessario;
+
+  return {
+    disponivel,
+    custosFixos,
+    custosVariaveis,
+    margemContribuicao,
+    margemPct,
+    faturamentoRealizado,
+    faturamentoNecessario,
+    faltaParaEquilibrio,
+    percentualAtingido,
+    acimaDoEquilibrio,
+    motivo,
+  };
+}
+
+export type SimulacaoFinanceira = {
+  valida: boolean;
+  erros: Record<"faturamento" | "custosFixos" | "custosVariaveis" | "metaLucro", string | null>;
+  faturamento: number | null;
+  custosFixos: number | null;
+  custosVariaveis: number | null;
+  metaLucro: number | null;
+  margemContribuicao: number | null;
+  margemPct: number | null;
+  lucroProjetado: number | null;
+  pontoEquilibrio: number | null;
+  faturamentoParaMeta: number | null;
+  motivo: MotivoPontoEquilibrio;
+};
+
+function lerEntradaSimulacao(
+  valor: string | number | null | undefined,
+  opcional = false,
+): { valor: number | null; erro: string | null } {
+  if (valor == null || (typeof valor === "string" && valor.trim() === "")) {
+    return opcional
+      ? { valor: 0, erro: null }
+      : { valor: null, erro: "Informe um valor." };
+  }
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return { valor: null, erro: "Valor numérico inválido." };
+  if (numero < 0) return { valor: null, erro: "Não pode ser negativo." };
+  return { valor: numero, erro: null };
+}
+
+/**
+ * Simulador financeiro (cálculo puro, sem banco): recebe apenas valores
+ * digitados manualmente e devolve margem, lucro, ponto de equilíbrio e o
+ * faturamento necessário para a meta de lucro. Nunca grava nem altera dados.
+ */
+export function simularCenario(entradas: {
+  faturamento: string | number | null | undefined;
+  custosFixos: string | number | null | undefined;
+  custosVariaveis: string | number | null | undefined;
+  metaLucro?: string | number | null;
+}): SimulacaoFinanceira {
+  const faturamento = lerEntradaSimulacao(entradas.faturamento);
+  const custosFixos = lerEntradaSimulacao(entradas.custosFixos);
+  const custosVariaveis = lerEntradaSimulacao(entradas.custosVariaveis);
+  // Meta é opcional: vazio significa "empatar" (meta 0).
+  const metaLucro = lerEntradaSimulacao(entradas.metaLucro, true);
+  const erros = {
+    faturamento: faturamento.erro,
+    custosFixos: custosFixos.erro,
+    custosVariaveis: custosVariaveis.erro,
+    metaLucro: metaLucro.erro,
+  };
+  const valida = !erros.faturamento && !erros.custosFixos &&
+    !erros.custosVariaveis && !erros.metaLucro;
+
+  if (!valida) {
+    return {
+      valida: false,
+      erros,
+      faturamento: faturamento.valor,
+      custosFixos: custosFixos.valor,
+      custosVariaveis: custosVariaveis.valor,
+      metaLucro: metaLucro.valor,
+      margemContribuicao: null,
+      margemPct: null,
+      lucroProjetado: null,
+      pontoEquilibrio: null,
+      faturamentoParaMeta: null,
+      motivo: "indisponivel",
+    };
+  }
+
+  const resumo = calcularPontoEquilibrio({
+    custosFixos: custosFixos.valor ?? 0,
+    custosVariaveis: custosVariaveis.valor ?? 0,
+    faturamento: faturamento.valor ?? 0,
+  });
+  return {
+    valida: true,
+    erros,
+    faturamento: faturamento.valor,
+    custosFixos: custosFixos.valor,
+    custosVariaveis: custosVariaveis.valor,
+    metaLucro: metaLucro.valor,
+    margemContribuicao: resumo.margemContribuicao,
+    margemPct: resumo.margemPct,
+    lucroProjetado: resumo.margemContribuicao - resumo.custosFixos,
+    pontoEquilibrio: resumo.faturamentoNecessario,
+    faturamentoParaMeta: resumo.margemPct > 0
+      ? (resumo.custosFixos + (metaLucro.valor ?? 0)) / resumo.margemPct
+      : null,
+    motivo: resumo.motivo,
+  };
 }
 
 /**

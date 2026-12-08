@@ -42,6 +42,7 @@
     "teste:e02-12-3-caixa": "node --experimental-transform-types scripts/financeiro-caixa-e02-12-3.test.mjs",
     "teste:e02-12-3-seguranca-caixa": "node --experimental-transform-types scripts/caixa-seguranca-e02-12-3.test.mjs",
     "teste:e02-12-3-financeiro-premium": "node --experimental-transform-types scripts/financeiro-premium-e02-12-3.test.mjs",
+    "teste:e02-12-3-ponto-equilibrio": "node --experimental-transform-types scripts/financeiro-ponto-equilibrio-e02-12-3.test.mjs",
     "exportar:cadastro-e02-5": "node --experimental-transform-types scripts/exportar-cadastro-e02-5.mjs",
     "capturas:e02-2": "node scripts/capturas-e02-2.mjs",
     "teste:producao-remessas": "node --experimental-transform-types scripts/producao-remessas-local.test.mjs",
