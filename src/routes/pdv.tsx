@@ -460,6 +460,12 @@ export function PDV({
     });
   }, [grade, cat, slugPorCategoria]);
 
+  /** Combos prontos exibidos no PDV (composição fixa e canal PDV ligado). */
+  const combosProntosPdv = useMemo(
+    () => combosLocais.filter((combo) => combo.composicao === "fixa" && combo.disponivelPdv !== false),
+    [combosLocais],
+  );
+
   const saboresCongelados = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return saboresEstoque
@@ -674,6 +680,20 @@ export function PDV({
     const regra = regraQuantidade(p, slug);
     const preco = Number(precoFinal(p));
     const chave = chavePorProduto.get(String(p.id)) ?? null;
+    // Venda avulsa também respeita o estoque físico do produto (fail-closed).
+    const disponivelFisico = Math.max(0, Math.floor(Number(p.estoque ?? 0) || 0));
+    const consumidoProduto = itens
+      .filter((atual) => atual.produto_id === String(p.id) && atual.componentes.length === 0)
+      .reduce((soma, atual) => soma + atual.quantidade, 0);
+    if (consumidoProduto + regra.passo > disponivelFisico) {
+      toast.error(mensagemEstoqueInsuficiente({
+        nome: String(p.nome ?? "Produto"),
+        atual: consumidoProduto,
+        solicitado: regra.passo,
+        disponivel: disponivelFisico,
+      }));
+      return;
+    }
     inserirItem({
       id: `produto:${p.id}`,
       produtoId: String(p.id),
@@ -1072,6 +1092,25 @@ export function PDV({
         }) }));
         return;
       }
+    } else if (item.produto_id) {
+      // Avulsos (bebida/catálogo) também não podem passar do estoque físico do produto.
+      const produto = produtoPorId.get(item.produto_id) as any;
+      const disponivel = produto && produto.disponivel !== false
+        ? Math.max(0, Math.floor(Number(produto.estoque ?? 0) || 0))
+        : null;
+      const consumidoOutros = itens
+        .filter((atual) => atual.id !== id && atual.produto_id === item.produto_id && atual.componentes.length === 0)
+        .reduce((soma, atual) => soma + atual.quantidade, 0);
+      if (disponivel === null || consumidoOutros + quantidade > disponivel) {
+        setDigitacao((prev) => ({ ...prev, [id]: texto }));
+        setErrosQtd((prev) => ({ ...prev, [id]: mensagemEstoqueInsuficiente({
+          nome: item.nome,
+          atual: consumidoOutros,
+          solicitado: quantidade,
+          disponivel,
+        }) }));
+        return;
+      }
     }
     setItens((prev) => prev.map((atual) => atual.id === id ? { ...atual, quantidade } : atual));
     setDigitacao((prev) => ({ ...prev, [id]: "" }));
@@ -1164,6 +1203,10 @@ export function PDV({
         : "Informado";
 
   function dividirPagamento() {
+    if (itens.length === 0) {
+      toast.error("Comanda vazia.");
+      return;
+    }
     const falta = Math.max(0, Math.round((calc.total - somaPagtos) * 100) / 100);
     const valor = falta > 0 ? String(falta) : "";
     // A linha foi adicionada explicitamente pelo operador: é um adiantamento
@@ -1726,22 +1769,24 @@ export function PDV({
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                    {selecoesMonteValidas.map((sabor) => (
+                    {selecoesMonteValidas.map((sabor) => {
+                      // Verde só para vínculo confirmado com disponibilidade conhecida;
+                      // "Disponibilidade não confirmada" é aviso (âmbar), nunca sucesso.
+                      const vinculo = !sabor.produtoId
+                        ? { texto: "Vínculo pendente", tom: "text-[#F16A6A]" }
+                        : configuracoesProdutos[sabor.produtoId]?.monteCombo === false
+                          ? { texto: "Não participa desta modalidade", tom: "text-[#F5B301]" }
+                          : sabor.disponivel === null
+                            ? { texto: "Disponibilidade não confirmada", tom: "text-[#F5B301]" }
+                            : { texto: "Vínculo confirmado", tom: "text-[#35C97C]" };
+                      return (
                       <div key={sabor.chave} data-testid={`cartao-monte-${sabor.chave}`} className="space-y-2 rounded-xl border border-[#2A2721] bg-[#17150F] p-2">
                         {imagemSaborPorId(sabor.produtoId) && (
                           <img src={imagemSaborPorId(sabor.produtoId) ?? ""} alt={sabor.nome} className="h-20 w-full rounded-lg object-cover" loading="lazy" />
                         )}
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-foreground">{sabor.nome}</p>
-                          <p className={`text-[11px] ${sabor.produtoId && configuracoesProdutos[sabor.produtoId]?.monteCombo !== false ? "text-[#35C97C]" : "text-[#F5B301]"}`}>
-                            {!sabor.produtoId
-                              ? "Vínculo pendente"
-                              : configuracoesProdutos[sabor.produtoId]?.monteCombo === false
-                                ? "Não participa desta modalidade"
-                                : sabor.disponivel === null
-                                  ? "Disponibilidade não confirmada"
-                                  : "Vínculo confirmado"}
-                          </p>
+                          <p className={`text-[11px] ${vinculo.tom}`}>{vinculo.texto}</p>
                         </div>
                         <SeletorQuantidade
                           id={`monte-${sabor.chave}`}
@@ -1756,7 +1801,8 @@ export function PDV({
                           erro={errosQtd[`monte:${sabor.chave}`]}
                         />
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   <div className={`sticky bottom-2 z-20 space-y-2 rounded-xl border px-3 py-3 text-sm shadow-card ${monteCompletoValido ? "border-[#35C97C] bg-[#10231A]" : "border-[#D4A94A]/45 bg-[#17150F]"}`} data-testid="totalizador-monte-combo" data-completo={monteCompletoValido ? "sim" : "nao"}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1913,7 +1959,14 @@ export function PDV({
               {/* Modalidade D — combos prontos cadastrados */}
               {cat === "combos-prontos" && (
                 <section className="space-y-2" aria-label="Combos prontos">
-                  {combosLocais.filter((combo) => combo.composicao === "fixa" && combo.disponivelPdv !== false).map((combo) => {
+                  {combosProntosPdv.length === 0 && (
+                    <p className="rounded-xl border border-[#D4A94A]/45 p-3 text-sm text-[#A09A8E]">
+                      {combosLocais.some((combo) => combo.composicao === "fixa")
+                        ? "Todos os combos prontos cadastrados estão com o canal PDV desativado. Revise em Administração → Cadastro de Produtos → Combos."
+                        : "Nenhum combo fixo cadastrado. Cadastre e confirme a composição em Administração → Cadastro de Produtos → Combos."}
+                    </p>
+                  )}
+                  {combosProntosPdv.map((combo) => {
                     const componentes = componentesDoCombo(combo, vinculos);
                     const total = somaComponentes(componentes);
                     const chave = `combo:${combo.id}`;
@@ -1976,9 +2029,9 @@ export function PDV({
                       </div>
                     );
                   })}
-                  {!combosLocais.some((combo) => combo.composicao === "fixa") && (
+                  {combosProntosPdv.length > 0 && !combosProntosPdv.some((combo) => combo.disponivel && validacaoComboParaVenda(combo).podeAtivar) && (
                     <p className="rounded-xl border border-[#D4A94A]/45 p-3 text-sm text-[#A09A8E]">
-                      Nenhum combo fixo cadastrado. Cadastre e confirme a composição em Administração → Cadastro de Produtos → Combos.
+                      Nenhum combo pronto ativo para venda no PDV no momento. A ativação exige cadastro válido e estoque canônico confirmado.
                     </p>
                   )}
                 </section>
@@ -2017,6 +2070,11 @@ export function PDV({
                       </div>
                     );
                   })}
+                  {produtosUnitarios.length === 0 && (
+                    <p className="rounded-xl border border-[#D4A94A]/45 p-3 text-sm text-[#A09A8E]">
+                      Nenhum refrigerante disponível no PDV neste momento. Cadastre a bebida e ative o canal PDV em Administração → Cadastro de Produtos.
+                    </p>
+                  )}
                 </section>
               )}
 
@@ -2055,7 +2113,9 @@ export function PDV({
                   </div>
                   {grade.length === 0 && (
                     <p className="mt-6 rounded-2xl border border-[#D4A94A]/45 bg-[#121110] py-6 text-center text-sm text-[#A09A8E]">
-                      Nenhum produto nesta categoria.
+                      {cat === "todos"
+                        ? "Os salgados preparados são vendidos por sabor (50 un.), no Monte seu Combo ou em Congelados — use as categorias específicas. Aqui aparecem apenas vendas avulsas (ex.: refrigerantes) com o canal PDV ativo no cadastro."
+                        : "Nenhum produto nesta categoria."}
                     </p>
                   )}
                 </>
@@ -2547,7 +2607,8 @@ export function PDV({
               <button
                 type="button"
                 onClick={dividirPagamento}
-                className="text-xs font-semibold text-[#ffd252] underline"
+                disabled={itens.length === 0}
+                className={`text-xs font-semibold underline ${itens.length === 0 ? "cursor-not-allowed text-[#A09A8E] opacity-60" : "text-[#ffd252]"}`}
               >
                 + Dividir pagamento
               </button>

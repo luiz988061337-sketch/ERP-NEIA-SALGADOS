@@ -130,4 +130,32 @@ ok(/entregue: e\.target\.value,\s*confirmado: false/.test(pdv),
 ok(/p\.confirmado \|\| \(!p\.valorAutomatico/.test(pdv),
   "escolher forma ou abrir adiantamento não pode descartar confirmação");
 
+// E02.12.2 (item 3) — estados vazios, mensagem de disponibilidade, comanda
+// vazia e bloqueio de estoque físico em todas as modalidades.
+ok(/cat === "todos"\s*\?\s*"Os salgados preparados são vendidos por sabor/.test(pdv),
+  "aba Todos vazia explica para onde foram os salgados preparados");
+ok(/combosProntosPdv\.length === 0 && \(/.test(pdv) && pdv.includes("canal PDV desativado"),
+  "Combos Prontos tem estado vazio mesmo com combos cadastrados fora do canal PDV");
+ok(/Nenhum combo pronto ativo para venda no PDV no momento/.test(pdv),
+  "Combos Prontos sinaliza quando nenhum está ativo");
+ok(/produtosUnitarios\.length === 0 && \(/.test(pdv) && pdv.includes("Nenhum refrigerante disponível no PDV"),
+  "Refrigerantes tem estado vazio dedicado");
+ok(/sabor\.disponivel === null\s*\?\s*\{\s*texto: "Disponibilidade não confirmada", tom: "text-\[#F5B301\]"\s*\}/.test(pdv),
+  "disponibilidade não confirmada deixa de ser verde (aviso âmbar)");
+ok(/tom: "text-\[#35C97C\]"\s*\}\s*;?\s*return/.test(pdv) || /texto: "Vínculo confirmado", tom: "text-\[#35C97C\]"/.test(pdv),
+  "verde no Monte seu Combo só para vínculo confirmado");
+ok(/function dividirPagamento\(\) \{\s*if \(itens\.length === 0\) \{\s*toast\.error\("Comanda vazia\."\)/.test(pdv),
+  "dividir pagamento é recusado com comanda vazia");
+ok(/onClick=\{dividirPagamento\}\s*disabled=\{itens\.length === 0\}/.test(pdv),
+  "botão + Dividir pagamento fica desabilitado com comanda vazia");
+ok(/consumidoProduto \+ regra\.passo > disponivelFisico/.test(pdv),
+  "venda avulsa (Todos) bloqueia acima do estoque físico do produto");
+ok(/consumidoOutros \+ quantidade > disponivel/.test(pdv) && pdv.includes("Avulsos (bebida/catálogo) também não podem passar do estoque físico"),
+  "edição da comanda bloqueia avulsos acima do estoque físico");
+ok(/cat === "todos" && ehSalgadoPreparado/.test(pdv) && pdv.includes("Salgado preparado não é vendido avulso"),
+  "veto de salgado avulso em Todos preservado");
+ok(readFileSync("src/lib/pdv-modalidades.ts", "utf8").includes('entrada fixa desta navegação') &&
+  readFileSync("src/lib/pdv-modalidades.ts", "utf8").includes('id: "gourmet"'),
+  "origem documentada da aba Sabor Gourmet, sem removê-la");
+
 console.log(`pdv-correcoes-p0: ${assercoes} asserções OK`);

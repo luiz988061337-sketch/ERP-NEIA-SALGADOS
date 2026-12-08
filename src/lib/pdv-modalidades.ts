@@ -21,7 +21,15 @@ export type CategoriaPDV = {
   categoriaSabor?: string;
 };
 
-/** Navegação compacta do cardápio atual, na ordem informada pelo proprietário. */
+/**
+ * Navegação compacta do cardápio atual, na ordem informada pelo proprietário.
+ *
+ * Origem da aba "Sabor Gourmet" (investigada em E02.12.2, sem excluir): é uma
+ * entrada fixa desta navegação aprovada em E02.2; não existe coluna `gourmet`
+ * no esquema. Um produto entra nela apenas se a categoria (slug) ou o nome
+ * contiver "gourmet" (ver `categoriasPDVParaProduto`). Nada é inferido ou
+ * excluído automaticamente.
+ */
 export const CATEGORIAS_PDV: readonly CategoriaPDV[] = [
   { id: "promocoes", rotulo: "Promoções", modalidade: "catalogo" },
   { id: "gourmet", rotulo: "Sabor Gourmet", modalidade: "catalogo" },
