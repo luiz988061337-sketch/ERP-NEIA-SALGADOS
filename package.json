@@ -67,6 +67,7 @@
     "teste:ofx": "node scripts/ofx.test.mjs",
     "teste:precificacao": "node scripts/precificacao.test.mjs",
     "teste:e02-12-4-fichas": "node scripts/fichas-e02-12-4.test.mjs",
+    "teste:e02-12-4-receitas": "node scripts/receitas-base-e02-12-4.test.mjs",
     "teste:integracao": "node scripts/reserva-integracao.test.mjs",
     "teste:criacao": "node scripts/criacao-atomica.test.mjs",
     "teste:criacao-wrapper": "node scripts/criacao-atomica-wrapper.test.mjs",
