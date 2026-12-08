@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowRight, CircleDollarSign, ClipboardList, PackagePlus
 import { ERP_COLORS, PremiumSection, StatusBadge } from "@/components/admin/erp-ui";
 import { CabecalhoVisual, IndicadorVisual } from "@/components/admin/visual-v01";
 import { brl } from "@/lib/format";
+import { custoInformado } from "@/lib/insumos";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
 
@@ -23,7 +24,7 @@ const STATUS_COMPRA = {
 
 type StatusCompra = keyof typeof STATUS_COMPRA;
 type ItemCompra = { quantidade: number; custo_unitario: number | null };
-type ItemCompraDetalhe = ItemCompra & { id: string; unidade: string; quantidade_recebida: number; insumos: { nome: string } | null };
+type ItemCompraDetalhe = ItemCompra & { id: string; insumo_id: string; unidade: string; quantidade_recebida: number; insumos: { nome: string } | null };
 type Compra = {
   id: string;
   fornecedores: { nome: string } | null;
@@ -132,8 +133,17 @@ export function ComprasAdmin() {
     const f = new FormData(form);
     const insumo_id = String(f.get("insumo_id") ?? "");
     const quantidade = Number(f.get("quantidade") ?? 0);
+    const custo = Number(f.get("custo_unitario") ?? 0);
     if (!insumo_id || !(quantidade > 0)) {
       toast.error("Insumo e quantidade válidos.");
+      return;
+    }
+    if (!custoInformado(custo)) {
+      toast.error("Informe o custo de aquisição por unidade (maior que zero). Custo desconhecido não deve ser lançado como zero.");
+      return;
+    }
+    if ((itens ?? []).some((it) => it.insumo_id === insumo_id)) {
+      toast.error("Este insumo já está no pedido. Ajuste o item existente.");
       return;
     }
     const { error } = await supabase.from("compra_itens").insert({
@@ -141,7 +151,7 @@ export function ComprasAdmin() {
       insumo_id,
       quantidade,
       unidade: String(f.get("unidade") ?? "kg"),
-      custo_unitario: Number(f.get("custo_unitario") ?? 0) || 0,
+      custo_unitario: custo,
     });
     if (error) {
       toast.error("Falha ao adicionar item.");

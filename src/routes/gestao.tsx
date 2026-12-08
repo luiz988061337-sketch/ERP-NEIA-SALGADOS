@@ -30,7 +30,7 @@ import { downloadCSV } from "@/lib/export";
 import { dreMensal, montarDRE } from "@/lib/financeiro";
 import { faixaCompetencia } from "@/lib/competencia";
 import { useConsultaIndicadores, semRegistrosTeste } from "@/lib/registros-teste";
-import { converterUnidade } from "@/lib/insumos";
+import { resumirFicha } from "@/lib/fichas";
 import { useRoles, useSession } from "@/lib/session";
 
 export const Route = createFileRoute("/gestao")({
@@ -292,7 +292,7 @@ function Gestao() {
         i.nome,
         (rec.get(i.nome) ?? 0) + (Number(i.preco_unitario) || 0) * (Number(i.quantidade) || 0),
       );
-    const out: { nome: string; receita: number; margem: number | null }[] = [];
+    const out: { nome: string; receita: number; margem: number | null; pendente?: boolean }[] = [];
     for (const p of fichas ?? []) {
       const ficha = (p.fichas_tecnicas ?? [])[0];
       const preco = Number(p.preco_promocional ?? p.preco ?? 0) || 0;
@@ -300,17 +300,13 @@ function Gestao() {
         out.push({ nome: p.nome, receita: rec.get(p.nome) ?? 0, margem: null });
         continue;
       }
-      let custo = Number(p.embalagem_custo ?? 0) || 0;
-      for (const it of ficha.ficha_itens ?? []) {
-        const base = converterUnidade(
-          Number(it.quantidade),
-          it.unidade,
-          it.insumos?.unidade_base ?? it.unidade,
-        );
-        if (base == null) continue;
-        const q = (ficha.por_cento ? base / 100 : base) * (1 + Number(ficha.perda_pct ?? 0) / 100);
-        custo += q * (Number(it.insumos?.custo_medio ?? 0) || 0);
+      // Custo desconhecido nunca vira margem: fica pendente até haver custo real.
+      const resumo = resumirFicha(ficha);
+      if (!resumo.custoConhecido) {
+        out.push({ nome: p.nome, receita: rec.get(p.nome) ?? 0, margem: null, pendente: true });
+        continue;
       }
+      const custo = (Number(p.embalagem_custo ?? 0) || 0) + resumo.custoInsumos;
       out.push({
         nome: p.nome,
         receita: rec.get(p.nome) ?? 0,
@@ -321,7 +317,8 @@ function Gestao() {
     return {
       top: [...comMargem].sort((a, b) => (b.margem ?? 0) - (a.margem ?? 0)).slice(0, 5),
       piores: [...comMargem].sort((a, b) => (a.margem ?? 0) - (b.margem ?? 0)).slice(0, 5),
-      semFicha: out.filter((o) => o.margem == null && o.receita > 0).length,
+      semFicha: out.filter((o) => o.margem == null && !o.pendente && o.receita > 0).length,
+      custoPendente: out.filter((o) => o.pendente && o.receita > 0).length,
       negativas: comMargem.filter((o) => (o.margem ?? 0) < 0),
     };
   }, [itensMes, fichas]);
@@ -577,6 +574,11 @@ function Gestao() {
               {lucratividade.semFicha > 0 ? (
                 <p className="l1-meta">
                   {lucratividade.semFicha} produto(s) vendido(s) sem ficha.
+                </p>
+              ) : null}
+              {lucratividade.custoPendente > 0 ? (
+                <p className="l1-meta">
+                  {lucratividade.custoPendente} produto(s) com custo de insumo não informado — margem não calculada.
                 </p>
               ) : null}
             </L1Section>

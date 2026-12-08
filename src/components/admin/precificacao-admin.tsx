@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
-import { converterUnidade } from "@/lib/insumos";
+import { resumirFicha, rotuloSituacaoFicha } from "@/lib/fichas";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { ERP_COLORS, ModuleHeader, SectionCard } from "@/components/admin/erp-ui";
 import { PainelVisual } from "@/components/admin/visual-v01";
@@ -259,31 +259,18 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
 
   const linhas = useMemo(() => {
     if (!config || !produtos) return [];
+    const fichasIndisponiveis = fichasQuery.isError;
     const fichaPorProduto = new Map((fichas ?? []).map((f: any) => [f.produto_id, f]));
     return produtos.map((p: any) => {
       const ficha = fichaPorProduto.get(p.id) as any;
-      let custoInsumosBase = 0;
-      let custoPerdas = 0;
-      let temFicha = false;
-      if (ficha) {
-        temFicha = true;
-        for (const it of ficha.ficha_itens ?? []) {
-          const base = converterUnidade(Number(it.quantidade), it.unidade, it.insumos?.unidade_base ?? it.unidade);
-          if (base == null) continue;
-          const quantidadeBase = ficha.por_cento ? base / 100 : base;
-          const quantidadeComPerda = quantidadeBase * (1 + Number(ficha.perda_pct ?? 0) / 100);
-          const custoUnitario = Number(it.insumos?.custo_medio ?? 0);
-          custoInsumosBase += quantidadeBase * custoUnitario;
-          custoPerdas += (quantidadeComPerda - quantidadeBase) * custoUnitario;
-        }
-      }
-      const custoInsumos = custoInsumosBase + custoPerdas;
+      const resumo = resumirFicha(ficha);
+      const custoInsumos = resumo.custoInsumos;
       const embalagem = Number(p.embalagem_custo ?? 0);
       const tempoMaoObraMin = Number(p.tempo_mao_obra_min ?? 0.5);
       const maoObraHora = Number(config.mao_obra_hora ?? 0);
       const gasHora = Number(config.gas_hora ?? 0);
       const tempoFrituraS = Number(p.tempo_fritura_s ?? 210);
-      const rendimento = Number(ficha?.rendimento ?? 1);
+      const rendimento = resumo.rendimento;
       const rend = rendimento > 0 ? rendimento : 1;
       const maoObraUnit = (tempoMaoObraMin / 60) * maoObraHora / rend;
       const energiaUnit = (tempoFrituraS / 3600) * gasHora / rend;
@@ -304,16 +291,38 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
       const margem = margemReal(precoAtual, total, taxaCanal);
       const taxaUnit = precoAtual * taxaCanal / 100;
       const lucroUnit = precoAtual - total - taxaUnit;
-      const custoCompleto = temFicha && custoInsumos > 0 && embalagem > 0 && maoObraUnit > 0 && fixosDisponiveis;
+
+      // Nenhum custo ausente é substituído por zero: ele vira pendência e
+      // impede declarar o preço como validado.
+      const pendencias = [...resumo.pendencias];
+      if (fichasIndisponiveis) pendencias.push("fichas técnicas não carregadas neste ambiente");
+      if (resumo.temFicha && resumo.temIngredientes && embalagem <= 0) {
+        pendencias.push("embalagem sem custo informado");
+      }
+      if (maoObraUnit <= 0) pendencias.push("mão de obra não configurada");
+      if (!fixosDisponiveis) pendencias.push("custos fixos mensais não disponíveis");
+      const custoCompleto = pendencias.length === 0;
       const sugerido = custoCompleto ? precoSugerido(total, margemCfg, taxaCanal) : null;
       const selo = custoCompleto ? seloMargem(margem, Number(config.margem_baixa_pct ?? 15)) : "pendente";
       return {
-        p, temFicha, custoInsumosBase, custoPerdas, custoInsumos, embalagem,
+        p,
+        temFicha: resumo.temFicha,
+        temIngredientes: resumo.temIngredientes,
+        itensSemCusto: resumo.itensSemCusto,
+        itensSemConversao: resumo.itensSemConversao,
+        rendimento,
+        rendimentoPadrao: resumo.rendimentoPadrao,
+        situacaoFicha: resumo.situacao,
+        pendencias,
+        custoInsumosBase: resumo.custoInsumosBase,
+        custoPerdas: resumo.custoPerdas,
+        custoInsumos,
+        embalagem,
         maoObraUnit, energiaUnit, taxaUnit, direto, total, rateio,
         precoAtual, margemCfg, sugerido, margem, lucroUnit, selo, custoCompleto,
       };
     });
-  }, [config, produtos, fichas, taxaCanal, margemSim, rateio, fixosDisponiveis]);
+  }, [config, produtos, fichas, fichasQuery.isError, taxaCanal, margemSim, rateio, fixosDisponiveis]);
 
   const termoCusto = buscaCusto.trim().toLocaleLowerCase("pt-BR");
   const linhasVisiveis = linhas.filter((linha) =>
@@ -376,8 +385,10 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
   }
 
   const consultas = [configQuery, produtosQuery, fichasQuery];
-  const erroDados = consultas.some((consulta) => consulta.isError);
+  const consultasFatais = [configQuery, produtosQuery];
+  const erroDados = consultasFatais.some((consulta) => consulta.isError);
   const carregandoDados = consultas.some((consulta) => consulta.isPending);
+  const fichasIndisponiveis = fichasQuery.isError;
   if (erroDados || carregandoDados || !config) {
     return (
       <section className="space-y-3 p-4">
@@ -415,6 +426,27 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
           </Etiqueta>
         }
       />
+
+      {fichasIndisponiveis && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-[#F5A623]/60 bg-[#F5A623]/12 px-4 py-3 text-[15px] text-[#F4F1EA]"
+        >
+          <AlertTriangle className="size-5 shrink-0 text-[#F5A623]" aria-hidden />
+          <span className="min-w-0 flex-1">
+            As fichas técnicas não carregaram neste ambiente. Os custos de insumos ficam pendentes e
+            nenhum valor é inventado; verifique a migration 0075/0083 e tente novamente.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={fichasQuery.isFetching}
+            onClick={() => void fichasQuery.refetch()}
+          >
+            Recarregar fichas
+          </Button>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <CartaoResumo
@@ -470,7 +502,19 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
                             {linha.p.nome}
                           </button>
                         </td>
-                        <td>{linha.temFicha ? dinheiro(linha.custoInsumos) : "—"}</td>
+                        <td>
+                          {linha.temIngredientes ? dinheiro(linha.custoInsumos) : "—"}
+                          {linha.temFicha && !linha.temIngredientes ? (
+                            <span className="block text-[12px] font-semibold text-[#F16A6A]">
+                              ficha sem ingredientes
+                            </span>
+                          ) : null}
+                          {linha.temIngredientes && linha.itensSemCusto > 0 ? (
+                            <span className="block text-[12px] font-semibold text-[#F5A623]">
+                              parcial · {linha.itensSemCusto} sem custo
+                            </span>
+                          ) : null}
+                        </td>
                         <td>{linha.embalagem > 0 ? dinheiro(linha.embalagem) : "—"}</td>
                         <td>{linha.custoCompleto ? dinheiro(linha.total) : "A conferir"}</td>
                         <td>{dinheiro(linha.precoAtual)}</td>
@@ -636,8 +680,8 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
         bodyClassName="p-4 sm:p-5"
       >
         <p className="mb-4 text-[14px] leading-snug text-[#A09A8E]">
-          Vendas em múltiplos de 50 unidades. Rateio fixo aplicado: {dinheiro(rateio)} por unidade. Sem ficha técnica, o
-          custo de insumos é zero e o preço não é validado.
+          Vendas em múltiplos de 50 unidades. Rateio fixo aplicado: {dinheiro(rateio)} por unidade. Sem ficha
+          técnica, o custo de insumos fica pendente — nunca é tratado como zero — e o preço não é validado.
         </p>
         <div className="space-y-4">
           {linhas.map((l) => (
@@ -653,8 +697,19 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
                 <div className="min-w-0 flex-1">
                   <h3 className="text-[18px] font-bold leading-snug text-[#F4F1EA]">{l.p.nome}</h3>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Etiqueta tom={l.temFicha ? "ok" : "atencao"}>
-                      {l.temFicha ? "ficha técnica ok" : "ficha técnica ausente"}
+                    <Etiqueta
+                      tom={
+                        l.situacaoFicha === "completa"
+                          ? "ok"
+                          : l.situacaoFicha === "sem_ficha" ||
+                              l.situacaoFicha === "sem_ingredientes" ||
+                              l.situacaoFicha === "unidade_incompativel" ||
+                              l.situacaoFicha === "custo_incompleto"
+                            ? "perigo"
+                            : "atencao"
+                      }
+                    >
+                      {rotuloSituacaoFicha(l.situacaoFicha)}
                     </Etiqueta>
                     {l.custoCompleto ? (
                       <Etiqueta tom={l.selo === "prejuizo" ? "perigo" : l.selo === "margem_baixa" ? "atencao" : "ok"}>
@@ -682,6 +737,13 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
                   <AlertTriangle className="size-4 shrink-0" aria-hidden />
                   Custo incompleto — preço não validado
                 </p>
+              ) : null}
+              {!l.custoCompleto && l.pendencias.length ? (
+                <ul className="mt-2 space-y-1 text-[14px] leading-snug text-[#C9C2B8]">
+                  {l.pendencias.map((pendencia) => (
+                    <li key={pendencia}>• {pendencia}</li>
+                  ))}
+                </ul>
               ) : null}
 
               <div className="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -723,9 +785,9 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
                   Detalhamento dos custos (por unidade)
                 </p>
                 <div className="mt-3 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <Campo rotulo="Insumos">{dinheiro(l.custoInsumosBase)}</Campo>
-                  <Campo rotulo="Perdas">{dinheiro(l.custoPerdas)}</Campo>
-                  <Campo rotulo="Embalagens">{dinheiro(l.embalagem)}</Campo>
+                  <Campo rotulo="Insumos">{l.temIngredientes ? dinheiro(l.custoInsumosBase) : "—"}</Campo>
+                  <Campo rotulo="Perdas">{l.temIngredientes ? dinheiro(l.custoPerdas) : "—"}</Campo>
+                  <Campo rotulo="Embalagens">{l.embalagem > 0 ? dinheiro(l.embalagem) : "—"}</Campo>
                   <Campo rotulo="Mão de obra">{dinheiro(l.maoObraUnit)}</Campo>
                   <Campo rotulo="Energia/gás">{dinheiro(l.energiaUnit)}</Campo>
                   <Campo rotulo="Rateio fixo">{dinheiro(l.rateio)}</Campo>

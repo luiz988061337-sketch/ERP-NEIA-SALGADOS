@@ -6,6 +6,25 @@
 
 export type Unidade = "g" | "kg" | "ml" | "l" | "un";
 
+/**
+ * O schema 0075 grava `custo_medio` com default 0. Para insumos, 0/null
+ * significa "custo não informado": nunca deve ser exibido nem calculado como
+ * custo real. Custo zero só é válido se explicitamente comprovado, o que o
+ * cadastro atual não distingue — por isso a regra conservadora.
+ */
+export function custoInformado(valor: unknown): boolean {
+  const n = Number(valor);
+  return Number.isFinite(n) && n > 0;
+}
+
+/** Normaliza nome para comparação de duplicidade (trim, espaços e caixa). */
+export function normalizarNome(nome: unknown): string {
+  return String(nome ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+}
+
 /** Converte qtd de uma unidade p/ outra. Null se incompatíveis. */
 export function converterUnidade(qtd: number, de: string, para: string): number | null {
   const q = Number(qtd);

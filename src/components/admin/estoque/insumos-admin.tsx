@@ -11,7 +11,7 @@ import { logAdmin } from "@/lib/operacao";
 import { downloadCSV } from "@/lib/export";
 import { DarkTable, DarkTableRow, MetricCard, PremiumPageHeader, PremiumSection, StatusBadge, type BadgeTom } from "@/components/admin/erp-ui";
 import { alertaEstoque } from "@/lib/lotes";
-import { converterUnidade, sugestaoCompra } from "@/lib/insumos";
+import { converterUnidade, custoInformado, normalizarNome, sugestaoCompra } from "@/lib/insumos";
 import {
   AbasE02,
   BarraFiltrosE02,
@@ -52,6 +52,17 @@ const STATUS_TOM: Record<string, BadgeTom> = {
   critico: "atencao",
   zerado: "perigo",
 };
+
+/**
+ * Custo médio com ausência explícita. O schema grava 0 como default, mas 0
+ * não é custo comprovado: exibimos "Custo não informado" em vez de R$ 0,0000.
+ */
+function CustoMedio({ valor, unidade }: { valor: unknown; unidade: string }) {
+  if (!custoInformado(valor)) {
+    return <span className="font-semibold text-[#F5A623]">Custo não informado</span>;
+  }
+  return <>R$ {Number(valor).toFixed(4)}/{unidade}</>;
+}
 
 /** Aba Insumos: cadastro, lotes FEFO, perda/ajuste, inventário, movimentações, sugestão de compra. */
 export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = {}) {
@@ -112,10 +123,11 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
   const termo = busca.trim().toLowerCase();
   const lista = itensVisiveis.filter((i) => !termo || String(i.nome ?? "").toLowerCase().includes(termo));
   const abaixoMinimo = itensVisiveis.filter((i) => i.ativo && Number(i.estoque_atual) < Number(i.estoque_minimo)).length;
+  const semCusto = itensVisiveis.filter((i) => !custoInformado(i.custo_medio)).length;
   const nomeItem = embalagens ? "embalagem" : "insumo";
   const metricas = [
     { icone: Package, label: "Itens cadastrados", valor: itensVisiveis.length },
-    { icone: CheckCircle2, label: "Ativos", valor: itensVisiveis.filter((i) => i.ativo).length },
+    { icone: AlertTriangle, label: "Sem custo", valor: semCusto },
     { icone: AlertTriangle, label: "Abaixo do mínimo", valor: abaixoMinimo },
     { icone: ShoppingCart, label: "Sem saldo", valor: itensVisiveis.filter((i) => i.ativo && Number(i.estoque_atual) <= 0).length },
   ];
@@ -150,6 +162,15 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
       toast.error("Informe o nome do insumo.");
       return;
     }
+    const nomeNormalizado = normalizarNome(body.nome);
+    if (
+      (insumos ?? []).some(
+        (i) => i.id !== editando?.id && normalizarNome(i.nome) === nomeNormalizado,
+      )
+    ) {
+      toast.error("Já existe um insumo com esse nome. Edite o cadastro existente para não duplicar.");
+      return;
+    }
     const { error } = editando?.id
       ? await supabase.from("insumos").update({ ...body, updated_at: new Date().toISOString() }).eq("id", editando.id)
       : await supabase.from("insumos").insert(body);
@@ -180,6 +201,14 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
     const nome = String(f.get("nome") ?? "").trim();
     if (nome.length < 2) {
       toast.error("Informe o nome da embalagem.");
+      return;
+    }
+    if (
+      (insumos ?? []).some(
+        (i) => i.id !== cadastroEmEdicao?.id && normalizarNome(i.nome) === normalizarNome(nome),
+      )
+    ) {
+      toast.error("Já existe uma embalagem/insumo com esse nome. Edite o cadastro existente para não duplicar.");
       return;
     }
     const capacidadeTexto = String(f.get("capacidade") ?? "").trim();
@@ -726,7 +755,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
               rotulo={m.label}
               valor={insumos && !isError ? m.valor : "—"}
               detalhe={nomeItem}
-              tom={/baixo|cr[íi]tic|zerad/i.test(m.label) ? "vermelho" : /valor|custo/i.test(m.label) ? "verde" : "ouro"}
+              tom={/sem custo/i.test(m.label) ? "vermelho" : /baixo|cr[íi]tic|zerad/i.test(m.label) ? "vermelho" : /valor|custo/i.test(m.label) ? "verde" : "ouro"}
             />
           ))}
         </div>
@@ -781,7 +810,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
                           <td className="e02-7-suave">{i.categoria || "—"}</td>
                           <td><b>{i.estoque_atual} {i.unidade_base}</b></td>
                           <td className="e02-7-suave">{i.estoque_minimo} {i.unidade_base}</td>
-                          <td className="e02-7-suave">R$ {Number(i.custo_medio ?? 0).toFixed(4)}/{i.unidade_base}</td>
+                          <td className="e02-7-suave"><CustoMedio valor={i.custo_medio} unidade={i.unidade_base} /></td>
                           <td>
                             <SeloE02 tom={STATUS_TOM[st] === "ok" ? "verde" : STATUS_TOM[st] === "perigo" ? "vermelho" : "ouro"}>
                               {st}
@@ -814,6 +843,9 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
         {isPending && <p role="status" className="p-3">Carregando estoque…</p>}
         <div className="p-3 pb-0">
           <Input placeholder="Buscar insumo…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Custo médio é calculado pelas compras recebidas. “Custo não informado” nunca é tratado como zero.
+          </p>
         </div>
         <DarkTable
           className="mt-3"
@@ -849,7 +881,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
                   {i.estoque_minimo} {i.unidade_base}
                 </td>
                 <td className="px-2.5 py-2 whitespace-nowrap text-muted-foreground">
-                  R$ {Number(i.custo_medio ?? 0).toFixed(4)}/{i.unidade_base}
+                  <CustoMedio valor={i.custo_medio} unidade={i.unidade_base} />
                 </td>
                 <td className="px-2.5 py-2">
                   <StatusBadge tom={STATUS_TOM[st] ?? "neutro"}>{st}</StatusBadge>
@@ -870,7 +902,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
       <PremiumSection icone={Plus} titulo={(editando?.id ? "Editar " : "Cadastrar ") + nomeItem}>
         <form onSubmit={salvar} className="mt-3 grid gap-3 sm:grid-cols-2" key={editando?.id ?? "novo"}>
           <div className="space-y-1"><Label htmlFor="cadastro-insumo-nome">Nome *</Label><Input id="cadastro-insumo-nome" name="nome" required defaultValue={editando?.nome ?? ""} /></div>
-          {!embalagens && <div className="space-y-1"><Label>Categoria</Label><Input name="categoria" defaultValue={editando?.categoria ?? ""} placeholder="farinha, frango, óleo, embalagem…" /></div>}
+          {!embalagens && <div className="space-y-1"><Label>Categoria</Label><Input name="categoria" defaultValue={editando?.categoria ?? ""} placeholder="ingrediente, embalagem, material auxiliar…" /></div>}
           <div className="space-y-1">
             <Label>Unidade base *</Label>
             <select name="unidade_base" defaultValue={editando?.unidade_base ?? (embalagens ? "un" : "g")} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" disabled={!!editando?.id}>
@@ -895,7 +927,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
               {(lotes ?? []).map((l: any) => (
                 <li key={l.id} className="flex justify-between gap-2 rounded border border-border px-2 py-1">
                   <span>restante <b>{l.restante}</b> de {l.quantidade} {foco.unidade_base}</span>
-                  <span className="text-muted-foreground">validade {l.validade ? new Date(l.validade).toLocaleDateString("pt-BR") : "—"} • R$ {Number(l.custo_unitario ?? 0).toFixed(4)}</span>
+                  <span className="text-muted-foreground">validade {l.validade ? new Date(l.validade).toLocaleDateString("pt-BR") : "—"} • <CustoMedio valor={l.custo_unitario} unidade={foco.unidade_base} /></span>
                 </li>
               ))}
               {(lotes ?? []).length === 0 && <li className="text-muted-foreground">Sem lotes — receba uma compra para dar entrada.</li>}
@@ -903,6 +935,28 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
             <p className="mt-2 text-xs text-muted-foreground">
               Consumo médio 30d: {cmd30.toFixed(1)} {foco.unidade_base}/dia • Sugestão de compra (prazo 7d + 7 cobertura): <b>{sugestaoCompra(cmd30, 7, Number(foco.estoque_atual ?? 0))} {foco.unidade_base}</b>
             </p>
+          </section>
+
+          <section className="rounded-xl border border-border bg-card p-5">
+            <h2 className="font-display text-xl">Histórico de aquisição — {foco.nome}</h2>
+            <p className="text-xs text-muted-foreground">
+              Preços registrados nos lotes recebidos. Custo desconhecido não é convertido em zero.
+            </p>
+            <ul className="mt-2 space-y-1 text-sm">
+              {[...(lotes ?? [])]
+                .sort((a: any, b: any) => (Number(new Date(b.created_at)) || 0) - (Number(new Date(a.created_at)) || 0))
+                .map((l: any) => (
+                  <li key={l.id} className="flex flex-wrap justify-between gap-2 rounded border border-border px-2 py-1">
+                    <span>
+                      {l.created_at ? new Date(l.created_at).toLocaleDateString("pt-BR") : "—"} • {l.quantidade} {foco.unidade_base}
+                    </span>
+                    <CustoMedio valor={l.custo_unitario} unidade={foco.unidade_base} />
+                  </li>
+                ))}
+              {(lotes ?? []).length === 0 && (
+                <li className="text-muted-foreground">Sem compras recebidas. O custo médio permanece não informado até a primeira entrada.</li>
+              )}
+            </ul>
           </section>
 
           <section className="rounded-xl border border-border bg-card p-5">
@@ -944,7 +998,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
             <ul className="mt-2 space-y-1 text-sm">
               {(movs ?? []).map((m: any) => (
                 <li key={m.id} className="flex justify-between gap-2 rounded border border-border px-2 py-1">
-                  <span><Badge variant="outline">{m.tipo}</Badge> {m.quantidade} {foco.unidade_base} <span className="text-muted-foreground">({m.saldo_antes} → {m.saldo_depois})</span></span>
+                  <span><Badge variant="outline">{m.tipo}</Badge> {m.quantidade} {foco.unidade_base} <span className="text-muted-foreground">({m.saldo_antes} → {m.saldo_depois})</span>{m.custo != null ? <span className="ml-1 text-muted-foreground">• <CustoMedio valor={m.custo} unidade={foco.unidade_base} /></span> : null}</span>
                   <span className="text-xs text-muted-foreground">{new Date(m.created_at).toLocaleString("pt-BR")} {m.referencia ? `• ${m.referencia}` : ""}</span>
                 </li>
               ))}
