@@ -112,6 +112,12 @@ export type ConsumoReceita = {
   receitaId: string;
   quantidade: number;
   unidade?: string | null;
+  /**
+   * Identidade da utilização (ex.: receita aplicada a um produto específico).
+   * Sem ele, a identidade da receita é a chave — comportamento anterior.
+   * Com ele, a mesma receita pode ser consumida em utilizações distintas.
+   */
+  usoId?: string | null;
 };
 
 export type ResumoProduto = {
@@ -493,7 +499,8 @@ export function apropriarReceita(
 
 /**
  * Custo de um produto que usa uma ou mais receitas-base. Entradas repetidas da
- * mesma receita são tratadas como duplicidade e contadas uma única vez.
+ * mesma receita na MESMA utilização são duplicidade e contadas uma única vez;
+ * `usoId` distinto preserva utilizações legítimas diferentes.
  */
 export function calcularProduto(
   consumos: ReadonlyArray<ConsumoReceita>,
@@ -505,11 +512,16 @@ export function calcularProduto(
   const vistos = new Set<string>();
 
   for (const consumo of consumos) {
-    if (vistos.has(consumo.receitaId)) {
-      duplicidades.push(`receita ${consumo.receitaId} declarada mais de uma vez (ignorada)`);
+    // Duplicidade só quando a MESMA utilização repete a receita. `usoId`
+    // distinto representa aplicação legítima diferente (ex.: outro produto).
+    const chave = `${consumo.receitaId}:${consumo.usoId ?? "unico"}`;
+    if (vistos.has(chave)) {
+      duplicidades.push(
+        `receita ${consumo.receitaId} declarada mais de uma vez na mesma utilização (ignorada)`,
+      );
       continue;
     }
-    vistos.add(consumo.receitaId);
+    vistos.add(chave);
     const apropriacao = apropriarReceita(
       consumo.receitaId,
       consumo.quantidade,

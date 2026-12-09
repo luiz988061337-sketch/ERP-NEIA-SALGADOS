@@ -26,7 +26,6 @@ import {
   type ConsumoReceita,
   type ResumoProduto,
 } from "./receitas-base";
-import { precoSugerido as precoSugeridoBase } from "./precificacao";
 
 export type Modalidade = "congelado" | "frito" | "assado" | "porcao_50" | "porcao_100" | "combo";
 
@@ -84,6 +83,8 @@ export type EntradaComposicao = {
   energiaGas?: ValorOperacional | null;
   outros?: ValorOperacional | null;
   rateioFixo?: ValorOperacional | null;
+  /** Taxa fixa por venda (R$), além do percentual sobre o preço. */
+  taxaCanalFixa?: number | null;
 };
 
 export type OpcoesSimulacao = {
@@ -113,7 +114,14 @@ export type ResultadoPrecificacao = {
   custo100: number;
   precoAtual: number;
   precoConsiderado: number;
+  /** Valor total das taxas comerciais (percentual sobre o preço + fixa). */
   taxaValor: number;
+  /** Parcela percentual da taxa (sobre o preço). */
+  taxaPercentualValor: number;
+  /** Parcela fixa por venda. */
+  taxaFixa: number;
+  /** Base explícita usada nas fórmulas de preço. */
+  baseTaxas: string;
   margemContribuicaoReais: number | null;
   margemContribuicaoPct: number | null;
   margemAposRateioReais: number | null;
@@ -306,6 +314,7 @@ function fecharResultado(args: {
   precoAtual: number;
   precoConsiderado: number;
   taxaPct: number;
+  taxaFixa: number;
   margemDesejadaPct: number;
   simulado: boolean;
 }): ResultadoPrecificacao {
@@ -320,6 +329,7 @@ function fecharResultado(args: {
     simulado,
   } = args;
   const taxaPct = percentual(args.taxaPct);
+  const taxaFixa = Math.max(0, numero(args.taxaFixa));
   const margemDesejadaPct = percentual(args.margemDesejadaPct);
 
   const presentes = linhas.filter((l) => l.contaNoCustoTotal && l.origem !== "nao_aplicavel");
@@ -374,7 +384,8 @@ function fecharResultado(args: {
   }
 
   const margemDisponivel = status === "confirmado" || status === "estimado";
-  const taxaValor = precoConsiderado * (taxaPct / 100);
+  const taxaPercentualValor = precoConsiderado * (taxaPct / 100);
+  const taxaValor = taxaPercentualValor + taxaFixa;
   const receitaLiquida = precoConsiderado - taxaValor;
   const margemContribuicaoReais = margemDisponivel ? receitaLiquida - custoVariavel : null;
   const margemAposRateioReais = margemDisponivel ? receitaLiquida - custoTotal : null;
@@ -394,11 +405,18 @@ function fecharResultado(args: {
     margemDisponivel && custoTotal > 0 ? precoConsiderado / custoTotal : null;
   const precoMinimo =
     margemDisponivel && custoTotal > 0 && taxaPct < 100
-      ? Math.round((custoTotal / (1 - taxaPct / 100)) * 100) / 100
+      ? precoMinimoComTaxas(custoTotal, { percentualPct: taxaPct, fixaPorVenda: taxaFixa })
       : null;
   const precoSugerido = margemDisponivel
-    ? precoSugeridoBase(custoTotal, margemDesejadaPct, taxaPct)
+    ? precoSugeridoComTaxas(custoTotal, margemDesejadaPct, {
+        percentualPct: taxaPct,
+        fixaPorVenda: taxaFixa,
+      })
     : null;
+  const baseTaxas =
+    taxaFixa > 0
+      ? "percentual sobre o preço de venda + valor fixo por venda"
+      : "percentual sobre o preço de venda";
   const margemDefinitiva = status === "confirmado";
   const podeAplicarPreco = margemDefinitiva && precoSugerido != null && duplicidades.length === 0;
 
@@ -428,6 +446,9 @@ function fecharResultado(args: {
     precoAtual,
     precoConsiderado,
     taxaValor,
+    taxaPercentualValor,
+    taxaFixa,
+    baseTaxas,
     margemContribuicaoReais,
     margemContribuicaoPct,
     margemAposRateioReais,
@@ -532,13 +553,17 @@ export function montarComposicao(
   const precoConsiderado =
     opcoes.preco != null ? Number(opcoes.preco) : Number(entrada.precoAtual) || 0;
   const taxaPct = percentual(entrada.taxaCanalPct);
-  const taxaValor = precoConsiderado * (taxaPct / 100);
+  const taxaFixa = Math.max(0, numero(entrada.taxaCanalFixa));
+  const taxaValor = precoConsiderado * (taxaPct / 100) + taxaFixa;
   linhas.push(
     linha("taxa", "Taxa comercial", "taxa", "variavel", taxaValor, {
       confirmado: true,
       contaNoCustoTotal: false,
       contaNoCustoVariavel: false,
-      detalhe: "variável sobre o preço; não compõe o custo",
+      detalhe:
+        taxaFixa > 0
+          ? "percentual sobre o preço + fixa por venda; não compõe o custo"
+          : "percentual sobre o preço; não compõe o custo",
     }),
   );
 
@@ -556,6 +581,7 @@ export function montarComposicao(
     precoAtual: Number(entrada.precoAtual) || 0,
     precoConsiderado,
     taxaPct,
+    taxaFixa,
     margemDesejadaPct,
     simulado:
       opcoes.custoInsumos != null || opcoes.preco != null || opcoes.margemDesejadaPct != null,
@@ -568,6 +594,12 @@ export type ComponenteCombo = {
   custoUnitario: number | null;
   status?: StatusCusto;
   quantidade?: number;
+  /**
+   * Identidade da utilização dentro do combo. Sem ele, `id` é a chave
+   * (comportamento anterior). Com ele, o mesmo componente pode aparecer em
+   * utilizações legítimas distintas (ex.: porção dupla em linhas separadas).
+   */
+  usoId?: string | null;
 };
 
 export type EntradaCombo = {
@@ -575,6 +607,7 @@ export type EntradaCombo = {
   embalagemCombo?: ValorOperacional | null;
   precoCombo: number;
   taxaCanalPct?: number;
+  taxaCanalFixa?: number | null;
   margemDesejadaPct?: number;
   outros?: ValorOperacional | null;
 };
@@ -590,11 +623,14 @@ export function calcularComboComposicao(entrada: EntradaCombo): ResultadoPrecifi
   const vistos = new Set<string>();
 
   for (const componente of entrada.componentes) {
-    if (vistos.has(componente.id)) {
-      duplicidades.push(`componente ${componente.id} repetido no combo (ignorado)`);
+    const chaveUso = componente.usoId ?? componente.id;
+    if (vistos.has(chaveUso)) {
+      duplicidades.push(
+        `componente ${componente.id} repetido na mesma utilização do combo (ignorado)`,
+      );
       continue;
     }
-    vistos.add(componente.id);
+    vistos.add(chaveUso);
     const quantidade = numero(componente.quantidade, 1) > 0 ? numero(componente.quantidade, 1) : 1;
     const custo =
       componente.custoUnitario == null
@@ -644,13 +680,24 @@ export function calcularComboComposicao(entrada: EntradaCombo): ResultadoPrecifi
 
   const precoConsiderado = Number(entrada.precoCombo) || 0;
   const taxaPct = percentual(entrada.taxaCanalPct);
+  const taxaFixa = Math.max(0, numero(entrada.taxaCanalFixa));
   linhas.push(
-    linha("taxa", "Taxa comercial", "taxa", "variavel", precoConsiderado * (taxaPct / 100), {
-      confirmado: true,
-      contaNoCustoTotal: false,
-      contaNoCustoVariavel: false,
-      detalhe: "variável sobre o preço; não compõe o custo",
-    }),
+    linha(
+      "taxa",
+      "Taxa comercial",
+      "taxa",
+      "variavel",
+      precoConsiderado * (taxaPct / 100) + taxaFixa,
+      {
+        confirmado: true,
+        contaNoCustoTotal: false,
+        contaNoCustoVariavel: false,
+        detalhe:
+          taxaFixa > 0
+            ? "percentual sobre o preço + fixa por venda; não compõe o custo"
+            : "percentual sobre o preço; não compõe o custo",
+      },
+    ),
   );
 
   return fecharResultado({
@@ -662,6 +709,7 @@ export function calcularComboComposicao(entrada: EntradaCombo): ResultadoPrecifi
     precoAtual: precoConsiderado,
     precoConsiderado,
     taxaPct,
+    taxaFixa,
     margemDesejadaPct: Number(entrada.margemDesejadaPct ?? 0),
     simulado: false,
   });
@@ -678,4 +726,54 @@ export function custosPorQuantidade(custoUnitario: number | null): {
   }
   const unitario = Number(custoUnitario);
   return { unidade: unitario, cinquenta: unitario * 50, cem: unitario * 100 };
+}
+
+// ---------------------------------------------------------------------------
+// Taxas comerciais: percentual sobre o preço + valor fixo por venda
+// ---------------------------------------------------------------------------
+
+export type TaxasComerciais = {
+  /** Percentual retido sobre o preço de venda (0-100). */
+  percentualPct?: number | null;
+  /** Valor fixo por venda, em R$ (ex.: taxa de maquininha por transação). */
+  fixaPorVenda?: number | null;
+};
+
+function normalizarTaxas(taxas: TaxasComerciais = {}): { pct: number; fixa: number } {
+  return {
+    pct: percentual(taxas.percentualPct),
+    fixa: Math.max(0, numero(taxas.fixaPorVenda)),
+  };
+}
+
+/**
+ * Preço mínimo (margem 0) com taxa percentual e fixa.
+ * Base: percentual sobre o preço de venda; fixa por venda.
+ *   P = (custo + fixa) ÷ (1 − percentual)
+ */
+export function precoMinimoComTaxas(
+  custoTotal: number,
+  taxas: TaxasComerciais = {},
+): number | null {
+  const { pct, fixa } = normalizarTaxas(taxas);
+  if (pct >= 100) return null;
+  const custo = Math.max(0, numero(custoTotal));
+  return Math.round(((custo + fixa) / (1 - pct / 100)) * 100) / 100;
+}
+
+/**
+ * Preço sugerido (margem pretendida) com taxa percentual e fixa.
+ * Base: percentual e margem sobre o preço de venda; fixa por venda.
+ *   P = (custo + fixa) ÷ (1 − percentual − margem)
+ */
+export function precoSugeridoComTaxas(
+  custoTotal: number,
+  margemPct: number,
+  taxas: TaxasComerciais = {},
+): number | null {
+  const { pct, fixa } = normalizarTaxas(taxas);
+  const divisor = 1 - pct / 100 - percentual(margemPct) / 100;
+  if (divisor <= 0) return null;
+  const custo = Math.max(0, numero(custoTotal));
+  return Math.round(((custo + fixa) / divisor) * 100) / 100;
 }
