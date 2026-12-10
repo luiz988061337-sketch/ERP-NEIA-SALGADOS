@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Layers, Package, Plus, ShoppingCart } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -11,7 +11,8 @@ import { logAdmin } from "@/lib/operacao";
 import { downloadCSV } from "@/lib/export";
 import { DarkTable, DarkTableRow, MetricCard, PremiumPageHeader, PremiumSection, StatusBadge, type BadgeTom } from "@/components/admin/erp-ui";
 import { alertaEstoque } from "@/lib/lotes";
-import { consumirInsumoFefo, ehRpcAusente } from "@/lib/persistencia-e02-12-4";
+import { consumirInsumoFefo, ehRpcAusente, lerConsumoInsumo } from "@/lib/persistencia-e02-12-4";
+import { useReconciliarEstoque } from "@/lib/operacao-estoque-recuperavel";
 import { converterUnidade, custoInformado, normalizarNome, sugestaoCompra } from "@/lib/insumos";
 import {
   AbasE02,
@@ -67,7 +68,7 @@ function CustoMedio({ valor, unidade }: { valor: unknown; unidade: string }) {
 
 /** Aba Insumos: cadastro, lotes FEFO, perda/ajuste, inventário, movimentações, sugestão de compra. */
 export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = {}) {
-  const tentativa = useRef(new Map<string, string>());
+  useReconciliarEstoque("perda", lerConsumoInsumo);
   const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
   const [foco, setFoco] = useState<any | null>(null);
@@ -298,18 +299,13 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
     const motivo = String(f.get("motivo") ?? "").trim();
     // E02.12.4.2: perda pela rotina única de baixa (FEFO), que baixa o lote,
     // guarda o custo histórico da perda e mantém o rastro em insumo_consumo_lote.
-    const operacao = JSON.stringify([foco.id, qtdBase, motivo]);
-    const chaveIdempotencia = tentativa.current.get(operacao) ?? crypto.randomUUID();
-    tentativa.current.set(operacao, chaveIdempotencia);
     const resultado = await consumirInsumoFefo({
       insumoId: foco.id,
       quantidade: qtdBase,
       referencia: motivo || "perda registrada na produção",
-      chaveIdempotencia,
       tipo: "perda",
-    });
+    }, true);
     if (resultado.ok) {
-      tentativa.current.delete(operacao);
       void logAdmin("insumo_perda", `${foco.nome} -${qtdBase}${foco.unidade_base}`);
       toast.success(
         `Perda registrada${resultado.valor.custoTotal != null ? ` — custo ${resultado.valor.custoTotal.toFixed(2)} (${resultado.valor.custoStatus})` : " — custo desconhecido"}.`,
@@ -318,7 +314,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
       refresh();
       return;
     }
-    toast.error(ehRpcAusente(resultado.detalhe)
+    toast.error(resultado.detalhe instanceof Error ? resultado.detalhe.message : ehRpcAusente(resultado.detalhe)
       ? "Registro de perda indisponível: o banco precisa da rotina de baixa por lote."
       : /estoque_insumo_insuficiente/i.test(resultado.motivo)
         ? "Perda maior que o estoque disponível em lotes."

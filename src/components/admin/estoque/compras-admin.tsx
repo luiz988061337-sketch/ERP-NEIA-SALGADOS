@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { brl } from "@/lib/format";
 import { custoInformado } from "@/lib/insumos";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
-import { ehRpcAusente, receberCompraDetalhada } from "@/lib/persistencia-e02-12-4";
+import { ehRpcAusente, receberCompraDetalhada, lerRecebimento } from "@/lib/persistencia-e02-12-4";
+import { useReconciliarEstoque } from "@/lib/operacao-estoque-recuperavel";
 
 const UNIDADES = ["g", "kg", "ml", "l", "un"] as const;
 
@@ -44,7 +45,7 @@ function totalCompra(compra: Compra) {
 
 /** Aba Compras: pedido de compra (rascunho→enviada→recebida) + recebimento parcial/total. */
 export function ComprasAdmin() {
-  const tentativa = useRef(new Map<string, string>());
+  useReconciliarEstoque("recebimento", lerRecebimento);
   const queryClient = useQueryClient();
   const [focoId, setFocoId] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
@@ -194,34 +195,29 @@ export function ComprasAdmin() {
     }
     // E02.12.4.2: recebimento com custo histórico por lote (0157). A chave
     // evita lote duplicado quando a mesma confirmação é reenviada.
-    const operacao = JSON.stringify([itemId, qtd, unidade, validade, fator, desconto, despesas, documento, custoConfirmado]);
-    const chaveIdempotencia = tentativa.current.get(operacao) ?? crypto.randomUUID();
-    tentativa.current.set(operacao, chaveIdempotencia);
     const resultado = await receberCompraDetalhada({
       itemId,
       quantidade: qtd,
       unidade,
       validade,
-      chaveIdempotencia,
       fatorConversao: fator > 0 ? fator : null,
       desconto,
       despesas,
       documento,
       custoConfirmado,
-    });
+    }, true);
     if (!resultado.ok) {
       if (ehRpcAusente(resultado.detalhe)) {
         toast.error("Recebimento indisponível: o banco precisa da rotina com custo por lote.");
         return;
       }
-      toast.error(/conversao_nao_comprovada|acima_do_pedido|cancelada|totalizada/i.test(resultado.motivo)
+      toast.error(resultado.detalhe instanceof Error ? resultado.detalhe.message : /conversao_nao_comprovada|acima_do_pedido|cancelada|totalizada/i.test(resultado.motivo)
         ? resultado.motivo
         : "O banco não confirmou o recebimento. Confira o item antes de tentar novamente.");
       return;
     }
     const { valor } = resultado;
     toast.success(`Lote ${valor.loteId.slice(0, 8)} gravado — ${valor.quantidadeBase} na unidade base, custo ${valor.custoStatus}.`);
-    tentativa.current.delete(operacao);
     form.reset();
     refresh();
   }

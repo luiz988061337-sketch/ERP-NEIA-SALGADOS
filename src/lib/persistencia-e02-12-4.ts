@@ -1,4 +1,5 @@
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
+import { operarEstoqueRecuperavel } from "./operacao-estoque-recuperavel";
 import type { StatusCusto } from "./custos-precificacao";
 
 /**
@@ -218,8 +219,9 @@ export function lerRecebimento(dado: unknown): ResultadoRpc<ResultadoRecebimento
 /** Recebe o item de compra criando lote com custo historico imutavel. */
 export async function receberCompraDetalhada(
   entrada: EntradaRecebimentoCompra,
+  recuperavel = false,
 ): Promise<ResultadoRpc<ResultadoRecebimento>> {
-  const { data, error } = await supabase.rpc("receber_compra_item_detalhado", {
+  const { p_chave_idempotencia, ...dados } = {
     p_item_id: entrada.itemId,
     p_qtd: entrada.quantidade,
     p_unidade: entrada.unidade,
@@ -230,7 +232,15 @@ export async function receberCompraDetalhada(
     p_despesas: entrada.despesas ?? 0,
     p_documento: entrada.documento ?? null,
     p_custo_confirmado: entrada.custoConfirmado ?? false,
-  });
+  };
+  if (recuperavel) {
+    try {
+      return await operarEstoqueRecuperavel("recebimento", dados, lerRecebimento);
+    } catch (error) {
+      return falha("rpc_falhou", error);
+    }
+  }
+  const { data, error } = await supabase.rpc("receber_compra_item_detalhado", { ...dados, p_chave_idempotencia });
   if (error) return falha("rpc_falhou", error);
   return lerRecebimento(data);
 }
@@ -294,15 +304,24 @@ export function lerConsumoInsumo(dado: unknown): ResultadoRpc<ResultadoConsumoIn
  */
 export async function consumirInsumoFefo(
   entrada: EntradaConsumoInsumo,
+  recuperavel = false,
 ): Promise<ResultadoRpc<ResultadoConsumoInsumo>> {
-  const { data, error } = await supabase.rpc("consumir_insumo_fefo", {
+  const { p_chave_idempotencia, ...dados } = {
     p_insumo_id: entrada.insumoId,
     p_quantidade: entrada.quantidade,
     p_referencia: entrada.referencia,
     p_chave_idempotencia: entrada.chaveIdempotencia ?? null,
     p_lote_fabricacao_id: entrada.loteFabricacaoId ?? null,
     p_tipo: entrada.tipo ?? "consumo",
-  });
+  };
+  if (recuperavel) {
+    try {
+      return await operarEstoqueRecuperavel("perda", dados, lerConsumoInsumo);
+    } catch (error) {
+      return falha("rpc_falhou", error);
+    }
+  }
+  const { data, error } = await supabase.rpc("consumir_insumo_fefo", { ...dados, p_chave_idempotencia });
   if (error) return falha("rpc_falhou", error);
   return lerConsumoInsumo(data);
 }
@@ -384,8 +403,9 @@ export function lerFabricacaoCusto(dado: unknown): ResultadoRpc<ResultadoFabrica
  */
 export async function registrarFabricacaoComCusto(
   entrada: EntradaFabricacaoCusto,
+  recuperavel = false,
 ): Promise<ResultadoRpc<ResultadoFabricacaoCusto>> {
-  const { data, error } = await supabase.rpc("registrar_fabricacao_multipla_custo", {
+  const { p_chave_idempotencia, ...dados } = {
     p_lancamento: entrada.lancamento,
     p_fabricacao: entrada.fabricacao,
     p_validade: entrada.validade,
@@ -396,7 +416,15 @@ export async function registrarFabricacaoComCusto(
     p_custo_operacional: entrada.custoOperacional ?? 0,
     p_custo_operacional_confirmado: entrada.custoOperacionalConfirmado ?? false,
     p_criterio_rateio: entrada.criterioRateio ?? null,
-  });
+  };
+  if (recuperavel) {
+    try {
+      return await operarEstoqueRecuperavel("fabricacao", dados, lerFabricacaoCusto);
+    } catch (error) {
+      return falha("rpc_falhou", error);
+    }
+  }
+  const { data, error } = await supabase.rpc("registrar_fabricacao_multipla_custo", { ...dados, p_chave_idempotencia });
   if (error) return falha("rpc_falhou", error);
   return lerFabricacaoCusto(data);
 }

@@ -56,7 +56,8 @@ import {
   lerContratoFabricacao,
   validarDadosFabricacao,
 } from "@/lib/fabricacao-salgados";
-import { ehRpcAusente, registrarFabricacaoComCusto } from "@/lib/persistencia-e02-12-4";
+import { ehRpcAusente, registrarFabricacaoComCusto, lerFabricacaoCusto } from "@/lib/persistencia-e02-12-4";
+import { useReconciliarEstoque } from "@/lib/operacao-estoque-recuperavel";
 
 /**
  * A lista oficial organiza o painel. Saldos, lotes e movimentações dos
@@ -301,6 +302,7 @@ export function SalgadosAdmin({
   onConfirmarVinculo?: (vinculo: Omit<VinculoManual, "confirmadoEm">) => void;
   onProdutos: (nome?: string) => void;
 }) {
+  useReconciliarEstoque("fabricacao", lerFabricacaoCusto);
   const [visao, setVisao] = useState<VisaoEstoque>("Visão geral");
   const [janela, setJanela] = useState<Janela>();
   const [organizando, setOrganizando] = useState(false);
@@ -565,7 +567,7 @@ export function SalgadosAdmin({
         chaveIdempotencia,
         fingerprint,
         observacao: fabObservacao.trim(),
-      });
+      }, true);
       if (comCusto.ok) {
         const lotes = comCusto.valor.lotes;
         if (lotes.length !== itensFabricacao.length)
@@ -583,6 +585,7 @@ export function SalgadosAdmin({
         toast.success(`Fabricação registrada: ${lotes.length} lotes. ${valorExibido}`);
         return;
       }
+      if (comCusto.detalhe instanceof Error) throw comCusto.detalhe;
       if (ehRpcAusente(comCusto.detalhe)) {
         throw new Error("Fabricação indisponível: o banco precisa da rotina com baixa de ingredientes.");
       }
