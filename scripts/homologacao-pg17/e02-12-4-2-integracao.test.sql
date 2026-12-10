@@ -218,11 +218,12 @@ DO $gatilho$
 DECLARE
   v_bloqueou boolean := false;
 BEGIN
+  PERFORM set_config('role', 'postgres', true);
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a4', true);
   BEGIN
     UPDATE public.pedidos SET status = 'recebido' WHERE id = '00000000-0000-0000-0000-000000000302';
     UPDATE public.pedidos SET status = 'em_producao' WHERE id = '00000000-0000-0000-0000-000000000302';
-  EXCEPTION WHEN raise_exception THEN
+  EXCEPTION WHEN insufficient_privilege THEN
     v_bloqueou := true;
   END;
   PERFORM pg_temp.assert_true(v_bloqueou,
@@ -294,10 +295,11 @@ DECLARE
   v_res text;
   v_bloqueou boolean := false;
 BEGIN
+  PERFORM set_config('role', 'postgres', true);
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a4', true);
   BEGIN
     PERFORM public.consumir_insumos_pedido('00000000-0000-0000-0000-000000000302');
-  EXCEPTION WHEN raise_exception THEN
+  EXCEPTION WHEN insufficient_privilege THEN
     v_bloqueou := true;
   END;
   PERFORM pg_temp.assert_true(v_bloqueou, 'RPC pública: atendente é recusado');
@@ -463,4 +465,86 @@ BEGIN
 END;
 $ciclo$;
 
+DO $e021243$
+DECLARE
+  v_pedido uuid := '00000000-0000-0000-0000-000000000399';
+  v_produto uuid := '00000000-0000-0000-0000-0000000000b2';
+  v_insumo uuid := '00000000-0000-0000-0000-0000000000d1';
+  v_ficha uuid := '00000000-0000-0000-0000-0000000000f2';
+  v_receita uuid := '00000000-0000-0000-0000-0000000000a9';
+  v_chave uuid := gen_random_uuid();
+  v_versao integer;
+  v_antes numeric;
+  v_recusou boolean := false;
+  v_primeira jsonb;
+  v_segunda jsonb;
+BEGIN
+  UPDATE public.receitas_base SET status_rendimento = 'desconhecido' WHERE id = v_receita;
+  INSERT INTO public.pedidos(id, cliente_nome, telefone, endereco, bairro, cidade, status, total)
+  VALUES (v_pedido, 'Cliente E02.12.4.3', '11999999999', 'Rua 1', 'Centro', 'Sao Paulo', 'recebido', 16);
+  INSERT INTO public.pedido_itens(pedido_id, produto_id, nome, preco_unitario, quantidade)
+  VALUES (v_pedido, v_produto, 'PorPedido E2E', 8, 2);
+  SELECT estoque_atual INTO v_antes FROM public.insumos WHERE id = v_insumo;
+  BEGIN
+    UPDATE public.pedidos SET status = 'em_producao' WHERE id = v_pedido;
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%rendimento_ausente%' THEN RAISE; END IF;
+    v_recusou := true;
+  END;
+  PERFORM pg_temp.assert_true(v_recusou, 'E02.12.4.3: sub-receita inválida recusada');
+  PERFORM pg_temp.assert_true((SELECT status FROM public.pedidos WHERE id = v_pedido) = 'recebido'
+    AND (SELECT estoque_atual FROM public.insumos WHERE id = v_insumo) = v_antes
+    AND NOT EXISTS(SELECT 1 FROM public.insumo_movimentacoes WHERE referencia = v_pedido::text),
+    'E02.12.4.3: rollback de status e de baixa em necessidade inválida');
+  UPDATE public.receitas_base SET status_rendimento = 'confirmado' WHERE id = v_receita;
+
+  v_primeira := public.consumir_insumo_fefo(v_insumo, 1, 'perda-reenvio', auth.uid(), v_chave, NULL, 'perda');
+  v_segunda := public.consumir_insumo_fefo(v_insumo, 1, 'perda-reenvio', auth.uid(), v_chave, NULL, 'perda');
+  PERFORM pg_temp.assert_true(v_primeira->>'movimento_id' = v_segunda->>'movimento_id'
+    AND (SELECT estoque_atual FROM public.insumos WHERE id = v_insumo) = v_antes - 1,
+    'E02.12.4.3: repetir perda com mesma identidade não baixa novamente');
+
+  SELECT versao_atual INTO v_versao FROM public.fichas_tecnicas WHERE id = v_ficha;
+  v_recusou := false;
+  BEGIN
+    PERFORM public.editar_ficha_versionada(v_ficha, v_versao, 'remover_insumo',
+      jsonb_build_object('id', gen_random_uuid()), 'regressão rollback');
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'ficha_alteracao_nao_confirmada' THEN RAISE; END IF;
+    v_recusou := true;
+  END;
+  PERFORM pg_temp.assert_true(v_recusou
+    AND (SELECT versao_atual FROM public.fichas_tecnicas WHERE id = v_ficha) = v_versao
+    AND NOT EXISTS (SELECT 1 FROM public.ficha_versoes WHERE ficha_id = v_ficha AND versao = v_versao),
+    'E02.12.4.3: falha de edição não publica nova versão');
+  SELECT versao_atual INTO v_versao FROM public.receitas_base WHERE id = v_receita;
+  PERFORM public.editar_componente_receita_versionada(v_receita, v_versao, 'adicionar',
+    jsonb_build_object('tipo_componente', 'insumo', 'insumo_id', '00000000-0000-0000-0000-0000000000d2', 'quantidade', 1, 'unidade', 'un'));
+  PERFORM pg_temp.assert_true(
+    (SELECT versao_atual FROM public.receitas_base WHERE id = v_receita) = v_versao + 1
+    AND EXISTS(SELECT 1 FROM public.receita_versoes WHERE receita_id = v_receita AND versao = v_versao
+      AND criado_por = auth.uid()),
+    'E02.12.4.3: composição da receita e versão anterior gravadas juntas');
+  v_recusou := false;
+  BEGIN
+    PERFORM public.editar_componente_receita_versionada(v_receita, v_versao, 'remover',
+      jsonb_build_object('id', gen_random_uuid()));
+  EXCEPTION WHEN serialization_failure THEN
+    v_recusou := true;
+  END;
+  PERFORM pg_temp.assert_true(v_recusou, 'E02.12.4.3: rejeita edição com versão antiga');
+  PERFORM public.aplicar_preco_com_historico(v_produto, 8, 9, 'regressão local');
+  PERFORM pg_temp.assert_true((SELECT preco FROM public.produtos WHERE id = v_produto) = 9
+    AND EXISTS (SELECT 1 FROM public.preco_historico WHERE produto_id = v_produto
+      AND preco_antigo = 8 AND preco_novo = 9 AND usuario = auth.uid()),
+    'E02.12.4.3: preço e histórico com autor gravados juntos');
+END;
+$e021243$;
+
+SELECT pg_temp.assert_true(
+  public.cmv_pedido_efetivado('entregue', now(), NULL)
+  AND public.cmv_pedido_efetivado('entregue', NULL, now())
+  AND NOT public.cmv_pedido_efetivado('entregue', NULL, NULL)
+  AND NOT public.cmv_pedido_efetivado('pronto', NULL, now()),
+  'E02.12.4.3: entrega e retirada gravadas habilitam CMV, reserva e preparo não habilitam');
 ROLLBACK;

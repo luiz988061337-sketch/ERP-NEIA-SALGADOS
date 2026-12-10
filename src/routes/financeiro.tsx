@@ -1422,13 +1422,12 @@ function Financeiro() {
             </Panel>
             <Panel title="Saúde financeira" icon={HeartPulse}>
               <dl className="fp-metric-list">
-                <div><dt>Resultado gerencial do mês (caixa p/ insumos)</dt><dd>{pedidosDisponiveis && contasDisponiveis ? brl(dre.resultado) : "—"}</dd></div>
+                <div><dt>Resultado gerencial do mês</dt><dd>{dre.cmvApurado && pedidosDisponiveis && contasDisponiveis ? brl(dre.resultado) : "—"}</dd></div>
                 <div><dt>Contas a pagar (saldo em aberto)</dt><dd>{valorContas(aPagar)}</dd></div>
                 <div><dt>Contas a receber (saldo em aberto)</dt><dd>{valorContas(aReceber)}</dd></div>
               </dl>
               <p className="fp-empty">
-                O resultado usa a competência das contas (vencimento) e não inclui CMV por consumo
-                enquanto as fichas técnicas não fornecerem o custo.
+                O resultado é exibido quando o CMV por consumo estiver confirmado.
               </p>
             </Panel>
             <Panel title="Próximos compromissos" icon={CalendarDays} className="fp-next">
@@ -2187,9 +2186,7 @@ function Financeiro() {
                 </div>
               </dl>
               <p className="fp-empty">
-                O CMV por competência depende do consumo registrado por ficha técnica. Enquanto esse
-                custo não estiver disponível, a margem usa as compras de insumos pagas como proxy
-                explícito — nenhum consumo ou custo é estimado.
+                Compras pagas são exibidas separadamente como estimativa de custo variável. A margem e o resultado dependem de CMV confirmado.
               </p>
             </Panel>
           </> : <EstadoIndicadores erro={filtroIndicadores.isError} tentarNovamente={filtroIndicadores.refetch} />}
@@ -2236,7 +2233,7 @@ function Financeiro() {
               <span>
                 {dre.cmvApurado
                   ? `(−) CMV apurado (${apuradoCmv?.status ?? "confirmado"})`
-                  : "(−) Compras de insumos pagas (caixa)"}
+                  : "Compras pagas (estimativa separada de custo variável)"}
               </span>
               <strong>{valorDre(dre.cmvApurado ? (dre.cmv ?? 0) : dre.comprasInsumos)}</strong>
             </p>
@@ -2244,9 +2241,9 @@ function Financeiro() {
               <span>
                 {dre.cmvApurado
                   ? "= Margem após CMV apurado"
-                  : "= Margem após compras de insumos (proxy de CMV)"}
+                  : "= Margem após CMV pendente"}
               </span>
-              <strong>{valorDre(dre.lucroBruto)}</strong>
+              <strong>{dre.cmvApurado ? valorDre(dre.lucroBruto) : "—"}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
               <span>(−) Despesas operacionais pagas</span>
@@ -2256,10 +2253,10 @@ function Financeiro() {
               <span>
                 {dre.cmvApurado
                   ? "= Resultado gerencial (CMV apurado por competência)"
-                  : "= Resultado gerencial (caixa para insumos)"}
+                  : "= Resultado gerencial pendente de CMV"}
               </span>
               <strong>
-                {pedidosDisponiveis && contasDisponiveis ? `${brl(dre.resultado)} (${dre.margemPct.toFixed(1)}%)` : "—"}
+                {dre.cmvApurado && pedidosDisponiveis && contasDisponiveis ? `${brl(dre.resultado)} (${dre.margemPct.toFixed(1)}%)` : "—"}
               </strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
@@ -2270,7 +2267,7 @@ function Financeiro() {
           <p className="mt-2 text-xs text-muted-foreground">
             {dre.cmvApurado
               ? "CMV por competência apurado no banco (ledger de eventos das fichas técnicas, 0159). As compras de insumos pagas não são abatidas de novo: o custo entra uma única vez, pelo consumo."
-              : "Limitação registrada: o CMV por competência exige o consumo real por ficha técnica e o ledger de consumo (0075/0083) não grava custo unitário. Por isso nenhum CMV é estimado; a margem acima abate as compras de insumos pagas como proxy explícito (regime de caixa)."}
+              : "A margem e o resultado dependem de CMV confirmado. As compras pagas são exibidas como estimativa separada de custo variável."}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             Ponto de equilíbrio:{" "}

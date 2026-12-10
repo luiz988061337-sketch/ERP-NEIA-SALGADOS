@@ -210,21 +210,15 @@ BEGIN
 
       FOR v_necessidade IN
         SELECT fn.insumo_id, SUM(fn.quantidade_base) AS quantidade_base,
-               bool_or(fn.status <> 'ok') AS incompativel
+               bool_or(fn.status IS DISTINCT FROM 'ok' OR fn.quantidade_base IS NULL OR fn.quantidade_base <= 0) AS incompativel
           FROM public.ficha_necessidades(v_ficha.id, v_quantidade) fn
-         WHERE fn.insumo_id IS NOT NULL
          GROUP BY fn.insumo_id
+         ORDER BY fn.insumo_id
       LOOP
-        IF v_necessidade.incompativel OR v_necessidade.quantidade_base IS NULL
-           OR v_necessidade.quantidade_base <= 0 THEN
-          v_tem_desconhecido := true;
-          v_composicao := v_composicao || jsonb_build_array(jsonb_build_object(
-            'insumo_id', v_necessidade.insumo_id,
-            'status', 'unidade_incompativel'
-          ));
-          CONTINUE;
+        IF v_necessidade.insumo_id IS NULL OR v_necessidade.incompativel
+           OR v_necessidade.quantidade_base IS NULL OR v_necessidade.quantidade_base <= 0 THEN
+          RAISE EXCEPTION 'ficha_incompleta: fabricação exige necessidades físicas válidas';
         END IF;
-
         v_consumo := public.consumir_insumo_fefo(
           v_necessidade.insumo_id,
           v_necessidade.quantidade_base,

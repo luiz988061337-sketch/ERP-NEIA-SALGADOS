@@ -54,7 +54,6 @@ import {
   consultarContratoFabricacaoMultipla,
   gerarBaseLoteFabricacao,
   lerContratoFabricacao,
-  registrarFabricacaoMultipla,
   validarDadosFabricacao,
 } from "@/lib/fabricacao-salgados";
 import { ehRpcAusente, registrarFabricacaoComCusto } from "@/lib/persistencia-e02-12-4";
@@ -571,41 +570,34 @@ export function SalgadosAdmin({
         const lotes = comCusto.valor.lotes;
         if (lotes.length !== itensFabricacao.length)
           throw new Error("O banco não confirmou todos os lotes da fabricação múltipla.");
-        const custoTotal = comCusto.valor.custos.reduce((soma, custo) => soma + (custo.custoTotal ?? 0), 0);
-        const statusCusto = comCusto.valor.custos.some((custo) => custo.status !== "confirmado")
-          ? "com custo incompleto"
-          : "custo confirmado";
-        toast.success(`Fabricação registrada: ${lotes.length} lotes, custo total ${custoTotal.toFixed(2)} (${statusCusto}).`);
+        const custos = comCusto.valor.custos;
+        const valoresConhecidos = custos.flatMap((custo) => custo.custoTotal == null ? [] : [custo.custoTotal]);
+        const completo = custos.length === lotes.length
+          && custos.every((custo) => custo.status === "confirmado" && custo.custoTotal != null);
+        const soma = valoresConhecidos.reduce((total, custo) => total + custo, 0);
+        const valorExibido = completo
+          ? `custo total confirmado: ${soma.toFixed(2)}`
+          : valoresConhecidos.length
+            ? `subtotal conhecido: ${soma.toFixed(2)}. Custo total pendente.`
+            : "Custo total desconhecido.";
+        toast.success(`Fabricação registrada: ${lotes.length} lotes. ${valorExibido}`);
         return;
       }
-      if (!ehRpcAusente(comCusto.detalhe)) {
-        throw new Error(comCusto.motivo === "rpc_falhou" ? "O banco recusou a fabricação com custo." : comCusto.motivo);
+      if (ehRpcAusente(comCusto.detalhe)) {
+        throw new Error("Fabricação indisponível: o banco precisa da rotina com baixa de ingredientes.");
       }
-      // Banco publicado sem a 0158: mantém a fabricação legada, sem custo.
-      const resposta = await registrarFabricacaoMultipla({
-        lancamento: itensFabricacao,
-        fabricacao: fabFabricacao,
-        validade: fabValidade,
-        codigoBase: fabCodigo,
-        chaveIdempotencia,
-        fingerprint,
-        observacao: fabObservacao.trim(),
-      });
-      if (resposta.error) throw resposta.error;
-      const dado = resposta.data as { status?: unknown; total_lotes?: unknown } | null;
-      if (dado?.status !== "registrado" || dado.total_lotes !== itensFabricacao.length)
-        throw new Error("O banco não confirmou todos os lotes da fabricação múltipla.");
-    }, `Fabricação registrada (${itensFabricacao.length} lotes).`);
+      throw new Error(comCusto.motivo === "rpc_falhou" ? "O banco não confirmou a fabricação." : comCusto.motivo);
+    });
   }
 
-  async function gravar(executar: () => Promise<void>, mensagem: string) {
+  async function gravar(executar: () => Promise<void>, mensagem?: string) {
     if (operacaoEmCurso.current) return;
     operacaoEmCurso.current = true;
     setSalvando(true);
     setErro("");
     try {
       await executar();
-      toast.success(mensagem);
+      if (mensagem) toast.success(mensagem);
       envio.current = null;
       setJanela(undefined);
       await refetch();

@@ -341,10 +341,19 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT rb.rendimento, rb.perda_pct INTO v_rec
+  SELECT rb.rendimento, rb.perda_pct, rb.status_rendimento INTO v_rec
     FROM public.receitas_base rb WHERE rb.id = p_receita_id;
   IF NOT FOUND OR v_rec.rendimento IS NULL OR v_rec.rendimento <= 0 THEN
     RETURN QUERY SELECT NULL::uuid, NULL::numeric, 'receita_invalida'::text;
+    RETURN;
+  END IF;
+
+  IF v_rec.status_rendimento = 'desconhecido' THEN
+    RETURN QUERY SELECT NULL::uuid, NULL::numeric, 'rendimento_ausente'::text;
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.receita_componentes WHERE receita_id = p_receita_id) THEN
+    RETURN QUERY SELECT NULL::uuid, NULL::numeric, 'receita_sem_componentes'::text;
     RETURN;
   END IF;
 

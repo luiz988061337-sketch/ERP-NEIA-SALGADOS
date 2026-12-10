@@ -119,17 +119,34 @@ try {
     '0158_e02_12_4_fabricacao_custo.sql',
     '0159_e02_12_4_cmv_eventos.sql',
     '0160_e02_12_4_rls_auditoria.sql',
-    '0161_e02_12_4_2_seguranca_integracao.sql'
+    '0161_e02_12_4_2_seguranca_integracao.sql',
+    '0162_e02_12_4_3_edicoes_atomicas.sql'
   )
+  $pacote = [System.Collections.Generic.List[string]]::new()
   foreach ($name in $necessarias) {
     $caminho = Join-Path $repo "drizzle\migrations\$name"
     if (-not (Test-Path -LiteralPath $caminho)) { throw "Migration ausente: $name" }
-    Run-Sql $caminho $true ($name -match '^01(2[9]|4[2-9]|5[0-5])_')
+    if ($name -match '^01(2[9]|4[2-9]|5[0-5])_') {
+      Run-Sql $caminho $true $true
+      continue
+    }
+    $sql = [IO.File]::ReadAllText($caminho)
+    $inicio = [regex]::Matches($sql, '(?m)^BEGIN;\r?$')
+    $fim = [regex]::Matches($sql, '(?m)^COMMIT;\r?$')
+    if ($inicio.Count -ne 1 -or $fim.Count -ne 1 -or $inicio[0].Index -ge $fim[0].Index) {
+      throw "Delimitadores inesperados na migration $name"
+    }
+    $pacote.Add("-- $name")
+    $pacote.Add($sql.Substring($inicio[0].Index + $inicio[0].Length, $fim[0].Index - $inicio[0].Index - $inicio[0].Length))
   }
+
+  $arquivoPacote = Join-Path $work '0156-0162-local.sql'
+  [IO.File]::WriteAllLines($arquivoPacote, $pacote)
+  Run-Sql $arquivoPacote $true $true
 
   Run-Sql (Join-Path $PSScriptRoot 'e02-12-4-persistencia.test.sql')
   Run-Sql (Join-Path $PSScriptRoot 'e02-12-4-2-integracao.test.sql')
-  Write-Host "E02.12.4.1/.2 ensaiadas em PostgreSQL 17 local. Evidência: $log"
+  Write-Host "E02.12.4: cadeia 0156–0162 ensaiada em uma transação no PostgreSQL 17 local. Evidência: $log"
 } finally {
   $env:PGPASSWORD = $senhaAnterior
   if ($server) {

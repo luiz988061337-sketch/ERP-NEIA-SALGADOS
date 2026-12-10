@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,7 @@ function totalCompra(compra: Compra) {
 
 /** Aba Compras: pedido de compra (rascunho→enviada→recebida) + recebimento parcial/total. */
 export function ComprasAdmin() {
+  const tentativa = useRef(new Map<string, string>());
   const queryClient = useQueryClient();
   const [focoId, setFocoId] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
@@ -193,12 +194,15 @@ export function ComprasAdmin() {
     }
     // E02.12.4.2: recebimento com custo histórico por lote (0157). A chave
     // evita lote duplicado quando a mesma confirmação é reenviada.
+    const operacao = JSON.stringify([itemId, qtd, unidade, validade, fator, desconto, despesas, documento, custoConfirmado]);
+    const chaveIdempotencia = tentativa.current.get(operacao) ?? crypto.randomUUID();
+    tentativa.current.set(operacao, chaveIdempotencia);
     const resultado = await receberCompraDetalhada({
       itemId,
       quantidade: qtd,
       unidade,
       validade,
-      chaveIdempotencia: crypto.randomUUID(),
+      chaveIdempotencia,
       fatorConversao: fator > 0 ? fator : null,
       desconto,
       despesas,
@@ -207,30 +211,17 @@ export function ComprasAdmin() {
     });
     if (!resultado.ok) {
       if (ehRpcAusente(resultado.detalhe)) {
-        // Banco publicado ainda sem a 0157: usa o recebimento legado e avisa.
-        const { error } = await supabase.rpc("receber_compra_item", {
-          p_item_id: itemId,
-          p_qtd: qtd,
-          p_unidade: unidade,
-          p_validade: validade,
-        });
-        if (error) {
-          const mensagem = String((error as { message?: string }).message ?? "");
-          toast.error(/insuficiente|invalida|cancelada|nao_encontrado/i.test(mensagem) ? mensagem : "Falha no recebimento.");
-          return;
-        }
-        toast.warning("Recebimento gravado pelo fluxo legado: custo por lote ainda indisponível neste banco.");
-        form.reset();
-        refresh();
+        toast.error("Recebimento indisponível: o banco precisa da rotina com custo por lote.");
         return;
       }
       toast.error(/conversao_nao_comprovada|acima_do_pedido|cancelada|totalizada/i.test(resultado.motivo)
         ? resultado.motivo
-        : "Falha no recebimento. Nada foi gravado.");
+        : "O banco não confirmou o recebimento. Confira o item antes de tentar novamente.");
       return;
     }
     const { valor } = resultado;
     toast.success(`Lote ${valor.loteId.slice(0, 8)} gravado — ${valor.quantidadeBase} na unidade base, custo ${valor.custoStatus}.`);
+    tentativa.current.delete(operacao);
     form.reset();
     refresh();
   }

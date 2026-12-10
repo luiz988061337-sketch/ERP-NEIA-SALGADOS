@@ -350,6 +350,17 @@ COMMENT ON FUNCTION public.registrar_evento_cmv(uuid, text, text, numeric, numer
 -- 'entregue' e existe entrega (entregue_em) ou retirada (retirado_em).
 -- O custo vem do lote fabricado (0158) atribuído à reserva; sem atribuição o
 -- status é 'parcial'/'desconhecido' — nunca zero confirmado.
+-- Contrato de leitura para o reconhecimento manual e o futuro consumidor
+-- das confirmações de entrega e retirada. Esta função não grava eventos.
+CREATE FUNCTION public.cmv_pedido_efetivado(
+  p_status text, p_entregue_em timestamptz, p_retirado_em timestamptz
+) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+  SELECT p_status IS NOT DISTINCT FROM 'entregue'
+     AND (p_entregue_em IS NOT NULL OR p_retirado_em IS NOT NULL)
+$$;
+REVOKE ALL ON FUNCTION public.cmv_pedido_efetivado(text, timestamptz, timestamptz)
+  FROM PUBLIC, anon, authenticated, service_role;
 CREATE OR REPLACE FUNCTION public.reconhecer_cmv_pedido(
   p_pedido_id uuid,
   p_chave text,
@@ -411,8 +422,7 @@ BEGIN
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'pedido_inexistente');
   END IF;
-  IF v_pedido.status <> 'entregue'
-     OR (v_pedido.entregue_em IS NULL AND v_pedido.retirado_em IS NULL) THEN
+  IF NOT public.cmv_pedido_efetivado(v_pedido.status::text, v_pedido.entregue_em, v_pedido.retirado_em) THEN
     RETURN jsonb_build_object(
       'status', 'venda_nao_efetivada',
       'motivo', 'CMV só é reconhecido após entrega/retirada efetiva do cliente'

@@ -355,8 +355,8 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
       body[k] = Number(f.get(k) ?? 0) || 0;
     }
     body["volume_mensal_estimado"] = Number(f.get("volume_mensal_estimado") ?? 0) || 1;
-    const { error } = await supabase.from("precificacao_config").update({ ...body, updated_at: new Date().toISOString() }).eq("id", true);
-    if (error) {
+    const { data, error } = await supabase.from("precificacao_config").update({ ...body, updated_at: new Date().toISOString() }).eq("id", true).select("id").single();
+    if (error || !data) {
       toast.error("Falha ao salvar. Rode a migration 0076.");
       return;
     }
@@ -368,18 +368,17 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
   async function aplicarPreco(l: (typeof linhas)[number]) {
     if (l.sugerido == null) return;
     if (!window.confirm(`Aplicar R$ ${l.sugerido.toFixed(2)} em ${l.p.nome}? (atual R$ ${l.precoAtual.toFixed(2)})`)) return;
-    const { error: e1 } = await supabase.from("produtos").update({ preco: l.sugerido }).eq("id", l.p.id);
-    if (e1) {
-      toast.error("Falha ao aplicar preço.");
+    const { data, error } = await supabase.rpc("aplicar_preco_com_historico", {
+      p_produto_id: l.p.id,
+      p_preco_anterior: l.precoAtual,
+      p_preco_novo: l.sugerido,
+      p_motivo: `aplicar sugerido (margem ${l.margemCfg}%, canal ${canal})`,
+    });
+    if (error || !data) {
+      toast.error("Alteração de preço não confirmada. Atualize os dados antes de tentar novamente.");
+      refresh();
       return;
     }
-    await supabase.from("preco_historico").insert({
-      produto_id: l.p.id,
-      preco_antigo: l.precoAtual,
-      preco_novo: l.sugerido,
-      motivo: `aplicar sugerido (margem ${l.margemCfg}%, canal ${canal})`,
-    });
-    void logAdmin("preco_aplicado", `${l.p.nome}: ${l.precoAtual} → ${l.sugerido}`);
     toast.success(modoDemo ? "Preço simulado apenas na demonstração (dados fictícios)." : "Preço aplicado e registrado no histórico.");
     refresh();
   }

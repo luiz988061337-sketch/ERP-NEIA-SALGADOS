@@ -9,7 +9,7 @@ import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
 import { consumoPorInsumo, custoInformado } from "@/lib/insumos";
 import { calcularItemFicha, resumirFicha, rotuloSituacaoFicha } from "@/lib/fichas";
-import { ehRpcAusente, necessidadesFicha, registrarVersaoFicha } from "@/lib/persistencia-e02-12-4";
+import { necessidadesFicha } from "@/lib/persistencia-e02-12-4";
 import { ReceitasBaseAdmin } from "@/components/admin/estoque/receitas-base-admin";
 
 const UNIDADES = ["g", "kg", "ml", "l", "un"] as const;
@@ -123,25 +123,18 @@ export function FichasAdmin() {
     queryClient.invalidateQueries({ queryKey: ["estoque-receitas-componentes"] });
   }
 
-  /**
-   * E02.12.4.2: registra a versão atual da ficha antes de qualquer alteração.
-   * A versão anterior nunca é reescrita; sem o banco preparado, a alteração
-   * segue com aviso explícito (nada é fingido como gravado).
-   */
-  async function versionar(motivo: string): Promise<boolean> {
-    if (!ficha?.id) return true;
-    const resultado = await registrarVersaoFicha(ficha.id, motivo);
-    if (!resultado.ok) {
-      if (ehRpcAusente(resultado.detalhe)) {
-        toast.warning("Versão da ficha não registrada: este banco ainda não tem a rotina de versionamento.");
-        return true;
-      }
-      toast.error("Não foi possível registrar a versão anterior da ficha. Nada foi alterado.");
+  async function editarFicha(acao: string, dados: object, motivo: string) {
+    if (!ficha?.id) return false;
+    const { data, error } = await supabase.rpc("editar_ficha_versionada", {
+      p_ficha_id: ficha.id, p_versao: ficha.versao_atual, p_acao: acao, p_dados: dados, p_motivo: motivo,
+    });
+    if (error || !data) {
+      toast.error("Alteração da ficha não confirmada. Recarregue a ficha antes de tentar novamente.");
+      refresh();
       return false;
     }
     return true;
   }
-
   async function garantirFicha(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!produtoId) return;
@@ -161,14 +154,14 @@ export function FichasAdmin() {
       origem_consumo: String(f.get("origem_consumo") ?? "por_pedido"),
       updated_at: new Date().toISOString(),
     };
-    // Ficha existente: a versão anterior é congelada antes da alteração.
-    if (ficha?.id && !(await versionar("alteração de parâmetros da ficha"))) return;
-    const { error } = ficha?.id
-      ? await supabase.from("fichas_tecnicas").update(body).eq("id", ficha.id)
-      : await supabase.from("fichas_tecnicas").insert(body);
-    if (error) {
-      toast.error(`Falha ao salvar ficha: ${error.message}`);
-      return;
+    if (ficha?.id) {
+      if (!(await editarFicha("parametros", body, "alteração de parâmetros da ficha"))) return;
+    } else {
+      const { data, error } = await supabase.from("fichas_tecnicas").insert(body).select("id").single();
+      if (error || !data?.id) {
+        toast.error("Criação da ficha não confirmada.");
+        return;
+      }
     }
     void logAdmin("ficha_salva", produtoId.slice(0, 8));
     toast.success("Ficha salva.");
@@ -193,24 +186,14 @@ export function FichasAdmin() {
       toast.error("Este insumo já está na ficha. Edite a quantidade no cadastro existente.");
       return;
     }
-    if (!(await versionar("adição de insumo na ficha"))) return;
-    const { error } = await supabase.from("ficha_itens").insert({ ficha_id: ficha.id, insumo_id, quantidade, unidade });
-    if (error) {
-      toast.error(`Falha ao adicionar: ${error.message}`);
-      return;
-    }
+    if (!(await editarFicha("adicionar_insumo", { insumo_id, quantidade, unidade }, "adição de insumo"))) return;
     (e.target as HTMLFormElement).reset();
     refresh();
   }
 
   async function removerItem(id: string) {
     if (!window.confirm("Remover este insumo da ficha?")) return;
-    if (!(await versionar("remoção de insumo da ficha"))) return;
-    const { error } = await supabase.from("ficha_itens").delete().eq("id", id);
-    if (error) {
-      toast.error(`Falha ao remover: ${error.message}`);
-      return;
-    }
+    if (!(await editarFicha("remover_insumo", { id }, "remoção de insumo"))) return;
     refresh();
   }
 
@@ -549,7 +532,7 @@ export function FichasAdmin() {
                 )}
               </section>
 
-              <ReceitasBaseAdmin ficha={ficha ? { id: String(ficha.id), produto_id: String(ficha.produto_id) } : null} />
+              <ReceitasBaseAdmin ficha={ficha ? { id: String(ficha.id), produto_id: String(ficha.produto_id), versao_atual: Number(ficha.versao_atual) } : null} />
             </>
           )}
         </>

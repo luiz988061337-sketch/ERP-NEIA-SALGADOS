@@ -150,7 +150,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_uid uuid := COALESCE(p_usuario, auth.uid());
+  v_uid uuid := auth.uid();
   v_ins public.insumos;
   v_disponivel numeric;
   v_falta numeric;
@@ -171,12 +171,16 @@ DECLARE
   v_resp jsonb;
   v_lotes_sem_custo text[] := ARRAY[]::text[];
 BEGIN
-  IF v_uid IS NOT NULL
-     AND NOT ((auth.jwt() ->> 'role') = 'service_role'
+  IF NOT COALESCE((auth.jwt() ->> 'role') = 'service_role'
+       OR (v_uid IS NULL AND current_setting('role', true) = 'none'
+           AND pg_catalog.pg_has_role(session_user, 'postgres', 'USAGE'))
        OR public.has_role(v_uid, 'admin')
        OR public.has_role(v_uid, 'financeiro')
-       OR public.has_role(v_uid, 'producao')) THEN
+       OR public.has_role(v_uid, 'producao'), false) THEN
     RAISE EXCEPTION 'sem_permissao_consumo_insumo';
+  END IF;
+  IF p_usuario IS NOT NULL AND p_usuario IS DISTINCT FROM v_uid THEN
+    RAISE EXCEPTION 'usuario_consumo_divergente';
   END IF;
   IF p_insumo_id IS NULL OR p_quantidade IS NULL OR p_quantidade <= 0 THEN
     RAISE EXCEPTION 'quantidade_invalida';
@@ -187,6 +191,7 @@ BEGIN
 
   -- Idempotência: mesma chave devolve o resultado já gravado.
   IF p_chave_idempotencia IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('neia:insumo:' || p_chave_idempotencia::text, 0));
     SELECT id INTO v_existente FROM public.insumo_movimentacoes
      WHERE chave_idempotencia = p_chave_idempotencia;
     IF FOUND THEN
@@ -360,15 +365,17 @@ DECLARE
   v_lote_id uuid;
   v_existente record;
 BEGIN
-  IF v_uid IS NOT NULL
-     AND NOT ((auth.jwt() ->> 'role') = 'service_role'
+  IF NOT COALESCE((auth.jwt() ->> 'role') = 'service_role'
+       OR (v_uid IS NULL AND current_setting('role', true) = 'none'
+           AND pg_catalog.pg_has_role(session_user, 'postgres', 'USAGE'))
        OR public.has_role(v_uid, 'admin')
-       OR public.has_role(v_uid, 'financeiro')) THEN
+       OR public.has_role(v_uid, 'financeiro'), false) THEN
     RAISE EXCEPTION 'sem_permissao_recebimento';
   END IF;
 
   -- Replay idempotente: devolve o lote já gravado, sem nova conta/estoque.
   IF p_chave_idempotencia IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('neia:insumo:' || p_chave_idempotencia::text, 0));
     SELECT * INTO v_existente FROM public.insumo_lotes
      WHERE chave_idempotencia = p_chave_idempotencia;
     IF FOUND THEN

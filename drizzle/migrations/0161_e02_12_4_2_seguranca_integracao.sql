@@ -114,55 +114,6 @@ $$;
 -- =============================================
 -- 3. Consumo do pedido: implementação única
 -- =============================================
--- Guardas NULL-safe nas rotinas de escrita da 0157.
--- `NOT ((auth.jwt() ->> 'role') = 'service_role' OR ...)` devolve NULL quando o
--- JWT não traz a claim `role`: nesse caso `NOT (NULL)` é NULL e a guarda
--- inteira deixaria de bloquear. COALESCE fecha a condição.
-DO $guardas$
-DECLARE
-  v_regra record;
-  v_def text;
-  v_src text;
-BEGIN
-  FOR v_regra IN
-    SELECT * FROM (VALUES
-      ('public.consumir_insumo_fefo(uuid, numeric, text, uuid, uuid, uuid, text)',
-       'AND NOT ((auth.jwt() ->> ''role'') = ''service_role''',
-       'AND NOT COALESCE((auth.jwt() ->> ''role'') = ''service_role''',
-       'OR public.has_role(v_uid, ''producao'')) THEN',
-       'OR public.has_role(v_uid, ''producao''), false) THEN'),
-      ('public.receber_compra_item_detalhado(uuid, numeric, text, date, uuid, numeric, numeric, numeric, text, boolean)',
-       'AND NOT ((auth.jwt() ->> ''role'') = ''service_role''',
-       'AND NOT COALESCE((auth.jwt() ->> ''role'') = ''service_role''',
-       'OR public.has_role(v_uid, ''financeiro'')) THEN',
-       'OR public.has_role(v_uid, ''financeiro''), false) THEN')
-    ) AS r(sig, alvo_a, troca_a, alvo_b, troca_b)
-  LOOP
-    IF to_regprocedure(v_regra.sig) IS NULL THEN
-      RAISE NOTICE '0161: % ausente; guarda não corrigida', v_regra.sig;
-      CONTINUE;
-    END IF;
-
-    SELECT pg_get_functiondef(p.oid), p.prosrc INTO v_def, v_src
-      FROM pg_proc p WHERE p.oid = to_regprocedure(v_regra.sig);
-
-    IF position(v_regra.alvo_a in v_src) = 0 THEN
-      IF position(v_regra.troca_a in v_src) > 0 THEN
-        CONTINUE; -- já corrigida (replay da 0161)
-      END IF;
-      RAISE EXCEPTION 'guarda divergente (trecho A): %', v_regra.sig;
-    END IF;
-    IF position(v_regra.alvo_b in v_src) = 0 THEN
-      RAISE EXCEPTION 'guarda divergente (trecho B): %', v_regra.sig;
-    END IF;
-
-    v_def := replace(v_def, v_regra.alvo_a, v_regra.troca_a);
-    v_def := replace(v_def, v_regra.alvo_b, v_regra.troca_b);
-    EXECUTE v_def;
-  END LOOP;
-END;
-$guardas$;
-
 -- O banco publicado tem dois contratos de entrada para o mesmo corpo:
 --   * public.consumir_insumos_pedido(uuid) — RPC pública (lote 06);
 --   * neia_operacao.consumir_insumos_pedido_interno(uuid) — worker privado,
@@ -178,20 +129,20 @@ SET search_path = pg_catalog, public
 AS $$
 DECLARE
   v_nec record;
+  v_necessidades jsonb;
+  v_status_invalido text;
   v_n integer := 0;
 BEGIN
-  -- Autorização interna: RLS das tabelas não basta dentro de DEFINER.
-  -- Mesmo conjunto do contrato publicado (0083/lote 06): admin, financeiro,
-  -- produção ou service_role. O gatilho continua exigindo papel.
-  -- COALESCE fecha a condição: sem a claim `role` no JWT a comparação devolve
-  -- NULL e `NOT (NULL)` deixaria a guarda passar.
-  IF NOT COALESCE((auth.jwt() ->> 'role') = 'service_role'
-      OR public.has_role(auth.uid(),'admin')
-      OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'producao'), false) THEN
-    RAISE EXCEPTION 'sem_permissao_consumo';
+  -- Preserva o contrato de autorização do lote 06.
+  IF ((current_setting('role', true) = 'none'
+       AND pg_catalog.pg_has_role(session_user, 'postgres', 'USAGE'))
+      OR (auth.uid() IS NOT NULL AND (
+        public.has_role(auth.uid(), 'admin'::public.app_role)
+        OR public.has_role(auth.uid(), 'financeiro'::public.app_role)
+        OR public.has_role(auth.uid(), 'producao'::public.app_role)
+      ))) IS NOT TRUE THEN
+    RAISE EXCEPTION 'lote06_consumo_nao_autorizado' USING ERRCODE = '42501';
   END IF;
-
   IF p_pedido_id IS NULL THEN
     RAISE EXCEPTION 'pedido_invalido';
   END IF;
@@ -204,39 +155,38 @@ BEGIN
     RETURN 'ja consumido';
   END IF;
 
-  -- Necessidades do pedido inteiro: expande sub-receitas e consolida o mesmo
-  -- insumo em uma única baixa FEFO.
-  FOR v_nec IN
-    WITH itens AS (
-      SELECT ft.id AS ficha_id, pi.quantidade
-        FROM public.pedido_itens pi
-        JOIN public.fichas_tecnicas ft ON ft.produto_id = pi.produto_id
-       WHERE pi.pedido_id = p_pedido_id
-         AND pi.produto_id IS NOT NULL
-         AND COALESCE(ft.origem_consumo,'por_pedido') NOT IN ('por_fabricacao','nao_aplicavel')
-    ), necessidades AS (
-      SELECT fn.insumo_id, fn.quantidade_base, fn.status
-        FROM itens i
-        CROSS JOIN LATERAL public.ficha_necessidades(i.ficha_id, i.quantidade) fn
-       WHERE fn.insumo_id IS NOT NULL
-         -- 0150: embalagem cadastrada sai do consumo automático da ficha
-         -- (a baixa da embalagem é explícita, no fluxo de embalagens).
-         AND NOT EXISTS (SELECT 1 FROM public.comercial_embalagens ce
-                          WHERE ce.insumo_id = fn.insumo_id)
-    )
-    SELECT insumo_id,
-           sum(quantidade_base) AS quantidade_base,
-           bool_or(status IS DISTINCT FROM 'ok') AS incompleto,
-           min(insumo_id::text) AS insumo_ref
-      FROM necessidades
-     GROUP BY insumo_id
-  LOOP
-    IF v_nec.incompleto OR v_nec.quantidade_base IS NULL OR v_nec.quantidade_base <= 0 THEN
-      RAISE EXCEPTION
-        'ficha_incompleta: pedido % precisa do insumo % com unidade/rendimento confirmado',
-        p_pedido_id, v_nec.insumo_ref;
-    END IF;
+  -- Captura uma única projeção física antes de validar e consolidar a baixa.
+  SELECT COALESCE(jsonb_agg(to_jsonb(fn)), '[]'::jsonb)
+    INTO v_necessidades
+    FROM public.pedido_itens pi
+    JOIN public.fichas_tecnicas ft ON ft.produto_id = pi.produto_id
+    CROSS JOIN LATERAL public.ficha_necessidades(ft.id, pi.quantidade) fn
+   WHERE pi.pedido_id = p_pedido_id
+     AND ft.origem_consumo NOT IN ('por_fabricacao', 'nao_aplicavel');
 
+  SELECT CASE
+      WHEN n.status IS DISTINCT FROM 'ok' THEN COALESCE(n.status, 'status_ausente')
+      WHEN n.insumo_id IS NULL THEN 'insumo_sem_identidade'
+      ELSE 'quantidade_fisica_invalida'
+    END INTO v_status_invalido
+    FROM jsonb_to_recordset(v_necessidades)
+      AS n(insumo_id uuid, quantidade_base numeric, status text)
+   WHERE n.status IS DISTINCT FROM 'ok' OR n.insumo_id IS NULL
+      OR n.quantidade_base IS NULL OR n.quantidade_base <= 0
+   LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'ficha_incompleta: pedido % (%).', p_pedido_id, v_status_invalido;
+  END IF;
+
+  FOR v_nec IN
+    SELECT n.insumo_id, sum(n.quantidade_base) AS quantidade_base
+      FROM jsonb_to_recordset(v_necessidades)
+        AS n(insumo_id uuid, quantidade_base numeric)
+     WHERE NOT EXISTS (SELECT 1 FROM public.comercial_embalagens ce
+                        WHERE ce.insumo_id = n.insumo_id)
+     GROUP BY n.insumo_id
+     ORDER BY n.insumo_id
+  LOOP
     PERFORM public.consumir_insumo_fefo(
       v_nec.insumo_id, v_nec.quantidade_base, p_pedido_id::text, auth.uid(), NULL, NULL, 'consumo'
     );
@@ -319,11 +269,6 @@ COMMIT;
 
 -- ============================================================================
 -- REVERSÃO
--- 1. Reexecutar 0160 (restaura os guards com a GUC independente).
--- 2. Reexecutar 0157 (restaura consumir_insumos_pedido por ficha_itens).
--- 3. Reexecutar 0156 (restaura receita_componentes_guard sem advisory lock).
--- 4. Reexecutar 0083 (restaura o corpo público anterior) e, no banco
---    publicado, restaurar o worker privado a partir do backup da janela.
--- 5. DROP FUNCTION public.consumir_insumos_pedido_impl(uuid).
--- Nenhum dado é alterado por esta migration.
+-- Preservar as guardas, ACLs e os registros históricos. Se necessário,
+-- preparar uma correção incremental ensaiada contra o snapshot da janela.
 -- ============================================================================

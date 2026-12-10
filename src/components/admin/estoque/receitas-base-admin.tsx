@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
-import { ehRpcAusente, registrarVersaoFicha } from "@/lib/persistencia-e02-12-4";
+import { ehRpcAusente } from "@/lib/persistencia-e02-12-4";
 
 /**
  * E02.12.4.2 — cadastro reutilizável de receitas-base (massas, recheios e
@@ -37,6 +37,7 @@ type Receita = {
   status_rendimento: string;
   perda_pct: number;
   ativo: boolean;
+  versao_atual: number;
 };
 
 type Componente = {
@@ -58,7 +59,7 @@ function rotuloStatus(status: string): string {
 export function ReceitasBaseAdmin({
   ficha,
 }: {
-  ficha?: { id: string; produto_id: string } | null;
+  ficha?: { id: string; produto_id: string; versao_atual: number } | null;
 }) {
   const queryClient = useQueryClient();
   const [receitaAberta, setReceitaAberta] = useState<string | null>(null);
@@ -116,26 +117,22 @@ export function ReceitasBaseAdmin({
     queryClient.invalidateQueries({ queryKey: ["estoque-ficha-itens"] });
   }
 
-  /** Registra a versão da ficha antes de alterar a composição (auditoria). */
-  async function versionar(motivo: string): Promise<boolean> {
-    if (!ficha?.id) return true;
-    const resultado = await registrarVersaoFicha(ficha.id, motivo);
-    if (!resultado.ok) {
-      if (ehRpcAusente(resultado.detalhe)) {
-        toast.warning(
-          "Versão da ficha não registrada: este banco ainda não tem a rotina de versionamento.",
-        );
-        return true;
-      }
-      toast.error("Não foi possível registrar a versão anterior da ficha. Nada foi alterado.");
+  async function editarFicha(acao: string, dados: object, motivo: string) {
+    if (!ficha?.id) return false;
+    const { data, error } = await supabase.rpc("editar_ficha_versionada", {
+      p_ficha_id: ficha.id, p_versao: ficha.versao_atual, p_acao: acao, p_dados: dados, p_motivo: motivo,
+    });
+    if (error || !data) {
+      toast.error("Alteração da ficha não confirmada. Recarregue a ficha antes de tentar novamente.");
+      refresh();
       return false;
     }
     return true;
   }
-
   async function criarReceita(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const nome = String(f.get("nome") ?? "").trim();
     const rendimento = Number(f.get("rendimento") ?? 0);
     if (nome.length < 2) {
@@ -146,7 +143,7 @@ export function ReceitasBaseAdmin({
       toast.error("Informe o rendimento (maior que zero). O valor 1 não confirma rendimento real.");
       return;
     }
-    const { error } = await supabase.from("receitas_base").insert({
+    const { data, error } = await supabase.from("receitas_base").insert({
       nome,
       tipo: String(f.get("tipo") ?? "massa"),
       rendimento,
@@ -154,20 +151,21 @@ export function ReceitasBaseAdmin({
       status_rendimento: String(f.get("status_rendimento") ?? "desconhecido"),
       perda_pct: Number(f.get("perda_pct") ?? 0) || 0,
       observacao: String(f.get("observacao") ?? ""),
-    });
-    if (error) {
-      toast.error(`Falha ao criar a receita-base: ${error.message}`);
+    }).select("id").single();
+    if (error || !data?.id) {
+      toast.error(`Falha ao criar a receita-base: ${error?.message ?? "gravação não confirmada"}`);
       return;
     }
     void logAdmin("receita_base_criada", nome);
     toast.success("Receita-base criada. Adicione os componentes.");
-    e.currentTarget.reset();
+    form.reset();
     refresh();
   }
 
   async function adicionarComponente(e: React.FormEvent<HTMLFormElement>, receitaId: string) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const tipo = String(f.get("tipo_componente") ?? "insumo");
     const quantidade = Number(f.get("quantidade") ?? 0);
     const unidade = String(f.get("unidade") ?? "g");
@@ -197,25 +195,34 @@ export function ReceitasBaseAdmin({
       toast.error("Escolha o insumo ou a sub-receita do componente.");
       return;
     }
-    const { error } = await supabase.from("receita_componentes").insert(corpo);
-    if (error) {
+    const receita = receitasQuery.data?.find((item) => item.id === receitaId);
+    if (!receita) return;
+    const { data, error } = await supabase.rpc("editar_componente_receita_versionada", {
+      p_receita_id: receita.id, p_versao: receita.versao_atual, p_acao: "adicionar", p_dados: corpo,
+    });
+    if (error || !data) {
       toast.error(
-        /ciclo/i.test(error.message)
+        /ciclo/i.test(error?.message ?? "")
           ? "O banco recusou: essa receita criaria um ciclo de dependência."
-          : `Falha ao adicionar componente: ${error.message}`,
+          : `Falha ao adicionar componente: ${error?.message ?? "gravação não confirmada"}`,
       );
       return;
     }
     toast.success("Componente adicionado.");
-    e.currentTarget.reset();
+    form.reset();
     refresh();
   }
 
-  async function removerComponente(id: string) {
+  async function removerComponente(id: string, receitaId: string) {
     if (!window.confirm("Remover este componente da receita-base?")) return;
-    const { error } = await supabase.from("receita_componentes").delete().eq("id", id);
-    if (error) {
-      toast.error(`Falha ao remover: ${error.message}`);
+    const receita = receitasQuery.data?.find((item) => item.id === receitaId);
+    if (!receita) return;
+    const { data, error } = await supabase.rpc("editar_componente_receita_versionada", {
+      p_receita_id: receita.id, p_versao: receita.versao_atual, p_acao: "remover", p_dados: { id },
+    });
+    if (error || !data) {
+      refresh();
+      toast.error(`Falha ao remover: ${error?.message ?? "gravação não confirmada"}`);
       return;
     }
     toast.success("Componente removido.");
@@ -228,7 +235,8 @@ export function ReceitasBaseAdmin({
       toast.error("Salve a ficha do produto antes de vincular uma receita-base.");
       return;
     }
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const receitaId = String(f.get("receita_id") ?? "");
     const quantidade = Number(f.get("quantidade") ?? 0);
     const unidade = String(f.get("unidade") ?? "g");
@@ -236,33 +244,15 @@ export function ReceitasBaseAdmin({
       toast.error("Escolha a receita-base e a quantidade por unidade.");
       return;
     }
-    if (!(await versionar("vínculo de receita-base na ficha"))) return;
-    const { error } = await supabase.from("ficha_componentes").insert({
-      ficha_id: ficha.id,
-      tipo_componente: "receita",
-      insumo_id: null,
-      receita_id: receitaId,
-      quantidade,
-      unidade,
-      origem: "manual",
-    });
-    if (error) {
-      toast.error(`Falha ao vincular: ${error.message}`);
-      return;
-    }
+    if (!(await editarFicha("vincular_receita", { receita_id: receitaId, quantidade, unidade }, "vínculo de receita-base"))) return;
     toast.success("Receita-base vinculada à ficha. O consumo proporcional passa a valer.");
-    e.currentTarget.reset();
+    form.reset();
     refresh();
   }
 
   async function removerComponenteFicha(id: string) {
     if (!window.confirm("Remover este componente da ficha?")) return;
-    if (!(await versionar("remoção de componente da ficha"))) return;
-    const { error } = await supabase.from("ficha_componentes").delete().eq("id", id);
-    if (error) {
-      toast.error(`Falha ao remover: ${error.message}`);
-      return;
-    }
+    if (!(await editarFicha("remover_componente", { id }, "remoção de componente da ficha"))) return;
     toast.success("Componente removido da ficha.");
     refresh();
   }
@@ -408,7 +398,7 @@ export function ReceitasBaseAdmin({
                             type="button"
                             size="sm"
                             variant="ghost"
-                            onClick={() => void removerComponente(componente.id)}
+                            onClick={() => void removerComponente(componente.id, componente.receita_id)}
                           >
                             <Trash2 size={14} aria-hidden /> Remover
                           </Button>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Layers, Package, Plus, ShoppingCart } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -67,6 +67,7 @@ function CustoMedio({ valor, unidade }: { valor: unknown; unidade: string }) {
 
 /** Aba Insumos: cadastro, lotes FEFO, perda/ajuste, inventário, movimentações, sugestão de compra. */
 export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = {}) {
+  const tentativa = useRef(new Map<string, string>());
   const queryClient = useQueryClient();
   const [busca, setBusca] = useState("");
   const [foco, setFoco] = useState<any | null>(null);
@@ -287,74 +288,41 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
   async function registrarPerda(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!foco) return;
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const qtdBase = converterUnidade(Number(f.get("qtd") ?? 0), String(f.get("unidade") ?? foco.unidade_base), foco.unidade_base);
     if (qtdBase == null || qtdBase <= 0) {
       toast.error("Quantidade/unidade inválida.");
       return;
     }
-    if (qtdBase > Number(foco.estoque_atual ?? 0)) {
-      toast.error(`Perda maior que o estoque (${foco.estoque_atual} ${foco.unidade_base}).`);
-      return;
-    }
     const motivo = String(f.get("motivo") ?? "").trim();
     // E02.12.4.2: perda pela rotina única de baixa (FEFO), que baixa o lote,
     // guarda o custo histórico da perda e mantém o rastro em insumo_consumo_lote.
+    const operacao = JSON.stringify([foco.id, qtdBase, motivo]);
+    const chaveIdempotencia = tentativa.current.get(operacao) ?? crypto.randomUUID();
+    tentativa.current.set(operacao, chaveIdempotencia);
     const resultado = await consumirInsumoFefo({
       insumoId: foco.id,
       quantidade: qtdBase,
       referencia: motivo || "perda registrada na produção",
-      chaveIdempotencia: crypto.randomUUID(),
+      chaveIdempotencia,
       tipo: "perda",
     });
     if (resultado.ok) {
+      tentativa.current.delete(operacao);
       void logAdmin("insumo_perda", `${foco.nome} -${qtdBase}${foco.unidade_base}`);
       toast.success(
         `Perda registrada${resultado.valor.custoTotal != null ? ` — custo ${resultado.valor.custoTotal.toFixed(2)} (${resultado.valor.custoStatus})` : " — custo desconhecido"}.`,
       );
-      (e.target as HTMLFormElement).reset();
+      form.reset();
       refresh();
       return;
     }
-    if (!ehRpcAusente(resultado.detalhe)) {
-      toast.error(
-        /estoque_insumo_insuficiente/i.test(resultado.motivo)
-          ? "Perda maior que o estoque disponível em lotes."
-          : "O banco recusou a perda. Nada foi gravado.",
-      );
-      return;
-    }
-    // Banco publicado sem a 0157: mantém o fluxo legado de perda.
-    const antes = Number(foco.estoque_atual);
-    const depois = antes - qtdBase;
-    const { data: atualizado, error: e1 } = await supabase
-      .from("insumos")
-      .update({ estoque_atual: depois, updated_at: new Date().toISOString() })
-      .eq("id", foco.id)
-      .eq("estoque_atual", antes)
-      .select("id");
-    if (e1 || !atualizado?.length) {
-      toast.error("Estoque alterado por outra operação. Recarregue e tente novamente.");
-      refresh();
-      return;
-    }
-    const { error: e2 } = await supabase.from("insumo_movimentacoes").insert({
-      insumo_id: foco.id,
-      tipo: "perda",
-      quantidade: qtdBase,
-      saldo_antes: antes,
-      saldo_depois: depois,
-      referencia: motivo || "perda registrada na produção",
-    });
-    if (e2) {
-      toast.error("Estoque baixado, mas o movimento não foi gravado. Confira antes de repetir.");
-      refresh();
-      return;
-    }
-    void logAdmin("insumo_perda", `${foco.nome} -${qtdBase}${foco.unidade_base}`);
-    toast.success("Perda registrada.");
-    (e.target as HTMLFormElement).reset();
-    refresh();
+    toast.error(ehRpcAusente(resultado.detalhe)
+      ? "Registro de perda indisponível: o banco precisa da rotina de baixa por lote."
+      : /estoque_insumo_insuficiente/i.test(resultado.motivo)
+        ? "Perda maior que o estoque disponível em lotes."
+        : "O banco não confirmou a perda. Confira o saldo antes de tentar novamente.");
   }
 
   async function fazerInventario(e: React.FormEvent<HTMLFormElement>) {
