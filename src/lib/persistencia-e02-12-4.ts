@@ -24,6 +24,24 @@ function falha(motivo: string, detalhe?: unknown): ResultadoRpc<never> {
   return { ok: false, motivo, detalhe };
 }
 
+/**
+ * True quando a RPC ainda não existe no banco publicado (a migration da etapa
+ * ainda não foi aplicada). Permite aviso explícito em vez de erro genérico.
+ */
+export function ehRpcAusente(erro: unknown): boolean {
+  if (!erro) return false;
+  const objetoErro = erro as { code?: unknown; message?: unknown };
+  const codigo = typeof objetoErro.code === "string" ? objetoErro.code : "";
+  if (codigo === "PGRST202" || codigo === "42883" || codigo === "42P01") return true;
+  const mensagem =
+    typeof objetoErro.message === "string"
+      ? objetoErro.message
+      : typeof erro === "string"
+        ? erro
+        : "";
+  return /PGRST202|42883|function .* does not exist|nao_encontrada|não encontrada/i.test(mensagem);
+}
+
 function objeto(dado: unknown): Record<string, unknown> | null {
   if (!dado || typeof dado !== "object" || Array.isArray(dado)) return null;
   return dado as Record<string, unknown>;
@@ -296,21 +314,21 @@ export async function consumirInsumoFefo(
 export type ItemFabricacaoCusto = {
   sabor: string;
   quantidade: number;
-  sequencia?: number;
-  validade?: string;
+  sequencia?: number | undefined;
+  validade?: string | undefined;
 };
 
 export type EntradaFabricacaoCusto = {
-  lancamento: readonly ItemFabricacaoCusto[];
+  lancamento: readonly (ItemFabricacaoCusto & { categoria?: string | undefined })[];
   fabricacao: string;
   validade: string;
   codigoBase: string;
   chaveIdempotencia: string;
   fingerprint: string;
-  observacao?: string | null;
-  custoOperacional?: number;
-  custoOperacionalConfirmado?: boolean;
-  criterioRateio?: string | null;
+  observacao?: string | null | undefined;
+  custoOperacional?: number | undefined;
+  custoOperacionalConfirmado?: boolean | undefined;
+  criterioRateio?: string | null | undefined;
 };
 
 export type CustoPorLote = {
@@ -426,7 +444,7 @@ export type ResultadoCmv = {
   perdaId: string | null;
 };
 
-function lerResultadoCmv(dado: unknown): ResultadoRpc<ResultadoCmv> {
+export function lerResultadoCmv(dado: unknown): ResultadoRpc<ResultadoCmv> {
   const valor = objeto(dado);
   const status = texto(valor?.["status"]);
   if (!valor || !status) return falha("resposta_invalida", dado);
@@ -483,7 +501,9 @@ export async function cancelarCmvPedido(
 }
 
 export type ApuradoCmvPeriodo = {
-  cmv: number;
+  /** CMV confirmado do período; `null` quando o apurado não é confiável. */
+  cmv: number | null;
+  /** Soma dos eventos de CMV do período, mesmo quando o status não é `confirmado`. */
   cmvParcial: number;
   perdas: number;
   receita: number;
@@ -501,7 +521,7 @@ export function lerApuradoCmv(dado: unknown): ResultadoRpc<ApuradoCmvPeriodo> {
   return {
     ok: true,
     valor: {
-      cmv: numero(valor["cmv"]) ?? 0,
+      cmv: numero(valor["cmv"]),
       cmvParcial: numero(valor["cmv_parcial"]) ?? 0,
       perdas: numero(valor["perdas"]) ?? 0,
       receita: numero(valor["receita"]) ?? 0,

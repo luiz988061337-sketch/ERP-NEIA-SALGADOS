@@ -51,6 +51,7 @@ import {
   totalContas,
   type LinhaExtratoCaixaSessao,
 } from "@/lib/financeiro";
+import { apurarCmvPeriodo } from "@/lib/persistencia-e02-12-4";
 import { parseCSVExtrato, parseOFX, sugerirVinculo, type LancamentoExtrato } from "@/lib/ofx";
 import {
   analisarColisoesFITID,
@@ -179,6 +180,20 @@ function Financeiro() {
         .select("id, numero, total, subtotal, taxa_entrega, desconto, pagamento_status, status, forma_pagamento, created_at")
         .gte("created_at", fx.ini).lt("created_at", fx.fim)
         .order("created_at", { ascending: false }).order("id").range(inicio, fim).abortSignal(signal));
+    },
+  });
+
+  // E02.12.4.2 — CMV apurado no banco (ledger de eventos, 0159). O Financeiro
+  // continua sendo o único ponto de DRE: o apurado entra em `cmvConsumo`, que
+  // substitui o proxy de compras de insumos (nunca duplica custo).
+  const { data: apuradoCmv, isError: erroCmv, isPending: pendenteCmv } = useQuery({
+    queryKey: ["fin-cmv", mes],
+    enabled: !!autorizado,
+    queryFn: async () => {
+      const fx = faixaCompetencia(mes);
+      const resultado = await apurarCmvPeriodo(fx.ini.slice(0, 10), fx.fim.slice(0, 10));
+      if (!resultado.ok) throw new Error(resultado.motivo);
+      return resultado.valor;
     },
   });
 
@@ -794,8 +809,15 @@ function Financeiro() {
     [contasDre],
   );
   const dre = useMemo(
-    () => montarDRE(pedidosNegocio, contasPagasCompetencia),
-    [pedidosNegocio, contasPagasCompetencia],
+    () =>
+      montarDRE(pedidosNegocio, contasPagasCompetencia, {
+        // Entra na DRE só o CMV confirmado pelo banco. Apurado parcial ou
+        // desconhecido fica fora do resultado (nada de lucro definitivo com
+        // custos incompletos) e é apenas sinalizado no painel de apuração.
+        cmvConsumo:
+          apuradoCmv && apuradoCmv.status === "confirmado" ? apuradoCmv.cmv : null,
+      }),
+    [pedidosNegocio, contasPagasCompetencia, apuradoCmv],
   );
   // Ponto de equilíbrio: custos fixos classificados (+ sem classificação, que
   // não podem virar zero) ÷ margem de contribuição. As compras de insumos
@@ -2104,8 +2126,9 @@ function Financeiro() {
           {idsTeste ? <>
             <Panel title="Ponto de equilíbrio — detalhes" icon={Target}>
               <p className="mb-2 text-xs text-muted-foreground">
-                Estimativa gerencial com a receita líquida do mês, contas pagas na competência e
-                compras de insumos como proxy de custo variável. O CMV real ainda não é apurado.
+                Estimativa gerencial com a receita líquida do mês, contas pagas na competência e CMV apurado
+                no banco quando disponível (ledger de eventos); sem apurado, as compras de insumos seguem como
+                proxy de custo variável, sempre rotulado.
               </p>
               <dl className="fp-metric-list">
                 <div><dt>Despesas operacionais pagas (DRE)</dt><dd>{valorContas(dre.despesas)}</dd></div>
@@ -2116,6 +2139,34 @@ function Financeiro() {
                   <dt>CMV por competência (fichas técnicas)</dt>
                   <dd>{contasDisponiveis ? (dre.cmvApurado ? brl(dre.cmv as number) : "— não apurado") : "—"}</dd>
                 </div>
+                <div>
+                  <dt>Situação do apurado de CMV</dt>
+                  <dd>
+                    {pendenteCmv
+                      ? "carregando…"
+                      : erroCmv
+                        ? "indisponível neste banco"
+                        : apuradoCmv
+                          ? `${apuradoCmv.status}${apuradoCmv.pedidosTesteExcluidos.length ? ` · ${apuradoCmv.pedidosTesteExcluidos.length} pedido(s) de teste fora` : ""}`
+                          : "—"}
+                  </dd>
+                </div>
+                {apuradoCmv && apuradoCmv.status !== "confirmado" && (
+                  <>
+                    <div>
+                      <dt>CMV parcial apurado (não usado no resultado)</dt>
+                      <dd>{brl(apuradoCmv.cmvParcial)}</dd>
+                    </div>
+                    <div>
+                      <dt>Pedidos com CMV no período</dt>
+                      <dd>{String(apuradoCmv.pedidos)}</dd>
+                    </div>
+                    <p className="text-xs text-[#F5A623]">
+                      CMV {apuradoCmv.status}: custos incompletos. O resultado do período não é definitivo até a
+                      conferência das fichas e dos lotes.
+                    </p>
+                  </>
+                )}
                 <div><dt>Compras de insumos / proxy de custo variável</dt><dd>{valorContas(dre.comprasInsumos)}</dd></div>
                 <div><dt>Custo fixo usado no cálculo</dt><dd>{valorContas(custoFixo)}</dd></div>
                 <div><dt>Custo variável usado no cálculo</dt><dd>{valorContas(custoVariavel)}</dd></div>
@@ -2182,11 +2233,19 @@ function Financeiro() {
               <strong>{valorPedidos(dre.liquida)}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
-              <span>(−) Compras de insumos pagas (caixa)</span>
-              <strong>{valorDre(dre.comprasInsumos)}</strong>
+              <span>
+                {dre.cmvApurado
+                  ? `(−) CMV apurado (${apuradoCmv?.status ?? "confirmado"})`
+                  : "(−) Compras de insumos pagas (caixa)"}
+              </span>
+              <strong>{valorDre(dre.cmvApurado ? (dre.cmv ?? 0) : dre.comprasInsumos)}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
-              <span>= Margem após compras de insumos (proxy de CMV)</span>
+              <span>
+                {dre.cmvApurado
+                  ? "= Margem após CMV apurado"
+                  : "= Margem após compras de insumos (proxy de CMV)"}
+              </span>
               <strong>{valorDre(dre.lucroBruto)}</strong>
             </p>
             <p className="flex justify-between rounded-lg bg-muted p-2.5">
@@ -2194,7 +2253,11 @@ function Financeiro() {
               <strong>{valorDre(dre.despesas)}</strong>
             </p>
             <p className="flex justify-between rounded-lg border border-primary/40 bg-primary/5 p-2.5">
-              <span>= Resultado gerencial (caixa para insumos)</span>
+              <span>
+                {dre.cmvApurado
+                  ? "= Resultado gerencial (CMV apurado por competência)"
+                  : "= Resultado gerencial (caixa para insumos)"}
+              </span>
               <strong>
                 {pedidosDisponiveis && contasDisponiveis ? `${brl(dre.resultado)} (${dre.margemPct.toFixed(1)}%)` : "—"}
               </strong>
@@ -2205,9 +2268,9 @@ function Financeiro() {
             </p>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Limitação registrada: o CMV por competência exige o consumo real por ficha técnica e o
-            ledger de consumo (0075/0083) não grava custo unitário. Por isso nenhum CMV é estimado;
-            a margem acima abate as compras de insumos pagas como proxy explícito (regime de caixa).
+            {dre.cmvApurado
+              ? "CMV por competência apurado no banco (ledger de eventos das fichas técnicas, 0159). As compras de insumos pagas não são abatidas de novo: o custo entra uma única vez, pelo consumo."
+              : "Limitação registrada: o CMV por competência exige o consumo real por ficha técnica e o ledger de consumo (0075/0083) não grava custo unitário. Por isso nenhum CMV é estimado; a margem acima abate as compras de insumos pagas como proxy explícito (regime de caixa)."}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             Ponto de equilíbrio:{" "}

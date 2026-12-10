@@ -14,6 +14,7 @@ import {
   Snowflake,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { supabaseLoose } from "@/lib/supabase-loose";
 import { ehModoDemo } from "@/lib/demo-preview";
 import { usePerfil, useRoles, useSession } from "@/lib/session";
 import {
@@ -56,6 +57,7 @@ import {
   registrarFabricacaoMultipla,
   validarDadosFabricacao,
 } from "@/lib/fabricacao-salgados";
+import { ehRpcAusente, registrarFabricacaoComCusto } from "@/lib/persistencia-e02-12-4";
 
 /**
  * A lista oficial organiza o painel. Saldos, lotes e movimentações dos
@@ -367,6 +369,28 @@ export function SalgadosAdmin({
   });
   const selecionado = linhas.find((s) => s.chave === chave);
   const produto = selecionado?.produto;
+  // Custo histórico do lote fabricado (0158). Ausente em bancos sem a etapa:
+  // a tela segue funcionando, apenas sem a coluna de custo.
+  const { data: custosLote } = useQuery({
+    queryKey: ["estoque-custo-lote", produto?.id],
+    enabled: !!produto?.id,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async () => {
+      const { data: custos, error } = await supabaseLoose
+        .from("lote_fabricado_custo")
+        .select("lote_id, custo_unitario, custo_total, status");
+      if (error)
+        return [] as { lote_id: string; custo_unitario: number | null; custo_total: number | null; status: string }[];
+      return (custos ?? []) as {
+        lote_id: string;
+        custo_unitario: number | null;
+        custo_total: number | null;
+        status: string;
+      }[];
+    },
+  });
+  const custoPorLote = new Map((custosLote ?? []).map((custo) => [custo.lote_id, custo]));
   const situacao = selecionado?.situacao;
   const vinculado = !!produto && idsConfirmados.get(chave) === produto.id && !ehModoDemo();
   const lotes = produto?.lotesTodos ?? [];
@@ -532,6 +556,32 @@ export function SalgadosAdmin({
     // alterar qualquer dado cria uma nova intenção de lançamento.
     const chaveIdempotencia = identificarEnvio(fingerprint);
     await gravar(async () => {
+      // E02.12.4.2: fabricação com custo histórico (0158) — mesma transação da
+      // 0148, consumindo insumos por FEFO e gravando o custo do lote.
+      const comCusto = await registrarFabricacaoComCusto({
+        lancamento: itensFabricacao,
+        fabricacao: fabFabricacao,
+        validade: fabValidade,
+        codigoBase: fabCodigo,
+        chaveIdempotencia,
+        fingerprint,
+        observacao: fabObservacao.trim(),
+      });
+      if (comCusto.ok) {
+        const lotes = comCusto.valor.lotes;
+        if (lotes.length !== itensFabricacao.length)
+          throw new Error("O banco não confirmou todos os lotes da fabricação múltipla.");
+        const custoTotal = comCusto.valor.custos.reduce((soma, custo) => soma + (custo.custoTotal ?? 0), 0);
+        const statusCusto = comCusto.valor.custos.some((custo) => custo.status !== "confirmado")
+          ? "com custo incompleto"
+          : "custo confirmado";
+        toast.success(`Fabricação registrada: ${lotes.length} lotes, custo total ${custoTotal.toFixed(2)} (${statusCusto}).`);
+        return;
+      }
+      if (!ehRpcAusente(comCusto.detalhe)) {
+        throw new Error(comCusto.motivo === "rpc_falhou" ? "O banco recusou a fabricação com custo." : comCusto.motivo);
+      }
+      // Banco publicado sem a 0158: mantém a fabricação legada, sem custo.
       const resposta = await registrarFabricacaoMultipla({
         lancamento: itensFabricacao,
         fabricacao: fabFabricacao,
@@ -1330,25 +1380,33 @@ export function SalgadosAdmin({
           </div>
           <DarkTable
             className="est-dialog-tabela"
-            colunas={["Lote", "Saldo", "Validade", "Situação"]}
+            colunas={["Lote", "Saldo", "Validade", "Custo unitário", "Situação"]}
             vazio={!lotes.length ? "Nenhum lote cadastrado para este sabor." : undefined}
           >
-            {lotes.map((l) => (
-              <DarkTableRow key={l.id}>
-                <td>{l.codigo}</td>
-                <td>{l.restante}</td>
-                <td>{formatarData(l.validade)}</td>
-                <td>
-                  {loteVencidoComSaldo(l, hoje)
-                    ? "Vencido"
-                    : alertaValidade(l.validade, hoje) && l.restante > 0
-                      ? "Próximo do vencimento"
-                      : l.restante === 0
-                        ? "Esgotado"
-                        : "Em estoque"}
-                </td>
-              </DarkTableRow>
-            ))}
+            {lotes.map((l) => {
+              const custo = custoPorLote.get(l.id);
+              return (
+                <DarkTableRow key={l.id}>
+                  <td>{l.codigo}</td>
+                  <td>{l.restante}</td>
+                  <td>{formatarData(l.validade)}</td>
+                  <td>
+                    {custo
+                      ? `${custo.custo_unitario != null ? custo.custo_unitario.toFixed(4) : "—"} (${custo.status})`
+                      : "—"}
+                  </td>
+                  <td>
+                    {loteVencidoComSaldo(l, hoje)
+                      ? "Vencido"
+                      : alertaValidade(l.validade, hoje) && l.restante > 0
+                        ? "Próximo do vencimento"
+                        : l.restante === 0
+                          ? "Esgotado"
+                          : "Em estoque"}
+                  </td>
+                </DarkTableRow>
+              );
+            })}
           </DarkTable>
           {reservas.length > 0 && (
             <details>

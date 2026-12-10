@@ -11,6 +11,7 @@ import { logAdmin } from "@/lib/operacao";
 import { downloadCSV } from "@/lib/export";
 import { DarkTable, DarkTableRow, MetricCard, PremiumPageHeader, PremiumSection, StatusBadge, type BadgeTom } from "@/components/admin/erp-ui";
 import { alertaEstoque } from "@/lib/lotes";
+import { consumirInsumoFefo, ehRpcAusente } from "@/lib/persistencia-e02-12-4";
 import { converterUnidade, custoInformado, normalizarNome, sugestaoCompra } from "@/lib/insumos";
 import {
   AbasE02,
@@ -297,6 +298,33 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
       return;
     }
     const motivo = String(f.get("motivo") ?? "").trim();
+    // E02.12.4.2: perda pela rotina única de baixa (FEFO), que baixa o lote,
+    // guarda o custo histórico da perda e mantém o rastro em insumo_consumo_lote.
+    const resultado = await consumirInsumoFefo({
+      insumoId: foco.id,
+      quantidade: qtdBase,
+      referencia: motivo || "perda registrada na produção",
+      chaveIdempotencia: crypto.randomUUID(),
+      tipo: "perda",
+    });
+    if (resultado.ok) {
+      void logAdmin("insumo_perda", `${foco.nome} -${qtdBase}${foco.unidade_base}`);
+      toast.success(
+        `Perda registrada${resultado.valor.custoTotal != null ? ` — custo ${resultado.valor.custoTotal.toFixed(2)} (${resultado.valor.custoStatus})` : " — custo desconhecido"}.`,
+      );
+      (e.target as HTMLFormElement).reset();
+      refresh();
+      return;
+    }
+    if (!ehRpcAusente(resultado.detalhe)) {
+      toast.error(
+        /estoque_insumo_insuficiente/i.test(resultado.motivo)
+          ? "Perda maior que o estoque disponível em lotes."
+          : "O banco recusou a perda. Nada foi gravado.",
+      );
+      return;
+    }
+    // Banco publicado sem a 0157: mantém o fluxo legado de perda.
     const antes = Number(foco.estoque_atual);
     const depois = antes - qtdBase;
     const { data: atualizado, error: e1 } = await supabase
@@ -927,7 +955,7 @@ export function InsumosAdmin({ embalagens = false }: { embalagens?: boolean } = 
               {(lotes ?? []).map((l: any) => (
                 <li key={l.id} className="flex justify-between gap-2 rounded border border-border px-2 py-1">
                   <span>restante <b>{l.restante}</b> de {l.quantidade} {foco.unidade_base}</span>
-                  <span className="text-muted-foreground">validade {l.validade ? new Date(l.validade).toLocaleDateString("pt-BR") : "—"} • <CustoMedio valor={l.custo_unitario} unidade={foco.unidade_base} /></span>
+                  <span className="text-muted-foreground">validade {l.validade ? new Date(l.validade).toLocaleDateString("pt-BR") : "—"} • <CustoMedio valor={l.custo_unitario} unidade={foco.unidade_base} />{l.custo_status ? ` • custo ${l.custo_status}` : ""}</span>
                 </li>
               ))}
               {(lotes ?? []).length === 0 && <li className="text-muted-foreground">Sem lotes — receba uma compra para dar entrada.</li>}

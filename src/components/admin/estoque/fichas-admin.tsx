@@ -9,6 +9,8 @@ import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
 import { consumoPorInsumo, custoInformado } from "@/lib/insumos";
 import { calcularItemFicha, resumirFicha, rotuloSituacaoFicha } from "@/lib/fichas";
+import { ehRpcAusente, necessidadesFicha, registrarVersaoFicha } from "@/lib/persistencia-e02-12-4";
+import { ReceitasBaseAdmin } from "@/components/admin/estoque/receitas-base-admin";
 
 const UNIDADES = ["g", "kg", "ml", "l", "un"] as const;
 
@@ -84,6 +86,17 @@ export function FichasAdmin() {
     },
   });
 
+  // Necessidades expandidas (inclui sub-receitas) por 1 unidade do produto.
+  const necessidadesQuery = useQuery({
+    queryKey: ["estoque-ficha-necessidades", fichaQuery.data?.id],
+    enabled: !!fichaQuery.data?.id,
+    queryFn: async () => {
+      const resultado = await necessidadesFicha(String(fichaQuery.data!.id), 1);
+      if (!resultado.ok) throw new Error(resultado.motivo);
+      return resultado.valor;
+    },
+  });
+
   const produtos = produtosQuery.data;
   const insumos = insumosQuery.data;
   const ficha = fichaQuery.data;
@@ -105,6 +118,28 @@ export function FichasAdmin() {
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["estoque-ficha"] });
     queryClient.invalidateQueries({ queryKey: ["estoque-ficha-itens"] });
+    queryClient.invalidateQueries({ queryKey: ["estoque-ficha-componentes"] });
+    queryClient.invalidateQueries({ queryKey: ["estoque-receitas-base"] });
+    queryClient.invalidateQueries({ queryKey: ["estoque-receitas-componentes"] });
+  }
+
+  /**
+   * E02.12.4.2: registra a versão atual da ficha antes de qualquer alteração.
+   * A versão anterior nunca é reescrita; sem o banco preparado, a alteração
+   * segue com aviso explícito (nada é fingido como gravado).
+   */
+  async function versionar(motivo: string): Promise<boolean> {
+    if (!ficha?.id) return true;
+    const resultado = await registrarVersaoFicha(ficha.id, motivo);
+    if (!resultado.ok) {
+      if (ehRpcAusente(resultado.detalhe)) {
+        toast.warning("Versão da ficha não registrada: este banco ainda não tem a rotina de versionamento.");
+        return true;
+      }
+      toast.error("Não foi possível registrar a versão anterior da ficha. Nada foi alterado.");
+      return false;
+    }
+    return true;
   }
 
   async function garantirFicha(e: React.FormEvent<HTMLFormElement>) {
@@ -122,8 +157,12 @@ export function FichasAdmin() {
       perda_pct: Number(f.get("perda_pct") ?? 0) || 0,
       por_cento: f.get("por_cento") === "on",
       obs: String(f.get("obs") ?? ""),
+      status_rendimento: String(f.get("status_rendimento") ?? "desconhecido"),
+      origem_consumo: String(f.get("origem_consumo") ?? "por_pedido"),
       updated_at: new Date().toISOString(),
     };
+    // Ficha existente: a versão anterior é congelada antes da alteração.
+    if (ficha?.id && !(await versionar("alteração de parâmetros da ficha"))) return;
     const { error } = ficha?.id
       ? await supabase.from("fichas_tecnicas").update(body).eq("id", ficha.id)
       : await supabase.from("fichas_tecnicas").insert(body);
@@ -154,6 +193,7 @@ export function FichasAdmin() {
       toast.error("Este insumo já está na ficha. Edite a quantidade no cadastro existente.");
       return;
     }
+    if (!(await versionar("adição de insumo na ficha"))) return;
     const { error } = await supabase.from("ficha_itens").insert({ ficha_id: ficha.id, insumo_id, quantidade, unidade });
     if (error) {
       toast.error(`Falha ao adicionar: ${error.message}`);
@@ -165,6 +205,7 @@ export function FichasAdmin() {
 
   async function removerItem(id: string) {
     if (!window.confirm("Remover este insumo da ficha?")) return;
+    if (!(await versionar("remoção de insumo da ficha"))) return;
     const { error } = await supabase.from("ficha_itens").delete().eq("id", id);
     if (error) {
       toast.error(`Falha ao remover: ${error.message}`);
@@ -247,6 +288,37 @@ export function FichasAdmin() {
                   <div className="space-y-1">
                     <Label>Observação</Label>
                     <Input name="obs" defaultValue={ficha?.obs ?? ""} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Status do rendimento</Label>
+                    <select
+                      name="status_rendimento"
+                      defaultValue={ficha?.status_rendimento ?? "desconhecido"}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="confirmado">confirmado</option>
+                      <option value="estimado">estimado</option>
+                      <option value="desconhecido">desconhecido</option>
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      Rendimento desconhecido não é tratado como confirmado pelo cálculo de custo.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Consumo do insumo</Label>
+                    <select
+                      name="origem_consumo"
+                      defaultValue={ficha?.origem_consumo ?? "por_pedido"}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="por_pedido">por_pedido — baixa quando o pedido entra em produção</option>
+                      <option value="por_fabricacao">por_fabricacao — baixa no lote fabricado (congelado)</option>
+                      <option value="nao_aplicavel">nao_aplicavel — não consome insumo</option>
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      Para congelados, use por_fabricacao: a venda, fritura ou forno não baixa o ingrediente
+                      de novo. Alterar aqui não movimenta estoque.
+                    </p>
                   </div>
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="por_cento" defaultChecked={!!ficha?.por_cento} /> Ficha por cento de salgados
@@ -435,6 +507,49 @@ export function FichasAdmin() {
                   </>
                 )}
               </section>
+              <section className="rounded-xl border border-border bg-card p-5">
+                <h2 className="font-display text-xl">Necessidades por unidade</h2>
+                <p className="text-xs text-muted-foreground">
+                  Expansão proporcional com sub-receitas e perdas. Insumo sem custo continua listado: custo
+                  ausente não é insumo ausente.
+                </p>
+                {necessidadesQuery.isError && (
+                  <p className="mt-2 text-sm text-[#F5A623]">
+                    Necessidades indisponíveis neste banco (rotina de receitas-base ainda não aplicada).
+                  </p>
+                )}
+                {necessidadesQuery.isPending && <p role="status" className="mt-2 text-sm text-muted-foreground">Calculando…</p>}
+                {necessidadesQuery.data && (
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {necessidadesQuery.data.necessidades.map((necessidade) => {
+                      const insumo = (insumos ?? []).find((i: any) => i.id === necessidade.insumoId) as any;
+                      const semCusto = !custoInformado(Number(insumo?.custo_medio ?? 0));
+                      return (
+                        <li key={necessidade.insumoId} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-2 py-1">
+                          <span>
+                            <b>{insumo?.nome ?? necessidade.insumoId.slice(0, 8)}</b> — {necessidade.quantidadeBase}{" "}
+                            {insumo?.unidade_base ?? ""} por unidade
+                          </span>
+                          <span className="text-muted-foreground">
+                            {necessidade.status !== "ok"
+                              ? `pendência: ${necessidade.status}`
+                              : semCusto
+                                ? "sem custo informado"
+                                : "custo informado"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {necessidadesQuery.data.necessidades.length === 0 && (
+                      <li className="rounded border border-dashed border-border px-2 py-2 text-muted-foreground">
+                        Ficha sem insumos expandidos: o custo permanece desconhecido, nunca zero.
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </section>
+
+              <ReceitasBaseAdmin ficha={ficha ? { id: String(ficha.id), produto_id: String(ficha.produto_id) } : null} />
             </>
           )}
         </>

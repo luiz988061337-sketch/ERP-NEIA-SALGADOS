@@ -11,6 +11,7 @@ import { brl } from "@/lib/format";
 import { custoInformado } from "@/lib/insumos";
 import { supabaseLoose as supabase } from "@/lib/supabase-loose";
 import { logAdmin } from "@/lib/operacao";
+import { ehRpcAusente, receberCompraDetalhada } from "@/lib/persistencia-e02-12-4";
 
 const UNIDADES = ["g", "kg", "ml", "l", "un"] as const;
 
@@ -181,21 +182,55 @@ export function ComprasAdmin() {
     const qtd = Number(f.get("qtd") ?? 0);
     const unidade = String(f.get("unidade") ?? "kg");
     const validade = String(f.get("validade") ?? "") || null;
+    const desconto = Number(f.get("desconto") ?? 0) || 0;
+    const despesas = Number(f.get("despesas") ?? 0) || 0;
+    const documento = String(f.get("documento") ?? "").trim() || null;
+    const fator = Number(f.get("fator") ?? 0);
+    const custoConfirmado = f.get("custo_confirmado") === "on";
     if (!(qtd > 0)) {
       toast.error("Quantidade válida.");
       return;
     }
-    const { error } = await supabase.rpc("receber_compra_item", {
-      p_item_id: itemId,
-      p_qtd: qtd,
-      p_unidade: unidade,
-      p_validade: validade,
+    // E02.12.4.2: recebimento com custo histórico por lote (0157). A chave
+    // evita lote duplicado quando a mesma confirmação é reenviada.
+    const resultado = await receberCompraDetalhada({
+      itemId,
+      quantidade: qtd,
+      unidade,
+      validade,
+      chaveIdempotencia: crypto.randomUUID(),
+      fatorConversao: fator > 0 ? fator : null,
+      desconto,
+      despesas,
+      documento,
+      custoConfirmado,
     });
-    if (error) {
-      toast.error(/insuficiente|invalida|cancelada|nao_encontrado/i.test(error.message) ? error.message : "Falha no recebimento.");
+    if (!resultado.ok) {
+      if (ehRpcAusente(resultado.detalhe)) {
+        // Banco publicado ainda sem a 0157: usa o recebimento legado e avisa.
+        const { error } = await supabase.rpc("receber_compra_item", {
+          p_item_id: itemId,
+          p_qtd: qtd,
+          p_unidade: unidade,
+          p_validade: validade,
+        });
+        if (error) {
+          const mensagem = String((error as { message?: string }).message ?? "");
+          toast.error(/insuficiente|invalida|cancelada|nao_encontrado/i.test(mensagem) ? mensagem : "Falha no recebimento.");
+          return;
+        }
+        toast.warning("Recebimento gravado pelo fluxo legado: custo por lote ainda indisponível neste banco.");
+        form.reset();
+        refresh();
+        return;
+      }
+      toast.error(/conversao_nao_comprovada|acima_do_pedido|cancelada|totalizada/i.test(resultado.motivo)
+        ? resultado.motivo
+        : "Falha no recebimento. Nada foi gravado.");
       return;
     }
-    toast.success("Recebimento gravado (lote + custo médio + conta a pagar).");
+    const { valor } = resultado;
+    toast.success(`Lote ${valor.loteId.slice(0, 8)} gravado — ${valor.quantidadeBase} na unidade base, custo ${valor.custoStatus}.`);
     form.reset();
     refresh();
   }
@@ -299,7 +334,18 @@ export function ComprasAdmin() {
                       </select>
                     </div>
                     <div className="space-y-1"><Label>Validade do lote</Label><Input name="validade" type="date" /></div>
+                    <div className="space-y-1"><Label>Fator p/ unidade base</Label><Input name="fator" type="number" step="any" min="0" placeholder="auto (ex.: 1000 g/kg)" /></div>
+                    <div className="space-y-1"><Label>Desconto (R$)</Label><Input name="desconto" type="number" step="any" min="0" defaultValue="0" /></div>
+                    <div className="space-y-1"><Label>Despesas (R$)</Label><Input name="despesas" type="number" step="any" min="0" defaultValue="0" /></div>
+                    <div className="space-y-1"><Label>Documento</Label><Input name="documento" placeholder="NF / recibo" /></div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="custo_confirmado" /> Custo confirmado na nota
+                    </label>
                     <div className="flex items-end"><Button type="submit" size="sm">Receber</Button></div>
+                    <p className="text-xs text-muted-foreground sm:col-span-4">
+                      Sem confirmação, o lote nasce com custo estimado. O fator só é necessário quando a
+                      unidade de compra não tem conversão comprovada.
+                    </p>
                   </form>
                 )}
               </li>

@@ -13,8 +13,9 @@ param(
 #   * `data_directory` conferido antes da primeira escrita;
 #   * servidor encerrado ao final.
 #
-# Diferença: aplica 0124-0160 (o manifesto de instalação limpa para na 0123) e
-# roda apenas o ensaio da E02.12.4.1. Nada é aplicado remotamente.
+# Diferença: aplica a cadeia posterior à 0123 compatível com a publicação da E02
+# (0142-0155 na dependência necessária + 0156-0161) e roda os ensaios da
+# E02.12.4.1 e E02.12.4.2. Nada é aplicado remotamente.
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -36,13 +37,14 @@ $pwfile = Join-Path $work 'init-password'
 [IO.File]::WriteAllText($pwfile, $env:PGPASSWORD)
 $server = $null
 
-function Run-Sql([string]$File, [bool]$Transactional = $true) {
+function Run-Sql([string]$File, [bool]$Transactional = $true, [bool]$ComoPostgres = $false) {
   $opts = @()
   if ($Transactional) { $opts += '--single-transaction' }
+  if ($ComoPostgres) { $opts += @('-c', 'SET ROLE postgres') }
   $preferenciaAnterior = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    & $psql -X -w -h 127.0.0.1 -p $Port -U neia_homologador -d postgres -v ON_ERROR_STOP=1 @opts -f $File 2>&1 |
+    & $psql -X -w -h 127.0.0.1 -p $Port -U postgres -d postgres -v ON_ERROR_STOP=1 @opts -f $File 2>&1 |
       Out-File -LiteralPath $log -Append -Encoding UTF8
   } finally {
     $ErrorActionPreference = $preferenciaAnterior
@@ -57,7 +59,7 @@ function Run-Sql([string]$File, [bool]$Transactional = $true) {
 try {
   $version = & $postgres --version
   if ($LASTEXITCODE -ne 0 -or $version -notmatch 'PostgreSQL\) 17\.') { throw 'PostgreSQL 17 é obrigatório.' }
-  & (Join-Path $PgBin 'initdb.exe') -D $data -U neia_homologador --encoding=UTF8 --locale=C --auth=scram-sha-256 --no-sync "--pwfile=$pwfile" | Out-Null
+  & (Join-Path $PgBin 'initdb.exe') -D $data -U postgres --encoding=UTF8 --locale=C --auth=scram-sha-256 --no-sync "--pwfile=$pwfile" | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'initdb falhou.' }
   Remove-Item -LiteralPath $pwfile
   $server = Start-Process -FilePath $postgres -ArgumentList @('-D', ('"' + $data + '"'), '-h', '127.0.0.1', '-p', "$Port") -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $work 'server.out') -RedirectStandardError (Join-Path $work 'server.err')
@@ -68,7 +70,7 @@ try {
     if ($LASTEXITCODE -eq 0) { break }
     Start-Sleep -Milliseconds 200
   }
-  $target = & $psql -X -w -h 127.0.0.1 -p $Port -U neia_homologador -d postgres -At -c 'SHOW data_directory'
+  $target = & $psql -X -w -h 127.0.0.1 -p $Port -U postgres -d postgres -At -c 'SHOW data_directory'
   if ($LASTEXITCODE -ne 0 -or $target.Replace('/', '\') -ne $data) {
     throw 'A porta não pertence ao cluster descartável.'
   }
@@ -84,32 +86,50 @@ try {
 
   Run-Sql (Join-Path $PSScriptRoot 'plataforma-e02-12-4.sql')
 
-  # Cadeia mínima posterior à 0123 exigida pela E02.12.4.1.
-  # 0124-0128/0130-0155 dependem de objetos que só existem no Supabase
-  # (producao_remessas etc.) e não são necessários aqui: as migrations desta
-  # etapa dependem de 0129 (vínculos), 0146/0147/0148 (catálogo/fabricação),
-  # 0152/0154 (registros de teste usados pela DRE) e das próprias 0156-0160.
+  # Estado publicado do consumo de insumos (lote 06): worker privado
+  # neia_operacao.consumir_insumos_pedido_interno, RPC publica delegadora e
+  # adaptador do gatilho. Sem esta emulacao a 0150 nao tem o que reescrever e a
+  # coexistencia da 0161 com o contrato publicado nao seria provada.
+  Run-Sql (Join-Path $PSScriptRoot 'publicado-consumo-insumos.sql')
+
+  # Cadeia posterior a 0123 compativel com a publicacao da E02: inclui os
+  # contratos financeiros 0142-0145, kits/embalagens 0149/0150, reconciliacao
+  # e encerramento 0151/0153, autoridade comercial 0155 e as migrations desta
+  # etapa (0156-0161). 0124-0128/0130-0141 dependem de objetos exclusivos da
+  # plataforma Supabase e nao sao tocadas por esta etapa.
   $necessarias = @(
     '0129_vinculos_operacionais_salgados.sql',
+    '0142_forma_efetiva_pagamentos.sql',
+    '0143_pdv_retirada_sem_telefone.sql',
+    '0144_pdv_atomico_contrato_0142.sql',
+    '0145_pdv_pagamento_posterior.sql',
     '0146_e02_5_catalogo_comercial.sql',
     '0147_e02_8_escrita_catalogo_comercial.sql',
     '0148_e02_8_fabricacao_multipla.sql',
+    '0149_e02_9_2_reserva_kits.sql',
+    # 0150 reescreve o worker privado criado pelo lote 06 (emulado acima).
+    '0150_e02_9_2_baixa_embalagens.sql',
+    '0151_reconciliacao_reservas_historicas.sql',
     '0152_e02_10_4_registros_teste.sql',
+    '0153_e02_10_5_encerramento_1023.sql',
     '0154_e02_10_5_pedidos_teste_ids.sql',
+    '0155_e02_10_7_autoridade_comercial.sql',
     '0156_e02_12_4_receitas_fichas.sql',
     '0157_e02_12_4_custo_insumos_consumo.sql',
     '0158_e02_12_4_fabricacao_custo.sql',
     '0159_e02_12_4_cmv_eventos.sql',
-    '0160_e02_12_4_rls_auditoria.sql'
+    '0160_e02_12_4_rls_auditoria.sql',
+    '0161_e02_12_4_2_seguranca_integracao.sql'
   )
   foreach ($name in $necessarias) {
     $caminho = Join-Path $repo "drizzle\migrations\$name"
     if (-not (Test-Path -LiteralPath $caminho)) { throw "Migration ausente: $name" }
-    Run-Sql $caminho
+    Run-Sql $caminho $true ($name -match '^01(2[9]|4[2-9]|5[0-5])_')
   }
 
   Run-Sql (Join-Path $PSScriptRoot 'e02-12-4-persistencia.test.sql')
-  Write-Host "E02.12.4.1 ensaiada em PostgreSQL 17 local. Evidência: $log"
+  Run-Sql (Join-Path $PSScriptRoot 'e02-12-4-2-integracao.test.sql')
+  Write-Host "E02.12.4.1/.2 ensaiadas em PostgreSQL 17 local. Evidência: $log"
 } finally {
   $env:PGPASSWORD = $senhaAnterior
   if ($server) {

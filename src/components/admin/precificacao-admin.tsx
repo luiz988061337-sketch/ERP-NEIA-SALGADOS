@@ -480,6 +480,11 @@ export function PrecificacaoAdmin({ abrirCupons }: { abrirCupons: () => void }) 
         <div className="visual-v01-grade">
           <div className="min-w-0 space-y-3">
             <PainelVisual titulo="Custo e preço por produto" icone={Package}>
+              <p className="text-xs text-muted-foreground">
+                Critério do custo de insumo: custo médio de reposição (custo_medio do insumo). O custo
+                histórico do lote fabricado alimenta o CMV no Financeiro e não altera o preço aqui. Nenhum
+                preço de PDV ou Cardápio é alterado por esta tela.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Input aria-label="Buscar produto" placeholder="Buscar produto" value={buscaCusto}
                   className="w-full sm:w-52" onChange={(e) => setBuscaCusto(e.target.value)} />
