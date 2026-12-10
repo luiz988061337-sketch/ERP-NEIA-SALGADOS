@@ -63,6 +63,9 @@ BEGIN
   IF (public.has_role(auth.uid(), 'admin') OR public.has_role(auth.uid(), 'financeiro')) IS NOT TRUE THEN
     RAISE EXCEPTION 'preco_alteracao_nao_autorizada' USING ERRCODE = '42501';
   END IF;
+  IF to_regclass('public.preco_historico') IS NULL THEN
+    RAISE EXCEPTION 'preco_historico_indisponivel' USING ERRCODE = '55000';
+  END IF;
   IF p_preco_novo IS NULL OR p_preco_novo <= 0 OR p_preco_novo IS NOT DISTINCT FROM p_preco_anterior THEN
     RAISE EXCEPTION 'preco_novo_invalido';
   END IF;

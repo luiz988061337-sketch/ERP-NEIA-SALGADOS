@@ -105,8 +105,8 @@ INSERT INTO public.produtos (id, categoria_id, nome, preco, estoque) VALUES
   ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c1', 'Congelado E2E', 8.00, 0),
   ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000c1', 'PorPedido E2E', 8.00, 0);
 
-INSERT INTO public.sabores_estoque (chave, nome, ordem, produto_id) VALUES
-  ('congelado-e2e', 'Congelado E2E', 1, '00000000-0000-0000-0000-0000000000b1');
+INSERT INTO public.sabores_estoque (chave, categoria, nome, ordem, produto_id) VALUES
+  ('congelado-e2e', 'fritos', 'Congelado E2E', 30003, '00000000-0000-0000-0000-0000000000b1');
 
 INSERT INTO public.insumos (id, nome, unidade_base, estoque_atual, custo_medio) VALUES
   ('00000000-0000-0000-0000-0000000000d1', 'Farinha E2E', 'g', 0, 0);
@@ -366,8 +366,7 @@ BEGIN
 
   -- Reserva comercial não gera CMV.
   PERFORM pg_temp.assert_true(
-    public.reservar_estoque_atomica('00000000-0000-0000-0000-000000000301',
-      '00000000-0000-0000-0000-0000000000b1', 2), 'E2E: reserva criada');
+    (public.reservar_pedido_atomico('00000000-0000-0000-0000-000000000301')->>'status') = 'reservado', 'E2E: reserva criada');
   PERFORM pg_temp.assert_true(
     NOT EXISTS (SELECT 1 FROM public.cmv_eventos WHERE pedido_id = '00000000-0000-0000-0000-000000000301'),
     'E2E: reserva não gera CMV');
@@ -533,11 +532,23 @@ BEGIN
     v_recusou := true;
   END;
   PERFORM pg_temp.assert_true(v_recusou, 'E02.12.4.3: rejeita edição com versão antiga');
-  PERFORM public.aplicar_preco_com_historico(v_produto, 8, 9, 'regressão local');
-  PERFORM pg_temp.assert_true((SELECT preco FROM public.produtos WHERE id = v_produto) = 9
-    AND EXISTS (SELECT 1 FROM public.preco_historico WHERE produto_id = v_produto
-      AND preco_antigo = 8 AND preco_novo = 9 AND usuario = auth.uid()),
-    'E02.12.4.3: preço e histórico com autor gravados juntos');
+  IF to_regclass('public.preco_historico') IS NULL THEN
+    v_recusou := false;
+    BEGIN
+      PERFORM public.aplicar_preco_com_historico(v_produto, 8, 9, 'regressão local');
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN
+      IF SQLERRM <> 'preco_historico_indisponivel' THEN RAISE; END IF;
+      v_recusou := true;
+    END;
+    PERFORM pg_temp.assert_true(v_recusou AND (SELECT preco FROM public.produtos WHERE id = v_produto) = 8,
+      'E02.12.4.3: preço preservado quando falta o histórico');
+  ELSE
+    PERFORM public.aplicar_preco_com_historico(v_produto, 8, 9, 'regressão local');
+    PERFORM pg_temp.assert_true((SELECT preco FROM public.produtos WHERE id = v_produto) = 9
+      AND EXISTS (SELECT 1 FROM public.preco_historico WHERE produto_id = v_produto
+        AND preco_antigo = 8 AND preco_novo = 9 AND usuario = auth.uid()),
+      'E02.12.4.3: preço e histórico com autor gravados juntos');
+  END IF;
 END;
 $e021243$;
 

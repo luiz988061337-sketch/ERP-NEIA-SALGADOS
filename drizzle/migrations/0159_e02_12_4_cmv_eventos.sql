@@ -649,7 +649,7 @@ BEGIN
   IF v_uid IS NULL
      OR NOT (public.has_role(v_uid, 'admin')
           OR public.has_role(v_uid, 'financeiro')
-          OR public.has_role(v_uid, 'contador')) THEN
+          OR COALESCE(public.has_role(v_uid, (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false)) THEN
     RAISE EXCEPTION 'sem_permissao_indicador_cmv';
   END IF;
   IF p_inicio IS NULL OR p_fim IS NULL OR p_inicio > p_fim THEN

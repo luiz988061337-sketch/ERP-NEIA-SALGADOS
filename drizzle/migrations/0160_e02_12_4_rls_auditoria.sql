@@ -151,7 +151,7 @@ CREATE POLICY "ficha_componentes write" ON public.ficha_componentes FOR ALL TO a
 DROP POLICY IF EXISTS "ficha_versoes read" ON public.ficha_versoes;
 CREATE POLICY "ficha_versoes read" ON public.ficha_versoes FOR SELECT TO authenticated
   USING (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'producao') OR public.has_role(auth.uid(),'contador'));
+      OR public.has_role(auth.uid(),'producao') OR COALESCE(public.has_role(auth.uid(), (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false));
 
 DROP POLICY IF EXISTS "insumo_conversoes read" ON public.insumo_conversoes;
 CREATE POLICY "insumo_conversoes read" ON public.insumo_conversoes FOR SELECT TO authenticated
@@ -166,30 +166,30 @@ CREATE POLICY "insumo_conversoes write" ON public.insumo_conversoes FOR ALL TO a
 DROP POLICY IF EXISTS "insumo_consumo_lote read" ON public.insumo_consumo_lote;
 CREATE POLICY "insumo_consumo_lote read" ON public.insumo_consumo_lote FOR SELECT TO authenticated
   USING (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'producao') OR public.has_role(auth.uid(),'contador'));
+      OR public.has_role(auth.uid(),'producao') OR COALESCE(public.has_role(auth.uid(), (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false));
 
 -- Custo do lote fabricado: leitura operacional/contábil; sem escrita direta.
 DROP POLICY IF EXISTS "lote_fabricado_custo read" ON public.lote_fabricado_custo;
 CREATE POLICY "lote_fabricado_custo read" ON public.lote_fabricado_custo FOR SELECT TO authenticated
   USING (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'producao') OR public.has_role(auth.uid(),'contador'));
+      OR public.has_role(auth.uid(),'producao') OR COALESCE(public.has_role(auth.uid(), (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false));
 
 DROP POLICY IF EXISTS "lote_fabricado_origem read" ON public.lote_fabricado_origem;
 CREATE POLICY "lote_fabricado_origem read" ON public.lote_fabricado_origem FOR SELECT TO authenticated
   USING (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'producao') OR public.has_role(auth.uid(),'contador'));
+      OR public.has_role(auth.uid(),'producao') OR COALESCE(public.has_role(auth.uid(), (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false));
 
 -- Alocação reserva->lote: leitura operacional; escrita só pela RPC.
 DROP POLICY IF EXISTS "reserva_lote_alocacao read" ON public.reserva_lote_alocacao;
 CREATE POLICY "reserva_lote_alocacao read" ON public.reserva_lote_alocacao FOR SELECT TO authenticated
   USING (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'producao') OR public.has_role(auth.uid(),'contador'));
+      OR public.has_role(auth.uid(),'producao') OR COALESCE(public.has_role(auth.uid(), (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false));
 
 -- CMV: leitura restrita ao financeiro/contábil; escrita só por RPC.
 DROP POLICY IF EXISTS "cmv_eventos read" ON public.cmv_eventos;
 CREATE POLICY "cmv_eventos read" ON public.cmv_eventos FOR SELECT TO authenticated
   USING (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'financeiro')
-      OR public.has_role(auth.uid(),'contador'));
+      OR COALESCE(public.has_role(auth.uid(), (SELECT r FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r) WHERE r::text = 'contador')), false));
 
 -- =============================================
 -- 4. Privilégios

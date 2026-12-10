@@ -24,8 +24,12 @@ INSERT INTO public.user_roles (user_id, role) VALUES
   ('00000000-0000-0000-0000-0000000000a1', 'admin'),
   ('00000000-0000-0000-0000-0000000000a2', 'producao'),
   ('00000000-0000-0000-0000-0000000000a3', 'financeiro'),
-  ('00000000-0000-0000-0000-0000000000a4', 'atendente'),
-  ('00000000-0000-0000-0000-0000000000a5', 'contador');
+  ('00000000-0000-0000-0000-0000000000a4', 'atendente');
+
+INSERT INTO public.user_roles (user_id, role)
+SELECT '00000000-0000-0000-0000-0000000000a5'::uuid, r
+FROM pg_catalog.unnest(pg_catalog.enum_range(NULL::public.app_role)) AS roles(r)
+WHERE r::text = 'contador';
 
 INSERT INTO public.categorias (id, nome, slug, ordem)
 VALUES ('00000000-0000-0000-0000-0000000000c1', 'Salgados', 'salgados-teste', 1);
@@ -34,9 +38,9 @@ INSERT INTO public.produtos (id, categoria_id, nome, preco, estoque) VALUES
   ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c1', 'Coxinha', 8.00, 0),
   ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000c1', 'Risoles', 8.00, 0);
 
-INSERT INTO public.sabores_estoque (chave, nome, ordem, produto_id) VALUES
-  ('coxinha-teste', 'Coxinha', 1, '00000000-0000-0000-0000-0000000000b1'),
-  ('risoles-teste', 'Risoles', 2, '00000000-0000-0000-0000-0000000000b2');
+INSERT INTO public.sabores_estoque (chave, categoria, nome, ordem, produto_id) VALUES
+  ('coxinha-teste', 'fritos', 'Coxinha', 30001, '00000000-0000-0000-0000-0000000000b1'),
+  ('risoles-teste', 'fritos', 'Risoles', 30002, '00000000-0000-0000-0000-0000000000b2');
 
 INSERT INTO public.insumos (id, nome, unidade_base, estoque_atual, custo_medio) VALUES
   ('00000000-0000-0000-0000-0000000000d1', 'Farinha', 'g', 0, 0),
@@ -388,8 +392,7 @@ BEGIN
    WHERE l.codigo = 'T2-coxinha-teste';
 
   PERFORM pg_temp.assert_true(
-    public.reservar_estoque_atomica('00000000-0000-0000-0000-000000000301',
-      '00000000-0000-0000-0000-0000000000b1', 4),
+    (public.reservar_pedido_atomico('00000000-0000-0000-0000-000000000301')->>'status') = 'reservado',
     'CMV: reserva atômica criada');
 
   SELECT id INTO v_reserva FROM public.reservas_estoque
